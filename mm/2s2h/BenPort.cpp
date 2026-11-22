@@ -5291,6 +5291,7 @@ extern "C" COMBO_EXPORT void Combo_MM_Rando_PlaceItem(const char* checkName, con
 }
 
 extern "C" COMBO_EXPORT void Combo_MM_Rando_Restore(void) {
+    sMMComboCombinedQuery = false; // ComboShip (combined dungeon rewards): no query outlives the fill
     if (!sMM_OracleActive) {
         return; // nothing snapshotted (double Restore / Restore without Reset)
     }
