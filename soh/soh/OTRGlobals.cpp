@@ -3434,6 +3434,8 @@ extern "C" COMBO_EXPORT int SOH_GetSharedTier(int family) try {
             return Flags_GetRandomizerInf(RAND_INF_OBTAINED_COMBO_SONG_BOSSA) ? 1 : 0;
         case ComboRando::SF_OATH:
             return Flags_GetRandomizerInf(RAND_INF_OBTAINED_COMBO_SONG_OATH) ? 1 : 0;
+        case ComboRando::SF_GORON_LULLABY:
+            return Flags_GetRandomizerInf(RAND_INF_OBTAINED_COMBO_SONG_GORON) ? 1 : 0;
         case ComboRando::SF_ZELDAS_LULLABY:
             return CHECK_QUEST_ITEM(QUEST_SONG_LULLABY) ? 1 : 0;
         case ComboRando::SF_DINS_FIRE:
@@ -3611,6 +3613,9 @@ extern "C" COMBO_EXPORT void SOH_RaiseSharedTier(int family, int tier) try {
                 break;
             case ComboRando::SF_OATH:
                 rg = RG_COMBO_SONG_OATH;
+                break;
+            case ComboRando::SF_GORON_LULLABY:
+                rg = RG_COMBO_SONG_GORON;
                 break;
             case ComboRando::SF_ZELDAS_LULLABY:
                 rg = RG_ZELDAS_LULLABY;

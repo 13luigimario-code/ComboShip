@@ -3,6 +3,7 @@
 // helpers, compiled into exe, soh.dll, 2ship.dll, comborando. See docs/deviations/rando.md.
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <set>
 #include <string>
@@ -60,6 +61,7 @@ enum SharedFamily {
     SF_SONATA,
     SF_BOSSA_NOVA,
     SF_OATH,
+    SF_GORON_LULLABY,
     SF_ZELDAS_LULLABY,
     // OOT spells cast in MM (MM's copy needs MM's matching option).
     SF_DINS_FIRE,
@@ -111,7 +113,15 @@ struct SharedFamilyDef {
     // A second OOT pool name counted as the same family (OOT's Kokiri Sword beside its Progressive Kokiri Swords).
     // The family is only effective when OOT's pool has the main ootName: the alt name alone never shares it.
     const char* ootAltName = nullptr;
+    // MM pool copies one tier is worth: 2 for the Goron Lullaby, whose one OOT copy is both of MM's Progressive Goron
+    // Lullabies (the intro and the full song).
+    int mmCopiesPerTier = 1;
 };
+
+// MM logic copies owed for `ootCopies` of the family (capped at the family's tiers).
+inline size_t SharedMmCopies(const SharedFamilyDef& def, size_t ootCopies) {
+    return std::min<size_t>(ootCopies, static_cast<size_t>(def.mmTierCap)) * static_cast<size_t>(def.mmCopiesPerTier);
+}
 
 // The six warp-song rows share these (one menu toggle for the group).
 inline constexpr const char* kSharedWarpSongsCVar = "gCombo.Rando.Shared.WarpSongs";
@@ -249,6 +259,13 @@ inline const SharedFamilyDef* SharedFamilyTable() {
         { SF_OATH, "songOrder", "gCombo.Rando.Shared.SongOrder", "Shared Oath to Order",
           "One Oath to Order counts for both games. Requires OOT's MM Songs in OoT.", "Oath to Order", "Oath to Order",
           1, false, true, false },
+        // MM's Goron Lullaby is two Progressive Goron Lullabies (the intro, then the full song); OOT's is one item.
+        // Like OoTMM's single Goron Lullaby, the shared copy is the full song in MM: both of MM's are trimmed, and
+        // finding OOT's gives MM the intro and the full song.
+        { SF_GORON_LULLABY, "songGoron", "gCombo.Rando.Shared.SongGoron", "Shared Goron Lullaby",
+          "One Goron Lullaby counts for both games: in Majora's Mask it is the full song, intro included. Requires "
+          "OOT's MM Songs in OoT.",
+          "Goron Lullaby", "Progressive Goron Lullaby", 1, false, true, false, nullptr, 2 },
         { SF_ZELDAS_LULLABY, "songZeldaLullaby", "gCombo.Rando.Shared.SongZeldaLullaby", "Shared Zelda's Lullaby",
           "One Zelda's Lullaby counts for both games. Requires MM's Zelda's Lullaby (Ocarina of Time Gear).",
           "Zelda's Lullaby", "Zelda's Lullaby", 1, false, true, false },
