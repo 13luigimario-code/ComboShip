@@ -249,6 +249,15 @@ void SohMenu::AddMenuEnhancements() {
             info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("ChestSizeAndTextureMatchContents"), 0);
         })
         .Options(CheckboxOptions().Tooltip("Only change the texture of containers if you have the Stone of Agony."));
+#ifdef COMBO_BUILD
+    // ComboShip: OoTMM's chest sizes, one setting for both games (MM's Rando menu shows the same checkbox).
+    AddWidget(path, "Chest Size Matches Contents", WIDGET_CVAR_CHECKBOX)
+        .CVar("gCombo.ChestSizeMatchesContents")
+        .Options(CheckboxOptions().DefaultValue(false).Tooltip(
+            "Chests holding a major item or a boss key are big, every other chest is small, in both games.\n"
+            "Items from the other game get the size they would have in their own game. Follows Containers of\n"
+            "Agony when that is on."));
+#endif
 
     AddWidget(path, "Time of Day", WIDGET_SEPARATOR_TEXT);
     AddWidget(path, "Nighttime GS Always Spawn", WIDGET_CVAR_CHECKBOX)

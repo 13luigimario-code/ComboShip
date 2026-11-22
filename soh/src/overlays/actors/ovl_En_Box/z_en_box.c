@@ -56,6 +56,9 @@ void EnBox_AppearAnimation(EnBox*, PlayState*);
 void EnBox_WaitOpen(EnBox*, PlayState*);
 void EnBox_Open(EnBox*, PlayState*);
 void EnBox_UpdateTexture(EnBox*, PlayState*);
+#ifdef COMBO_BUILD
+static s32 EnBox_ComboContentsSize(EnBox* this, PlayState* play);
+#endif
 
 const ActorInit En_Box_InitVars = {
     ACTOR_EN_BOX,
@@ -564,6 +567,14 @@ void EnBox_Update(Actor* thisx, PlayState* play) {
         default:
             Actor_SetFocus(&this->dyna.actor, 40.0f);
     }
+#ifdef COMBO_BUILD
+    {
+        s32 comboSize = EnBox_ComboContentsSize(this, play); // ComboShip: keep the focus on the resized chest
+        if (comboSize >= 0) {
+            Actor_SetFocus(&this->dyna.actor, comboSize ? 40.0f : 20.0f);
+        }
+    }
+#endif
 
     if (GameInteractor_Should(VB_CHEST_USE_ICE_EFFECT,
                               (this->dyna.actor.params >> 5 & 0x7F) == GI_ICE_TRAP && this->actionFunc == EnBox_Open &&
@@ -572,6 +583,29 @@ void EnBox_Update(Actor* thisx, PlayState* play) {
         EnBox_SpawnIceSmoke(this, play);
     }
 }
+
+#ifdef COMBO_BUILD
+// ComboShip: OoTMM's Chest Size Matches Contents (one CVar for both games, MM's is in Rando/ActorBehavior/EnBox.cpp):
+// a chest holding a major item or a boss key is big and every other chest small. A cross-game item's category is the
+// item's own (OOT_GetForeignCategory, via GetFinalGIEntry), so it gets the size it would have in its own game.
+// Returns 1 big, 0 small, -1 to keep the chest's own size (off, not rando, or Containers of Agony without the Stone).
+static s32 EnBox_ComboContentsSize(EnBox* this, PlayState* play) {
+    if (!IS_RANDO || !CVarGetInteger("gCombo.ChestSizeMatchesContents", 0)) {
+        return -1;
+    }
+    if (CVarGetInteger(CVAR_ENHANCEMENT("ChestSizeDependsStoneOfAgony"), 0) &&
+        !CHECK_QUEST_ITEM(QUEST_STONE_OF_AGONY)) {
+        return -1;
+    }
+    // The treasure game's earlier rooms hold its own unshuffled keys and rupees, as for the textures.
+    if (play->sceneNum == SCENE_TREASURE_BOX_SHOP && this->dyna.actor.room != 6 &&
+        !Randomizer_GetSettingValue(RSK_SHUFFLE_CHEST_MINIGAME)) {
+        return -1;
+    }
+    GetItemCategory category = Randomizer_AdjustItemCategory(this->getItemEntry);
+    return (category == ITEM_CATEGORY_MAJOR || category == ITEM_CATEGORY_BOSS_KEY) ? 1 : 0;
+}
+#endif
 
 void EnBox_UpdateTexture(EnBox* this, PlayState* play) {
     bool csmc = CVarGetInteger(CVAR_ENHANCEMENT("ChestSizeAndTextureMatchContents"), 0);
@@ -600,6 +634,15 @@ void EnBox_UpdateTexture(EnBox* this, PlayState* play) {
             Actor_SetScale(&this->dyna.actor, 0.01f);
             Actor_SetFocus(&this->dyna.actor, 40.0f);
     }
+#ifdef COMBO_BUILD
+    {
+        s32 comboSize = EnBox_ComboContentsSize(this, play);
+        if (comboSize >= 0) {
+            Actor_SetScale(&this->dyna.actor, comboSize ? 0.01f : 0.005f);
+            Actor_SetFocus(&this->dyna.actor, comboSize ? 40.0f : 20.0f);
+        }
+    }
+#endif
 
     // Change model/texture
     if (!isVanilla) {

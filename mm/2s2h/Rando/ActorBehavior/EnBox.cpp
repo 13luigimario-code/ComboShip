@@ -159,6 +159,44 @@ void EnBox_RandoDraw(Actor* actor, PlayState* play) {
     CLOSE_DISPS(play->state.gfxCtx);
 }
 
+#ifdef COMBO_BUILD
+// ComboShip: OoTMM's Chest Size Matches Contents, one CVar for both games (OOT's is in its z_en_box.c). A chest
+// holding a major item, a mask or a boss key is big and every other chest small. GetItemTypeForCheck gives a cross-game
+// item its own category, so it gets the size it would have in its own game.
+static constexpr const char* kComboChestSizeCVar = "gCombo.ChestSizeMatchesContents";
+
+// The shuffled check behind a chest, as ShouldActorInit finds it (RC_UNKNOWN when the chest isn't shuffled).
+static RandoCheckId EnBox_ComboShuffledCheck(Actor* actor) {
+    auto randoStaticCheck =
+        Rando::StaticData::GetCheckFromFlag(FLAG_CYCL_SCENE_CHEST, ENBOX_GET_CHEST_FLAG(actor), gPlayState->sceneId);
+    RandoCheckId randoCheckId = randoStaticCheck.randoCheckId;
+    if (gPlayState->sceneId == SCENE_TAKARAYA) {
+        uint8_t transformation = GET_PLAYER(gPlayState)->transformation;
+        uint8_t gameNumber = Flags_GetSwitch(gPlayState, transformation) ? 1 : 0;
+        randoCheckId = treasureGameMap[transformation][gameNumber];
+    }
+    if (randoCheckId == RC_UNKNOWN || !RANDO_SAVE_CHECKS[randoCheckId].shuffled) {
+        return RC_UNKNOWN;
+    }
+    return randoCheckId;
+}
+
+// Sizes one chest: by its contents with the option on, else back to its own size.
+static void EnBox_ComboApplyContentsSize(Actor* actor) {
+    EnBox* enBox = (EnBox*)actor;
+    bool big = !Actor_IsSmallChest(enBox);
+    RandoCheckId rc =
+        (IS_RANDO && CVarGetInteger(kComboChestSizeCVar, 0)) ? EnBox_ComboShuffledCheck(actor) : RC_UNKNOWN;
+    if (rc != RC_UNKNOWN) {
+        // An opened chest keeps the type it was opened with (the texture latch in EnBox_RandoPostLimbDraw).
+        RandoItemType type = actor->home.rot.z != 0 ? (RandoItemType)(actor->home.rot.z - 1)
+                                                    : Rando::GetItemTypeForCheck(RANDO_SAVE_CHECKS[rc].randoItemId, rc);
+        big = type == RITYPE_MAJOR || type == RITYPE_MASK || type == RITYPE_BOSS_KEY;
+    }
+    Actor_SetScale(actor, big ? 0.01f : 0.0075f);
+}
+#endif
+
 // This simply prevents the player from getting an item from the chest, but still
 // plays the chest opening animation and ensure the treasure chest flag is set
 void Rando::ActorBehavior::InitEnBoxBehavior() {
@@ -195,6 +233,15 @@ void Rando::ActorBehavior::InitEnBoxBehavior() {
             actor->draw = EnBox_RandoDraw;
         }
     });
+
+#ifdef COMBO_BUILD
+    // ComboShip: Chest Size Matches Contents, after EnBox_Init has set the chest's own size.
+    COND_ID_HOOK(OnActorInit, ACTOR_EN_BOX, IS_RANDO, [](Actor* actor) {
+        if (CVarGetInteger(kComboChestSizeCVar, 0)) {
+            EnBox_ComboApplyContentsSize(actor);
+        }
+    });
+#endif
 }
 
 static RegisterShipInitFunc initFunc(
@@ -218,6 +265,22 @@ static RegisterShipInitFunc initFunc(
         }
     },
     { "gRando.CSMC", "IS_RANDO" });
+
+#ifdef COMBO_BUILD
+// ComboShip: resize the chests already in the room when Chest Size Matches Contents is toggled.
+static RegisterShipInitFunc comboChestSizeInit(
+    []() {
+        if (gPlayState == NULL) {
+            return;
+        }
+        for (Actor* actor = gPlayState->actorCtx.actorLists[ACTORCAT_CHEST].first; actor != NULL; actor = actor->next) {
+            if (actor->id == ACTOR_EN_BOX) {
+                EnBox_ComboApplyContentsSize(actor);
+            }
+        }
+    },
+    { kComboChestSizeCVar, "IS_RANDO" });
+#endif
 
 static RegisterShipInitFunc initializeChestCopyDLs(
     []() {
