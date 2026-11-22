@@ -39,6 +39,7 @@
 #include "rando/ComboPlaythrough.h"
 #include "rando/CrossHints.h"
 #include "rando/CrossFw.h"
+#include "rando/CombinedRewards.h"
 #include "gui/ComboGenProgress.h"
 #include "ComboExtract.h"
 #include "ComboSettingsImport.h"
@@ -1150,6 +1151,34 @@ static ComboRando::CrossShuffleMask MenuCrossShuffle(ComboRando::ComboGames game
         return 0;
     return SOH_ReadComboCrossShuffleCVars();
 }
+// Combined dungeon rewards (combo/rando/CombinedRewards.h): read from soh.dll's CVars at generation, seed-bound after
+// (spoiler "combinedRewards"), pushed to both DLLs: OOT forces its bridge / boss key options from it, and each game's
+// goal then counts the other's rewards too.
+typedef void (*FnSetComboCombinedRewards)(ComboRando::CombinedRewards cr);
+typedef ComboRando::CombinedRewards (*FnReadComboCombinedRewardsCVars)(void);
+typedef void (*FnSetComboCombinedPeer)(ComboRando::CombinedPeerFn);
+typedef int (*FnGetComboRewardCounts)(void);
+static FnSetComboCombinedRewards SOH_SetComboCombinedRewards = nullptr;
+static FnSetComboCombinedRewards MM_SetComboCombinedRewards = nullptr;
+static FnReadComboCombinedRewardsCVars SOH_ReadComboCombinedRewardsCVars = nullptr;
+static FnSetComboCombinedPeer SOH_SetComboCombinedPeer = nullptr;
+static FnSetComboCombinedPeer MM_SetComboCombinedPeer = nullptr;
+static FnGetComboRewardCounts SOH_GetComboRewardCounts = nullptr;
+static FnGetComboRewardCounts MM_GetComboRewardCounts = nullptr;
+// Combined dungeon rewards of the LOADED slot. Absent key = 0.
+static ComboRando::CombinedRewards g_combinedRewards = 0;
+static void PushComboCombinedRewards(ComboRando::CombinedRewards cr) {
+    if (SOH_SetComboCombinedRewards)
+        SOH_SetComboCombinedRewards(cr);
+    if (MM_SetComboCombinedRewards)
+        MM_SetComboCombinedRewards(cr);
+}
+// The menu's combined dungeon rewards for a generation (none in a solo seed).
+static ComboRando::CombinedRewards MenuCombinedRewards(ComboRando::ComboGames games) {
+    if (ComboRando::ComboGamesSolo(games) || !SOH_ReadComboCombinedRewardsCVars)
+        return 0;
+    return SOH_ReadComboCombinedRewardsCVars();
+}
 static bool g_sharedReconcilePending = false;
 
 // ComboShip (teleport songs): OOT's Song of Soaring reads MM's owl-statue flags and arrival entrances.
@@ -1596,6 +1625,8 @@ static void LoadComboCompletion(int slot) {
         g_comboGames = ComboRando::ComboGamesFromKey(rando.value("games", std::string("ootmm")));
         // Cross-game shuffles: absent = none (every seed before them).
         g_crossShuffle = ComboRando::CrossShuffleFromKeys(rando.value("crossShuffle", nlohmann::json::array()));
+        // Combined dungeon rewards: absent = none.
+        g_combinedRewards = ComboRando::CombinedFromJson(rando.value("combinedRewards", nlohmann::json::object()));
         // Cross-Game Dungeon Entrances: the swapped doors (absent = none).
         g_crossDungeons = rando.value("entrances", nlohmann::json::object()).value("cross", nlohmann::json::array());
         g_crossBosses =
@@ -1604,6 +1635,7 @@ static void LoadComboCompletion(int slot) {
     // Push outside the container lock — the DLL setters must never re-enter the sidecar.
     PushComboGames(g_comboGames);
     PushComboCrossShuffle(g_crossShuffle);
+    PushComboCombinedRewards(g_combinedRewards);
     PushCrossDungeons(g_crossDungeons);
     PushCrossBosses(g_crossBosses);
     if (SOH_SetComboGoal)
@@ -1627,6 +1659,7 @@ static void RestoreLoadedSlotGoal() {
         return;
     PushComboGames(g_comboGames);
     PushComboCrossShuffle(g_crossShuffle);
+    PushComboCombinedRewards(g_combinedRewards);
     PushCrossDungeons(g_crossDungeons);
     PushCrossBosses(g_crossBosses);
     if (SOH_SetComboGoal)
@@ -1859,6 +1892,18 @@ static int Combo_FwPeerForOot(int op) {
         return -1;
     return MM_ComboFw(op);
 }
+// Combined dungeon rewards (combo/rando/CombinedRewards.h): each game's goal counts the other save's rewards, read
+// only while both halves of the current slot are resident (otherwise -1: the caller keeps its last answer).
+static int Combo_CombinedPeerForOot(void) {
+    if (!MM_GetComboRewardCounts || g_comboCompletionSlot < 0 || g_MmSaveInMemorySlot != g_comboCompletionSlot)
+        return -1;
+    return MM_GetComboRewardCounts();
+}
+static int Combo_CombinedPeerForMm(void) {
+    if (!SOH_GetComboRewardCounts || g_comboCompletionSlot < 0 || g_MmSaveInMemorySlot != g_comboCompletionSlot)
+        return -1;
+    return SOH_GetComboRewardCounts();
+}
 static int Combo_FwPeerForMm(int op) {
     if (!SOH_ComboFw || g_comboCompletionSlot < 0 || g_MmSaveInMemorySlot != g_comboCompletionSlot)
         return -1;
@@ -2003,6 +2048,7 @@ static void RunComboFillBody(std::string inputSeed, ComboRando::ComboGenProgress
     // Shared Items: read via soh.dll — the launcher has no CVar access.
     const ComboRando::SharedMask sharedMask = solo ? 0 : (SOH_ReadComboSharedCVars ? SOH_ReadComboSharedCVars() : 0);
     const ComboRando::CrossShuffleMask crossShuffle = MenuCrossShuffle(games);
+    const ComboRando::CombinedRewards combinedRewards = MenuCombinedRewards(games);
     if (solo)
         std::cout << "[ComboShip] RunComboFill: games = " << ComboRando::ComboGamesKey(games)
                   << " (solo: items stay in their own game, no Shared Items)\n";
@@ -2085,6 +2131,8 @@ static void RunComboFillBody(std::string inputSeed, ComboRando::ComboGenProgress
         // Cross-game shuffles force each game's matching options (OOT's reward shuffle, MM's remains), which shape
         // both pools.
         PushComboCrossShuffle(crossShuffle);
+        // Combined dungeon rewards force OOT's bridge / boss key options, and each oracle reads them.
+        PushComboCombinedRewards(combinedRewards);
 
         sohDump = SOH_DumpRandoStaticData();
         mmDump = MM_DumpRandoStaticData();
@@ -2150,10 +2198,10 @@ static void RunComboFillBody(std::string inputSeed, ComboRando::ComboGenProgress
         // ComboShip: honor OOT's logic/ALR settings per-game (MM stays all-reachable). The fill gates MM
         // on the portal region via ootOracle.GetPortalOpen; NO_LOGIC bypasses it.
         ComboRando::OotAccess ootAccess = ComboRando::OotAccessFromDump(sohDump);
-        auto result =
-            ComboRando::CrossWorldCombinedFill(sohDump, mmDump, masterSeed, ootOracle, mmOracle, progress, forcedOot,
-                                               ootAccess, goal, mmStart ? ComboRando::GAME_MM : ComboRando::GAME_OOT,
-                                               sharedMask, games, crossShuffle, crossDungeons, crossBosses);
+        auto result = ComboRando::CrossWorldCombinedFill(
+            sohDump, mmDump, masterSeed, ootOracle, mmOracle, progress, forcedOot, ootAccess, goal,
+            mmStart ? ComboRando::GAME_MM : ComboRando::GAME_OOT, sharedMask, games, crossShuffle, crossDungeons,
+            crossBosses, combinedRewards);
         if (cancelled()) // before the success/retry branch, so a cancel never retries
             return;
 
@@ -2398,6 +2446,9 @@ static void RunComboFillBody(std::string inputSeed, ComboRando::ComboGenProgress
         consolidated["games"] = ComboRando::ComboGamesKey(games);
         // Cross-game shuffles (CrossShuffle.h): seed-bound too. Absent on older seeds = none.
         consolidated["crossShuffle"] = ComboRando::CrossShuffleKeys(crossShuffle);
+        // Combined dungeon rewards (CombinedRewards.h): seed-bound too. Absent on older seeds = none.
+        if (combinedRewards != 0)
+            consolidated["combinedRewards"] = ComboRando::CombinedToJson(combinedRewards);
         // ComboShip (#90): OOT entrance layout — informational, reload re-derives it from masterSeed.
         {
             nlohmann::json ootEnt = nlohmann::json::array();
@@ -2507,6 +2558,7 @@ static int RunComboGenTest(int numSeeds, uint32_t seedBase) {
               << ") — asserting every advancement item is reachable from an empty start in both games\n";
     const int startCfg = SOH_ReadComboStartingGameCVar ? SOH_ReadComboStartingGameCVar() : 0;
     const ComboRando::CrossShuffleMask crossShuffle = MenuCrossShuffle(ComboRando::COMBO_GAMES_BOTH);
+    const ComboRando::CombinedRewards combinedRewards = MenuCombinedRewards(ComboRando::COMBO_GAMES_BOTH);
     int failures = 0;
     auto t0 = std::chrono::steady_clock::now();
     for (int i = 0; i < numSeeds; ++i) {
@@ -2528,6 +2580,7 @@ static int RunComboGenTest(int numSeeds, uint32_t seedBase) {
             if (SOH_SetComboStartingGame)
                 SOH_SetComboStartingGame(mmStart ? 1 : 0);
             PushComboCrossShuffle(crossShuffle);
+            PushComboCombinedRewards(combinedRewards);
             std::string sohDump = SOH_DumpRandoStaticData();
             std::string mmDump = MM_DumpRandoStaticData();
             if (sohDump.empty() || mmDump.empty()) {
@@ -2554,7 +2607,7 @@ static int RunComboGenTest(int numSeeds, uint32_t seedBase) {
             result = ComboRando::CrossWorldCombinedFill(
                 sohDump, mmDump, seed, ootOracle, mmOracle, nullptr, forcedOot, ComboRando::OotAccessFromDump(sohDump),
                 {}, mmStart ? ComboRando::GAME_MM : ComboRando::GAME_OOT, 0, ComboRando::COMBO_GAMES_BOTH, crossShuffle,
-                crossDungeons, crossBosses);
+                crossDungeons, crossBosses, combinedRewards);
             if (!result.success && mmStart && startCfg == 2)
                 pinStartOot = true;
             Combo_MM_Rando_Restore(); // reset the MM oracle's snapshot guard for the next fill
@@ -2624,6 +2677,7 @@ static void RunComboPlaythrough(const std::string& inputSeed) {
     ComboRando::CombinedFillResult fill{};
     const int startCfg = SOH_ReadComboStartingGameCVar ? SOH_ReadComboStartingGameCVar() : 0;
     const ComboRando::CrossShuffleMask crossShuffle = MenuCrossShuffle(ComboRando::COMBO_GAMES_BOTH);
+    const ComboRando::CombinedRewards combinedRewards = MenuCombinedRewards(ComboRando::COMBO_GAMES_BOTH);
     bool pinStartOot = false, resolvedMmStart = false; // #135, same fallback as RunComboFill
     // Mirror RunComboFill including its retries — the player's seed may have come from attempt 1, and
     // validating only attempt 0 would either report "did not generate" or log a world they never got.
@@ -2638,6 +2692,7 @@ static void RunComboPlaythrough(const std::string& inputSeed) {
         if (SOH_SetComboStartingGame)
             SOH_SetComboStartingGame(mmStart ? 1 : 0);
         PushComboCrossShuffle(crossShuffle);
+        PushComboCombinedRewards(combinedRewards);
         sohDump = SOH_DumpRandoStaticData();
         mmDump = MM_DumpRandoStaticData();
         if (sohDump.empty() || mmDump.empty()) {
@@ -2664,7 +2719,7 @@ static void RunComboPlaythrough(const std::string& inputSeed) {
         fill = ComboRando::CrossWorldCombinedFill(
             sohDump, mmDump, masterSeed, ootOracle, mmOracle, nullptr, forcedOot,
             ComboRando::OotAccessFromDump(sohDump), {}, mmStart ? ComboRando::GAME_MM : ComboRando::GAME_OOT, 0,
-            ComboRando::COMBO_GAMES_BOTH, crossShuffle, crossDungeons, crossBosses);
+            ComboRando::COMBO_GAMES_BOTH, crossShuffle, crossDungeons, crossBosses, combinedRewards);
         if (!fill.success) {
             if (mmStart && startCfg == 2)
                 pinStartOot = true;
@@ -2942,6 +2997,9 @@ static int Combo_OnReloadRequest(const char* path) {
                     ComboRando::SharedMaskFromKeys(j.value("sharedItems", nlohmann::json::array())));
             // Cross-game shuffles: same, for the options they force.
             PushComboCrossShuffle(ComboRando::CrossShuffleFromKeys(j.value("crossShuffle", nlohmann::json::array())));
+            // Combined dungeon rewards: same, for OOT's bridge / boss key options.
+            PushComboCombinedRewards(
+                ComboRando::CombinedFromJson(j.value("combinedRewards", nlohmann::json::object())));
         }
         auto oot = j.value("oot", nlohmann::json::object());
         auto mm = j.value("mm", nlohmann::json::object());
@@ -3631,6 +3689,15 @@ int main(int argc, char** argv) {
     SOH_SetComboCrossShuffle = (FnSetComboCrossShuffle)GetSym(sohModule, "SOH_SetComboCrossShuffle");
     MM_SetComboCrossShuffle = (FnSetComboCrossShuffle)GetSym(mmModule, "MM_SetComboCrossShuffle");
     SOH_ReadComboCrossShuffleCVars = (FnReadComboCrossShuffleCVars)GetSym(sohModule, "SOH_ReadComboCrossShuffleCVars");
+    // Combined dungeon rewards seam (CombinedRewards.h): optional, a missing export reads as none.
+    SOH_SetComboCombinedRewards = (FnSetComboCombinedRewards)GetSym(sohModule, "SOH_SetComboCombinedRewards");
+    MM_SetComboCombinedRewards = (FnSetComboCombinedRewards)GetSym(mmModule, "MM_SetComboCombinedRewards");
+    SOH_ReadComboCombinedRewardsCVars =
+        (FnReadComboCombinedRewardsCVars)GetSym(sohModule, "SOH_ReadComboCombinedRewardsCVars");
+    SOH_SetComboCombinedPeer = (FnSetComboCombinedPeer)GetSym(sohModule, "SOH_SetComboCombinedPeer");
+    MM_SetComboCombinedPeer = (FnSetComboCombinedPeer)GetSym(mmModule, "MM_SetComboCombinedPeer");
+    SOH_GetComboRewardCounts = (FnGetComboRewardCounts)GetSym(sohModule, "SOH_GetComboRewardCounts");
+    MM_GetComboRewardCounts = (FnGetComboRewardCounts)GetSym(mmModule, "MM_GetComboRewardCounts");
     SOH_GetSharedTier = (FnGetSharedTier)GetSym(sohModule, "SOH_GetSharedTier");
     MM_GetSharedTier = (FnGetSharedTier)GetSym(mmModule, "MM_GetSharedTier");
     SOH_RaiseSharedTier = (FnRaiseSharedTier)GetSym(sohModule, "SOH_RaiseSharedTier");
@@ -3869,6 +3936,11 @@ int main(int argc, char** argv) {
         SOH_SetComboFwPeer(Combo_FwPeerForOot);
     if (MM_SetComboFwPeer)
         MM_SetComboFwPeer(Combo_FwPeerForMm);
+    // Combined dungeon rewards: each game's goal reads the other save's reward count through the launcher.
+    if (SOH_SetComboCombinedPeer)
+        SOH_SetComboCombinedPeer(Combo_CombinedPeerForOot);
+    if (MM_SetComboCombinedPeer)
+        MM_SetComboCombinedPeer(Combo_CombinedPeerForMm);
     if (SOH_SetCrossDeliver || MM_SetCrossDeliver) {
         std::cout << "[ComboShip] Cross-game item delivery seam registered." << std::endl;
     }

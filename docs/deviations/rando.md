@@ -3346,3 +3346,45 @@ put Barinade's room behind Dodongo's Cavern's boss door):
   Entrances).
 
 **Not done:** hints and the entrance tracker don't name the other game's boss rooms.
+
+## Combined Dungeon Rewards (OoTMM special conditions) (2026-11-22)
+
+**Why:** OoTMM lets a goal ask for a number of dungeon rewards counted across both games. Four goals can: Ocarina of
+Time's Rainbow Bridge and Ganon's Boss Key, Majora's Mask's Moon access (Oath at the Clock Tower) and Majora access
+(the Moon Child). Each picks the kinds that count, Spiritual Stones (3), Medallions (6) and Boss Remains (4), and a
+number up to what they add to. Combo menu, Randomizer > "Combined Dungeon Rewards"; CVars
+`gCombo.Rando.Combined.<Goal>.On/.Stones/.Medallions/.Remains/.Count` (soh's store, read through
+`SOH_ReadComboCombinedRewardsCVars`). Off in a solo seed.
+
+**Seed-bound** like the cross-game shuffles: `combo/rando/CombinedRewards.h` packs the four goals into one
+`CombinedRewards` (`uint64_t`, an ABI between the launcher and the DLLs only); spoilers carry
+`"combinedRewards": { "bridge": { "stones", "medallions", "remains", "count" }, ... }` (combined goals only; absent =
+none, so older seeds and seeds without it are unchanged). The launcher pushes it into both DLLs before every dump and
+on slot load / reload (`SOH_` / `MM_SetComboCombinedRewards`). Headless: `--combined bridge=smr:10,moon=sm:5`.
+
+**Each game counts its own rewards natively; only the other game's count crosses.**
+
+- **Generation:** `ApplyCombinedRewards` (beside `ApplyCrossWarps` in the combined fill, `PareDownPlaythrough` and
+  `RunPlaythrough`) counts the other game's rewards in its owned list and pushes the count as a pseudo item when it
+  rises: OOT's oracle gets `@combo:mmRemains:<n>`, MM's `@combo:ootStones:<n>` and `@combo:ootMedallions:<n>`. Only
+  for a goal that counts them, so other seeds keep identical owned lists and memo keys. The swap validation of the
+  cross-game entrance shuffles (`CrossReachAllItems`) doesn't push them: it compares two runs that both lack them.
+- **OOT (`soh/soh/Enhancements/combo/ComboCombinedRewards.cpp`):** `FinalizeSettings` forces the bridge to "Dungeon
+  Rewards" and the boss key to "Dungeon Rewards" (no Greg; counts capped at 9, shown only in menus), so the rest of
+  OOT treats the goal as a reward count: the boss key waits at its trigger check `RC_GANONS_BOSS_KEY`, out of the
+  pool. `Logic::CanBuildRainbowBridge` / `CanTriggerGBK` (logic.cpp), `MeetsRainbowBridgeRequirements` /
+  `MeetsGBKRequirements` (hook_handlers.cpp) and the altar texts (hint.cpp, English in every language) ask
+  `Combo_OoT_CombinedMet` with OOT's own stone and medallion counts. MM's remains count comes from the oracle input
+  during a query (`Combo_SOH_Rando_SetOwnedItems` .. `GetReachableChecks`), from MM's save through the launcher in
+  play (kept from the last answer while MM's save isn't resident), and is taken as all four while generating or with
+  no save loaded: OOT's own placements in the dump and its entrance validation then don't block on MM, and the
+  combined fill checks the real counts.
+- **MM (BenPort.cpp, Logic.h):** `MeetsMoonRemains` / `MeetsMajoraRemains` take the place of the remains counts in
+  `MeetsMoonRequirements`, the Majora's Lair exit (Moon.cpp), the Moon Child (EnJs.cpp) and the Clock Tower taunt
+  (DmStk.cpp); MM's masks counts still apply. OOT's counts come from the oracle input during a query, OOT's save in
+  play, and are taken as all nine while dumping, during a fill, or with no MM save in play.
+- **Launcher (`combo/ComboShip.cpp`):** `Combo_CombinedPeerForOot` / `ForMm` read the other DLL's
+  `*_GetComboRewardCounts` only while both halves of the slot are resident (the Farore's Wind peers' rule).
+
+**Known gaps:** a reward a game starts with outside the item pool (Link's Pocket is in it) isn't seen by the other
+game's oracle; the Rainbow Bridge's and boss key's altar texts aren't translated.

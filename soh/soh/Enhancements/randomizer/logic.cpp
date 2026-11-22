@@ -20,8 +20,10 @@ extern "C" {
 extern "C" PlayState* gPlayState;
 
 #ifdef COMBO_BUILD
-#include "rando/CrossWarpLogic.h" // ComboShip (teleport songs): cross-game warp input bits
-#include "rando/CrossDungeons.h"  // ComboShip: Cross-Game Dungeon Entrances
+#include "rando/CrossWarpLogic.h"  // ComboShip (teleport songs): cross-game warp input bits
+#include "rando/CrossDungeons.h"   // ComboShip: Cross-Game Dungeon Entrances
+#include "rando/CombinedRewards.h" // ComboShip: combined dungeon rewards
+#include "soh/Enhancements/combo/ComboCombinedRewards.h"
 // Set by Combo_SOH_Rando_SetOwnedItems for the combined fill's oracle queries; 0 everywhere else.
 extern "C" int gComboOracleCrossIn;
 #endif
@@ -1991,6 +1993,12 @@ bool Logic::CanUseProjectile() {
 }
 
 bool Logic::CanBuildRainbowBridge() {
+#ifdef COMBO_BUILD
+    // ComboShip: combined dungeon rewards — OOT's stones and medallions with MM's remains (ComboCombinedRewards.cpp).
+    if (Combo_OoT_CombinedOn(ComboRando::CG_BRIDGE)) {
+        return Combo_OoT_CombinedMet(ComboRando::CG_BRIDGE, StoneCount(), MedallionCount());
+    }
+#endif
     return ctx->GetOption(RSK_RAINBOW_BRIDGE).Is(RO_BRIDGE_ALWAYS_OPEN) ||
            (ctx->GetOption(RSK_RAINBOW_BRIDGE).Is(RO_BRIDGE_VANILLA) && HasItem(RG_SHADOW_MEDALLION) &&
             HasItem(RG_SPIRIT_MEDALLION) && CanUse(RG_LIGHT_ARROWS)) ||
@@ -2016,6 +2024,12 @@ bool Logic::CanBuildRainbowBridge() {
 }
 
 bool Logic::CanTriggerGBK() {
+#ifdef COMBO_BUILD
+    // ComboShip: combined dungeon rewards, as for the bridge.
+    if (Combo_OoT_CombinedOn(ComboRando::CG_GANON_BK)) {
+        return Combo_OoT_CombinedMet(ComboRando::CG_GANON_BK, StoneCount(), MedallionCount());
+    }
+#endif
     switch (ctx->GBKCondition()) {
         case RO_CHECK_TRIGGER_STONES:
             return StoneCount() +

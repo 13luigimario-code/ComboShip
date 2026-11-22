@@ -24,7 +24,7 @@ void ApplyOathHint(u16* textId, bool* loadFromMessageTable) {
         return;
     }
 
-    if (Rando::Logic::RemainsCount() < RANDO_SAVE_OPTIONS[RO_ACCESS_MOON_REMAINS_COUNT]) {
+    if (!Rando::Logic::MeetsMoonRemains()) { // ComboShip: MeetsMoonRemains (combined dungeon rewards)
         msg = "You think you can defeat me? The Giants are trapped and powerless to stop me. Even if they were free, "
               "they couldn't save you.";
     } else {

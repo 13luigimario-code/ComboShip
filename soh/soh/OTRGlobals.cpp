@@ -153,8 +153,9 @@
 #include "rando/CrossShuffle.h"     // ComboShip: cross-game shuffles
 #include "rando/ComboGames.h"       // ComboShip: Games (OoT only / MM only / Combo)
 #include "rando/CrossWarpLogic.h"   // ComboShip (teleport songs): cross-game warp logic bits
-#include "soh/Enhancements/randomizer/hook_handlers.h" // ComboShip (#164): OOT_ForeignMapGen
-#include <functional>                                  // ComboShip (#164): shared hint-resolution callbacks
+#include "soh/Enhancements/combo/ComboCombinedRewards.h" // ComboShip: combined dungeon rewards (oracle input)
+#include "soh/Enhancements/randomizer/hook_handlers.h"   // ComboShip (#164): OOT_ForeignMapGen
+#include <functional>                                    // ComboShip (#164): shared hint-resolution callbacks
 #endif
 
 #ifdef _MSC_VER
@@ -5869,10 +5870,17 @@ extern "C" COMBO_EXPORT void Combo_SOH_Rando_SetOwnedItems(const char* itemNames
     if (!itemNamesJson)
         return;
     auto ctx = OTRGlobals::Instance->gRandoContext;
+#ifdef COMBO_BUILD
+    Combo_OoT_CombinedOracleBegin(); // combined dungeon rewards: logic reads MM's count from this query's list
+#endif
     try {
         auto items = nlohmann::json::parse(itemNamesJson);
         for (const auto& name : items) {
 #ifdef COMBO_BUILD
+            // ComboShip (combined dungeon rewards): MM's remains count (rando/CombinedRewards.h).
+            if (Combo_OoT_TakeCombinedIn(name.get<std::string>())) {
+                continue;
+            }
             // ComboShip (teleport songs): pseudo names carry MM's cross-warp bits (rando/CrossWarpLogic.h).
             if (const uint32_t crossBit = ComboRando::CrossWarpOotInBit(name.get<std::string>())) {
                 gComboOracleCrossIn |= static_cast<int>(crossBit);
@@ -5933,6 +5941,7 @@ extern "C" COMBO_EXPORT const char* Combo_SOH_Rando_GetReachableChecks(void) {
     gComboOracleCrossIn = 0;
     gComboOracleXdIn = 0;
     gComboOracleXrIn = 0;
+    Combo_OoT_CombinedOracleEnd(); // combined dungeon rewards: the input belongs to this query
 #endif
     nlohmann::json out = nlohmann::json::array();
     for (RandomizerCheck rc : reachable) {

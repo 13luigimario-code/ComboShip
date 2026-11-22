@@ -123,8 +123,9 @@ void OverrideMainJsText(u16* textId, bool* loadFromMessageTable) {
                 override = true;
             }
 
+            // ComboShip: MeetsMajoraRemains (combined dungeon rewards) in place of the remains count.
             if (Rando::Logic::MoonMaskCount() < RANDO_SAVE_OPTIONS[RO_ACCESS_MAJORA_MASKS_COUNT] ||
-                Rando::Logic::RemainsCount() < RANDO_SAVE_OPTIONS[RO_ACCESS_MAJORA_REMAINS_COUNT]) {
+                !Rando::Logic::MeetsMajoraRemains()) {
                 entry.msg = "You are not strong enough to play with me...";
                 entry.nextMessageID = 0x21FD;
                 override = true;
