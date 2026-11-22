@@ -4654,6 +4654,9 @@ extern "C" COMBO_EXPORT int MM_GetSharedTier(int family) try {
             return CHECK_QUEST_ITEM(QUEST_SONG_BOSSA_NOVA) ? 1 : 0;
         case ComboRando::SF_OATH:
             return CHECK_QUEST_ITEM(QUEST_SONG_OATH) ? 1 : 0;
+        // Shared Goron Lullaby: the shared copy is the full song (the intro alone is no tier).
+        case ComboRando::SF_GORON_LULLABY:
+            return CHECK_QUEST_ITEM(QUEST_SONG_LULLABY) ? 1 : 0;
         case ComboRando::SF_ZELDAS_LULLABY:
             return Flags_GetRandoInf(RANDO_INF_OBTAINED_SONG_ZELDA) ? 1 : 0;
         case ComboRando::SF_DINS_FIRE:
@@ -4834,6 +4837,10 @@ extern "C" COMBO_EXPORT void MM_RaiseSharedTier(int family, int tier) try {
             case ComboRando::SF_OATH:
                 base = RI_SONG_OATH;
                 break;
+            case ComboRando::SF_GORON_LULLABY:
+                // Intro first, then the full song: the tier only rises with the second, so the loop runs twice.
+                base = CHECK_QUEST_ITEM(QUEST_SONG_LULLABY_INTRO) ? RI_SONG_LULLABY : RI_SONG_LULLABY_INTRO;
+                break;
             case ComboRando::SF_ZELDAS_LULLABY:
                 base = RI_SONG_ZELDA;
                 break;
@@ -4910,6 +4917,10 @@ extern "C" COMBO_EXPORT void MM_RaiseSharedTier(int family, int tier) try {
                 Combo_MM_FlushAccumulators();
             }
             SaveManager_SaveCurrentForCombo();
+        }
+        if (family == ComboRando::SF_GORON_LULLABY && rid == RI_SONG_LULLABY_INTRO &&
+            CHECK_QUEST_ITEM(QUEST_SONG_LULLABY_INTRO)) {
+            continue; // the intro is a step toward the tier, not a raise: go on to the full song
         }
         if (MM_GetSharedTier(family) <= cur)
             return; // didn't raise — stop instead of looping forever

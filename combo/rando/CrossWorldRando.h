@@ -664,7 +664,7 @@ inline CombinedFillResult CrossWorldCombinedFill(
                 std::cout << "[ComboShip] Shared " << def.key << ": OOT starts with it (" << ootStartingCopies
                           << "), MM gets it at save creation\n";
             if (def.mmHasItem)
-                for (size_t n = 0; n < std::min<size_t>(ootStartingCopies, static_cast<size_t>(def.mmTierCap)); ++n)
+                for (size_t n = 0; n < SharedMmCopies(def, ootStartingCopies); ++n)
                     sharedStartingMm.push_back(def.mmName);
             if (!def.mmHasItem) {
                 // MM has no pool copy of this item — nothing to trim, just mark the family effective.
@@ -987,8 +987,7 @@ inline CombinedFillResult CrossWorldCombinedFill(
                     const auto& def = SharedFamilyByIndex(i);
                     if (!def.mmHasItem)
                         continue; // nothing to push; MM logic doesn't need it
-                    size_t k = SharedFamilyOotCount(def, ootOwned);
-                    size_t target = std::min<size_t>(k, static_cast<size_t>(def.mmTierCap));
+                    size_t target = SharedMmCopies(def, SharedFamilyOotCount(def, ootOwned));
                     for (size_t n = sharedGiven[i]; n < target; ++n)
                         mmOwned.push_back(def.mmName);
                     sharedGiven[i] = target;

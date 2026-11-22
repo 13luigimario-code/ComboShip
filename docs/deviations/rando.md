@@ -2342,8 +2342,14 @@ effect in the other game except the Elegy's statue in OOT; their use is as items
   `OCARINA_SONG_ZELDAS_LULLABY` recognizable through `VB_SONG_AVAILABLE_TO_PLAY` (yielding to the Termina wall
   like the warp songs); its name box (`0x1B72 + 21`) is supplied in `OnOpenText`. In free play MM treats it
   as a generic song event.
-- **Shared Items:** `songElegy`, `songHealing`, `songAwakening`, `songZora`, `songOrder`, `songZeldaLullaby`.
-  No shared Goron Lullaby: MM's is a two-tier progressive (intro, full) while OOT's copy is one item.
+- **Shared Items:** `songElegy`, `songHealing`, `songAwakening`, `songZora`, `songOrder`, `songGoron`,
+  `songZeldaLullaby`.
+- **Shared Goron Lullaby (2026-11-22):** MM's is a two-tier progressive (intro, full) while OOT's copy is one item,
+  so, like OoTMM's single Goron Lullaby, the shared copy is the full song in MM. Both MM Progressive Goron Lullabies
+  are trimmed; `SharedFamilyDef::mmCopiesPerTier` (2 for this family, 1 for every other) makes the fill, the
+  playthrough and `sharedStartingMm` credit MM logic with both copies per OOT copy (`SharedMmCopies`). MM's tier is
+  the full song (`QUEST_SONG_LULLABY`; the intro alone is tier 0, so it never raises OOT), and `MM_RaiseSharedTier`
+  grants the intro, then the full song.
 - **Draw across games:** OOT's copies placed in MM draw MM's song notes; MM's Zelda's Lullaby placed in OOT
   draws OOT's own.
 
