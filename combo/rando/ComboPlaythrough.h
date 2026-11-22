@@ -334,6 +334,7 @@ inline RequirednessResult PareDownPlaythrough(const std::string& spoilerJson, co
     const std::vector<std::string> sharedStartingMm = SharedStartingMmFromSpoiler(spoilerJson);
     const CrossDungeonPairs crossDungeons = CrossDungeonsFromSpoiler(spoilerJson);
     const CrossBossPairs crossBosses = CrossBossesFromSpoiler(spoilerJson);
+    const CombinedRewards combined = CombinedFromSpoiler(spoilerJson); // combined dungeon reward goals
     auto winsWithout = [&](const std::unordered_set<size_t>& excludeIdx, std::vector<char>* creditedOut) {
         std::vector<std::string> ootOwned, mmOwned = sharedStartingMm;
         std::vector<char> credited(placements.size(), 0);
@@ -344,6 +345,7 @@ inline RequirednessResult PareDownPlaythrough(const std::string& spoilerJson, co
         bool portalOpen = !portalGated || mmStart;
         CrossWarpLatch crossLatch;      // cross-game teleport songs
         CrossDungeonLatch dungeonLatch; // swapped dungeon doors
+        CombinedLatch combinedLatch;    // the other game's reward counts
         size_t sharedGiven[SF_COUNT] = { 0 };
         for (;;) {
             auto ootQ = QueryReachableMemo(ootOracle, ootOwned, ootMemo);
@@ -369,6 +371,9 @@ inline RequirednessResult PareDownPlaythrough(const std::string& spoilerJson, co
             }
             if (ApplyCrossBosses(crossBosses, ootQ.crossOut, mmCrossOut, (mmCrossOut & CW_MM_OUT_AGE) != 0, ootOwned,
                                  mmOwned, dungeonLatch)) {
+                again = true;
+            }
+            if (ApplyCombinedRewards(combined, ootOwned, mmOwned, combinedLatch)) {
                 again = true;
             }
             if (again)
@@ -532,6 +537,8 @@ inline PlaythroughResult RunPlaythrough(const std::string& spoilerJson, const Or
     CrossDungeonLatch dungeonLatch; // swapped dungeon doors
     const CrossDungeonPairs crossDungeons = CrossDungeonsFromSpoiler(spoilerJson);
     const CrossBossPairs crossBosses = CrossBossesFromSpoiler(spoilerJson);
+    const CombinedRewards combined = CombinedFromSpoiler(spoilerJson); // combined dungeon reward goals
+    CombinedLatch combinedLatch;                                       // the other game's reward counts
     // MM's reach for these owned lists (asked shut when only a swapped temple lets Link in), and its cross bits.
     auto queryMm = [&](const std::vector<std::string>& mmOwned, bool open, const CrossDungeonLatch& latch,
                        uint32_t& crossOut) {
@@ -545,7 +552,8 @@ inline PlaythroughResult RunPlaythrough(const std::string& spoilerJson, const Or
     };
     // Settle what each side now does for the other (teleport songs, swapped dungeon and boss doors). True: query again.
     auto exchange = [&](uint32_t ootOut, uint32_t mmOut, bool open, std::vector<std::string>& oot,
-                        std::vector<std::string>& mm, CrossWarpLatch& warps, CrossDungeonLatch& doors) {
+                        std::vector<std::string>& mm, CrossWarpLatch& warps, CrossDungeonLatch& doors,
+                        CombinedLatch& rewards) {
         bool again = ApplyCrossWarps(ootOut, open ? mmOut : 0u, open, mmStart, oot, mm, warps,
                                      !crossDungeons.empty() || !crossBosses.empty());
         if (ApplyCrossDungeons(crossDungeons, ootOut, open ? mmOut : 0u, (mmOut & CW_MM_OUT_AGE) != 0, oot, mm,
@@ -553,6 +561,8 @@ inline PlaythroughResult RunPlaythrough(const std::string& spoilerJson, const Or
             again = true;
         }
         if (ApplyCrossBosses(crossBosses, ootOut, mmOut, (mmOut & CW_MM_OUT_AGE) != 0, oot, mm, doors))
+            again = true;
+        if (ApplyCombinedRewards(combined, oot, mm, rewards))
             again = true;
         return again;
     };
@@ -565,7 +575,8 @@ inline PlaythroughResult RunPlaythrough(const std::string& spoilerJson, const Or
         uint32_t mmCrossOut = 0;
         auto mmReach = queryMm(ownedMm, portalOpen, dungeonLatch, mmCrossOut);
         // Cross-game teleport: settle what each side now does for the other inside this sphere
-        while (exchange(ootCrossOut, mmCrossOut, portalOpen, ownedOot, ownedMm, crossLatch, dungeonLatch)) {
+        while (
+            exchange(ootCrossOut, mmCrossOut, portalOpen, ownedOot, ownedMm, crossLatch, dungeonLatch, combinedLatch)) {
             ootReach = queryReachable(ootOracle, ownedOot);
             portalOpen = portalOpen || OraclePortalOpen(ootOracle);
             ootCrossOut = OracleCrossOut(ootOracle);
@@ -637,9 +648,11 @@ inline PlaythroughResult RunPlaythrough(const std::string& spoilerJson, const Or
     uint32_t everOotCrossOut = OracleCrossOut(ootOracle);
     CrossWarpLatch everCrossLatch;
     CrossDungeonLatch everDungeonLatch;
+    CombinedLatch everCombinedLatch;
     uint32_t everMmCrossOut = 0;
     auto everReachMm = queryMm(allMm, everPortalOpen, everDungeonLatch, everMmCrossOut);
-    while (exchange(everOotCrossOut, everMmCrossOut, everPortalOpen, allOot, allMm, everCrossLatch, everDungeonLatch)) {
+    while (exchange(everOotCrossOut, everMmCrossOut, everPortalOpen, allOot, allMm, everCrossLatch, everDungeonLatch,
+                    everCombinedLatch)) {
         everReachOot = queryReachable(ootOracle, allOot);
         everPortalOpen = everPortalOpen || OraclePortalOpen(ootOracle);
         everOotCrossOut = OracleCrossOut(ootOracle);

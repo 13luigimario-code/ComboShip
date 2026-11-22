@@ -71,6 +71,7 @@ CrowdControl* CrowdControl::Instance;
 #include "rando/ComboGames.h"                     // ComboShip: Games (OoT only / MM only / Combo)
 #include "rando/CrossWarpLogic.h"                 // ComboShip (teleport songs): cross-game warp logic bits
 #include "rando/CrossDungeons.h"                  // ComboShip: Cross-Game Dungeon Entrances
+#include "rando/CombinedRewards.h"                // ComboShip: combined dungeon rewards
 #include "2s2h/Rando/MiscBehavior/MiscBehavior.h" // ComboShip: MM_LoadComboRando cache invalidation + ComboRando types
 #include "2s2h/Rando/MiscBehavior/SohSettings.h" // ComboShip: Ship of Harkinian's Infinite Upgrades, Bombchu Bag, Key Rings
 #endif
@@ -2998,6 +2999,9 @@ extern "C" int gMMComboGoalPieces;
 // ComboShip: cross-game shuffles of the seed (combo/rando/CrossShuffle.h), pushed by the launcher before the dump and
 // on slot load. MM's matching options are forced from it wherever the save-building paths read the option CVars.
 static ComboRando::CrossShuffleMask sMMComboCrossShuffle = 0;
+// ComboShip (combined dungeon rewards, below): MM's own placements while the dump runs, where the combined fill decides
+// OOT's part.
+static bool sMMComboInDump = false;
 extern "C" COMBO_EXPORT void MM_SetComboCrossShuffle(ComboRando::CrossShuffleMask mask) {
     sMMComboCrossShuffle = mask;
 }
@@ -3466,6 +3470,15 @@ extern std::unordered_map<RandoItemType, u32> itemTypeToWeight;
 
 extern "C" COMBO_EXPORT const char* MM_DumpRandoStaticData(void) {
     static std::string cached;
+    // ComboShip (combined dungeon rewards): MM's own placements here assume all of OOT's rewards.
+    struct InDump {
+        InDump() {
+            sMMComboInDump = true;
+        }
+        ~InDump() {
+            sMMComboInDump = false;
+        }
+    } inDump;
 
     nlohmann::json checks = nlohmann::json::array();
     nlohmann::json pool = nlohmann::json::array();
@@ -3750,6 +3763,62 @@ static uint64_t sMM_OracleSavedRegionTime;
 static bool sMM_OracleActive = false;
 static bool sMM_OracleInventorySweepDone = false;
 using Rando::Logic::gCurrentRegionTime;
+
+// ComboShip: combined dungeon rewards (combo/rando/CombinedRewards.h). With Moon or Majora access combined, MM's count
+// is its remains (if chosen) plus OOT's spiritual stones and medallions (each if chosen): the oracle is told OOT's
+// counts at generation ("@combo:ootStones:<n>", "@combo:ootMedallions:<n>"), and in play the launcher reads OOT's save.
+static ComboRando::CombinedRewards sMMComboCombined = 0;
+static ComboRando::CombinedPeerFn sMMComboCombinedPeer = nullptr; // launcher: OOT's packed counts (-1: not resident)
+static int sMMComboCombinedPeerLast = 0;                          // OOT's last answer, kept while it isn't resident
+static bool sMMComboCombinedQuery = false; // an oracle query is in progress (its owned list is being searched)
+static int sMMComboOracleOotStones = 0;    // OOT's counts for that query
+static int sMMComboOracleOotMedallions = 0;
+
+extern "C" COMBO_EXPORT void MM_SetComboCombinedRewards(ComboRando::CombinedRewards cr) {
+    sMMComboCombined = cr;
+    sMMComboCombinedPeerLast = 0; // a new seed or slot: forget the last one's answer
+}
+extern "C" COMBO_EXPORT void MM_SetComboCombinedPeer(ComboRando::CombinedPeerFn peer) {
+    sMMComboCombinedPeer = peer;
+}
+// OOT's peer: MM's boss remains on the loaded save.
+extern "C" COMBO_EXPORT int MM_GetComboRewardCounts(void) {
+    return static_cast<int>(Rando::Logic::RemainsCount());
+}
+
+// OOT's stones and medallions as MM sees them now, packed (CombinedRewards.h).
+static int Combo_MM_PeerOotRewards() {
+    if (sMMComboCombinedQuery) {
+        return ComboRando::PackOotRewards(sMMComboOracleOotStones, sMMComboOracleOotMedallions);
+    }
+    // Generating, or no save to ask about: assume all of OOT's, the combined fill checks the real counts.
+    if (sMMComboInDump || sMM_OracleActive || gSaveContext.fileNum == 0xFF || gPlayState == nullptr) {
+        return ComboRando::PackOotRewards(ComboRando::kCombinedStones, ComboRando::kCombinedMedallions);
+    }
+    if (sMMComboCombinedPeer != nullptr) {
+        const int packed = sMMComboCombinedPeer();
+        if (packed >= 0) {
+            sMMComboCombinedPeerLast = packed;
+        }
+    }
+    return sMMComboCombinedPeerLast;
+}
+
+// Rando::Logic (Logic.h): the count a combined goal needs (-1: the goal uses MM's own remains option), and has.
+extern "C" int Combo_MM_CombinedNeed(int goal) {
+    return ComboRando::CombinedOn(sMMComboCombined, goal) ? ComboRando::CombinedCount(sMMComboCombined, goal) : -1;
+}
+extern "C" int Combo_MM_CombinedHave(int goal) {
+    const uint8_t types = ComboRando::CombinedTypes(sMMComboCombined, goal);
+    int stones = 0, medallions = 0;
+    if (types & (ComboRando::CR_STONES | ComboRando::CR_MEDALLIONS)) {
+        const int packed = Combo_MM_PeerOotRewards();
+        stones = ComboRando::UnpackOotStones(packed);
+        medallions = ComboRando::UnpackOotMedallions(packed);
+    }
+    return ComboRando::CombinedHave(sMMComboCombined, goal, stones, medallions,
+                                    static_cast<int>(Rando::Logic::RemainsCount()));
+}
 
 // ComboShip (#61): cross-grant only set the trade item's obtained flag, leaving the shared trade
 // slot's main item empty (item stuck as a rotatable offset, invisible to the tracker). Populate the
@@ -4231,6 +4300,8 @@ extern "C" COMBO_EXPORT void Combo_MM_Rando_Reset(void) {
     sMMComboXtIn = 0;              // ComboShip (Cross-Game Dungeon Entrances): likewise
     sMMComboXbIn = 0;              // ComboShip (Cross-Game Boss Entrances): likewise
     sMMComboOracleClosed = false;
+    sMMComboOracleOotStones = 0; // ComboShip (combined dungeon rewards): likewise
+    sMMComboOracleOotMedallions = 0;
     if (!sMM_OracleActive) { // snapshot the REAL live context only on the first Reset of a fill
         memcpy(&sMM_OracleSavedContext, &gSaveContext, sizeof(SaveContext));
         sMM_OracleSavedRegionTime = gCurrentRegionTime;
@@ -4365,10 +4436,24 @@ static uint32_t sMMComboCrossOut = 0;
 extern "C" COMBO_EXPORT void Combo_MM_Rando_SetOwnedItems(const char* itemNamesJson) {
     if (!itemNamesJson)
         return;
+    sMMComboCombinedQuery = true; // ComboShip (combined dungeon rewards): logic reads OOT's counts from this list
     try {
         auto items = nlohmann::json::parse(itemNamesJson);
         const auto& nameToId = Combo_MM_SpoilerNameToItemId();
         for (const auto& name : items) {
+            // ComboShip (combined dungeon rewards): OOT's stone and medallion counts (rando/CombinedRewards.h).
+            if (const int n =
+                    ComboRando::ParseCombinedCountName(name.get<std::string>(), ComboRando::kCwOotStonesPrefix);
+                n >= 0) {
+                sMMComboOracleOotStones = std::max(sMMComboOracleOotStones, n);
+                continue;
+            }
+            if (const int n =
+                    ComboRando::ParseCombinedCountName(name.get<std::string>(), ComboRando::kCwOotMedallionsPrefix);
+                n >= 0) {
+                sMMComboOracleOotMedallions = std::max(sMMComboOracleOotMedallions, n);
+                continue;
+            }
             if (name.get<std::string>() == ComboRando::kCwOotSoaring) {
                 gMMComboOracleOotSoaring = 1;
                 continue;
@@ -5191,6 +5276,7 @@ extern "C" COMBO_EXPORT const char* Combo_MM_Rando_GetReachableChecks(void) {
         sMMComboCrossOut |= sMMComboCrossBossOut; // Cross-Game Boss Entrances: swapped boss doors reached
     }
     gMMComboOracleOotSoaring = 0;
+    sMMComboCombinedQuery = false; // ComboShip (combined dungeon rewards): the input belongs to this query
 
     buf = out.dump();
     return buf.c_str();
@@ -5216,6 +5302,7 @@ extern "C" COMBO_EXPORT void Combo_MM_Rando_PlaceItem(const char* checkName, con
 }
 
 extern "C" COMBO_EXPORT void Combo_MM_Rando_Restore(void) {
+    sMMComboCombinedQuery = false; // ComboShip (combined dungeon rewards): no query outlives the fill
     if (!sMM_OracleActive) {
         return; // nothing snapshotted (double Restore / Restore without Reset)
     }

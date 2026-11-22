@@ -16,6 +16,7 @@
 #include "rando/ComboPlaythrough.h" // plando: ParseSpoilerPlacements + Suffix/BuildForeignArray + slot paths
 #include "rando/ComboGames.h"       // Games (OoT only / MM only / Combo)
 #include "rando/CrossShuffle.h"     // Cross-game shuffles
+#include "rando/CombinedRewards.h"  // Combined dungeon rewards
 #include <imgui.h>
 #include <libultraship/libultraship.h>         // CVar bridge (CVarGet/Set* incl. color) + color.h (Color_RGBA8)
 #include <ship/window/gui/IconsFontAwesome4.h> // ICON_FA_* for the header action buttons
@@ -1852,6 +1853,67 @@ void ComboMenu::DrawComboPanel() {
                         "Ganon's Castle stays in Ocarina of Time.\n"
                         "Boss Entrances: needs Ocarina of Time's Boss Entrances shuffle (not decoupled) and\n"
                         "Majora's Mask's Shuffle Boss Rooms; without both, each game shuffles on its own.");
+    ImGui::EndDisabled();
+    if (solo)
+        ImGui::TextDisabled("Off in a one-game seed.");
+    ImGui::Separator();
+
+    // Combined dungeon rewards (combo/rando/CombinedRewards.h, OoTMM's special conditions): a goal counts the rewards
+    // of both games. Read through soh.dll at generation (SOH_ReadComboCombinedRewardsCVars).
+    ImGui::SeparatorText("Combined Dungeon Rewards");
+    ImGui::BeginDisabled(solo);
+    for (const auto& def : ComboRando::kCombinedGoalDefs) {
+        const std::string p = def.cvar;
+        ImGui::PushID(def.key);
+        bool on = CVarGetInteger((p + ".On").c_str(), 0) != 0;
+        ComboRando::ComboMenu_PushCheckbox(goalTheme);
+        if (ImGui::Checkbox(def.label, &on)) {
+            CVarSetInteger((p + ".On").c_str(), on ? 1 : 0);
+        }
+        ComboRando::ComboMenu_PopCheckbox();
+        ImGui::SetItemTooltip("%s", def.ootGoal
+                                        ? "Counts the chosen rewards of both games. Overrides Ocarina of Time's "
+                                          "own setting for it."
+                                        : "Counts the chosen rewards of both games. Replaces Majora's Mask's "
+                                          "remains count for it (its masks count still applies).");
+        if (on) {
+            ImGui::Indent();
+            bool stones = CVarGetInteger((p + ".Stones").c_str(), 1) != 0;
+            bool medallions = CVarGetInteger((p + ".Medallions").c_str(), 1) != 0;
+            bool remains = CVarGetInteger((p + ".Remains").c_str(), 1) != 0;
+            ComboRando::ComboMenu_PushCheckbox(goalTheme);
+            if (ImGui::Checkbox("Spiritual Stones", &stones)) {
+                CVarSetInteger((p + ".Stones").c_str(), stones ? 1 : 0);
+            }
+            ImGui::SameLine();
+            if (ImGui::Checkbox("Medallions", &medallions)) {
+                CVarSetInteger((p + ".Medallions").c_str(), medallions ? 1 : 0);
+            }
+            ImGui::SameLine();
+            if (ImGui::Checkbox("Boss Remains", &remains)) {
+                CVarSetInteger((p + ".Remains").c_str(), remains ? 1 : 0);
+            }
+            ComboRando::ComboMenu_PopCheckbox();
+            const uint8_t types = (stones ? ComboRando::CR_STONES : 0) | (medallions ? ComboRando::CR_MEDALLIONS : 0) |
+                                  (remains ? ComboRando::CR_REMAINS : 0);
+            const int max = ComboRando::CombinedMax(types);
+            if (max > 0) {
+                int count = CVarGetInteger((p + ".Count").c_str(), 13);
+                count = count < 1 ? 1 : (count > max ? max : count);
+                ImGui::SetNextItemWidth(200.0f);
+                if (ImGui::SliderInt("Required", &count, 1, max)) {
+                    CVarSetInteger((p + ".Count").c_str(), count);
+                }
+            } else {
+                ImGui::TextDisabled("Choose at least one kind of reward (none: the game's own setting applies).");
+            }
+            ImGui::Unindent();
+        }
+        ImGui::PopID();
+    }
+    ImGui::TextDisabled("Spiritual Stones (3) and Medallions (6) are Ocarina of Time's, Boss Remains (4) Majora's\n"
+                        "Mask's; each game's goal counts the other's as soon as they are found. Ganon's Boss Key\n"
+                        "is then given once the count is reached, like Ocarina of Time's reward-count settings.");
     ImGui::EndDisabled();
     if (solo)
         ImGui::TextDisabled("Off in a one-game seed.");

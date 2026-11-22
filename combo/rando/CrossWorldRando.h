@@ -25,6 +25,7 @@
 #include "ComboGames.h"
 #include "CrossShuffle.h"
 #include "CrossDungeons.h"
+#include "CombinedRewards.h"
 
 namespace ComboRando {
 
@@ -401,15 +402,19 @@ constexpr int kMaxRewardTries = 8; // Phase R orders tried per pass (Cross-Game 
 // (see that header).
 // crossShuffle (CrossShuffle.h): Cross-Game Dungeon Rewards puts every dungeon reward of both games on the bosses of
 // both games (Phase R below); ignored in a solo seed.
+// combined (CombinedRewards.h): goals that count dungeon rewards across both games; each oracle is told the other's
+// count. Ignored in a solo seed.
 inline CombinedFillResult CrossWorldCombinedFill(
     const std::string& sohDumpJson, const std::string& mmDumpJson, uint32_t masterSeed, const OracleFns& ootOracle,
     const OracleFns& mmOracle, ComboRando::ComboGenProgress* progress = nullptr, const std::string& forcedOotJson = "",
     OotAccess ootAccess = OotAccess::ALL_REACHABLE, CwGoal goal = {}, GameId startingGame = GAME_OOT,
     SharedMask sharedMask = 0, ComboGames games = COMBO_GAMES_BOTH, CrossShuffleMask crossShuffle = 0,
-    const CrossDungeonPairs& crossDungeons = {}, const CrossBossPairs& crossBosses = {}) {
+    const CrossDungeonPairs& crossDungeons = {}, const CrossBossPairs& crossBosses = {}, CombinedRewards combined = 0) {
     CombinedFillResult result;
     result.success = false;
     const bool solo = ComboGamesSolo(games);
+    if (solo)
+        combined = 0;
     const bool crossRewards = !solo && (crossShuffle & CROSS_SHUFFLE_DUNGEON_REWARDS);
 
     // Portal gate: NO_LOGIC deliberately skips it (an impossible seed is that mode's point). Any other
@@ -973,6 +978,7 @@ inline CombinedFillResult CrossWorldCombinedFill(
         // Cross-game teleport songs: what each side can do for the other, latched. Likewise the swapped dungeon doors.
         CrossWarpLatch crossLatch;
         CrossDungeonLatch dungeonLatch;
+        CombinedLatch combinedLatch; // combined dungeon rewards: the other game's counts pushed so far
         for (;;) {
             ootReachable = queryReachable(ootOracle, ootOwned);
             const uint32_t ootCrossOut = OracleCrossOut(ootOracle);
@@ -1009,6 +1015,9 @@ inline CombinedFillResult CrossWorldCombinedFill(
             }
             if (!solo && ApplyCrossBosses(crossBosses, ootCrossOut, mmCrossOut, (mmCrossOut & CW_MM_OUT_AGE) != 0,
                                           ootOwned, mmOwned, dungeonLatch)) {
+                changed = true;
+            }
+            if (ApplyCombinedRewards(combined, ootOwned, mmOwned, combinedLatch)) {
                 changed = true;
             }
             for (size_t i = 0; i < placements.size(); ++i) {
@@ -1638,6 +1647,8 @@ inline CombinedFillResult CrossWorldCombinedFill(
                              { "checks", static_cast<uint32_t>(allChecks.size()) },
                              { "passes", passesUsed } };
     spoiler["sharedItems"] = SharedKeysFromMask(effectiveSharedMask);
+    if (combined != 0)
+        spoiler["combinedRewards"] = CombinedToJson(combined); // the playthrough's combined reward goals
     if (!crossDungeons.empty())
         spoiler["crossDungeons"] = CrossDungeonsToJson(crossDungeons); // the playthrough's swapped doors
     if (!crossBosses.empty())

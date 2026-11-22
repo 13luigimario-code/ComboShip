@@ -22,7 +22,9 @@
 #include "item_category_adj.h"
 #include "soh/Enhancements/randomizer/randomizer.h"
 #ifdef COMBO_BUILD
-#include "rando/CrossForeign.h" // ComboShip: cross-world foreign-item marker map
+#include "rando/CrossForeign.h"    // ComboShip: cross-world foreign-item marker map
+#include "rando/CombinedRewards.h" // ComboShip: combined dungeon rewards
+#include "soh/Enhancements/combo/ComboCombinedRewards.h"
 // ComboShip (issue #3): immediate cross-game delivery. gComboCrossDeliver (defined in OTRGlobals.cpp)
 // routes a foreign item to the OTHER game's resident save NOW; Anchor_BroadcastCrossItem shares it
 // with networked teammates (no-op when Anchor is inactive).
@@ -140,6 +142,12 @@ RandomizerCheck GetRandomizerCheckFromSceneFlag(int16_t sceneNum, int16_t flagTy
 }
 
 bool MeetsGBKRequirements() {
+#ifdef COMBO_BUILD
+    // ComboShip: combined dungeon rewards — OOT's stones and medallions with MM's remains (ComboCombinedRewards.cpp).
+    if (Combo_OoT_CombinedOn(ComboRando::CG_GANON_BK)) {
+        return Combo_OoT_CombinedMet(ComboRando::CG_GANON_BK, CheckStoneCount(), CheckMedallionCount());
+    }
+#endif
     u8 bonusRewardCount = 0;
     switch (RAND_GET_OPTION(RSK_GBK_OPTIONS).Get()) {
         case RO_CHECK_TRIGGER_WILDCARD_REWARD:
@@ -242,6 +250,12 @@ bool CompletedAllTrials() {
 }
 
 bool MeetsRainbowBridgeRequirements() {
+#ifdef COMBO_BUILD
+    // ComboShip: combined dungeon rewards, as for the boss key.
+    if (Combo_OoT_CombinedOn(ComboRando::CG_BRIDGE)) {
+        return Combo_OoT_CombinedMet(ComboRando::CG_BRIDGE, CheckStoneCount(), CheckMedallionCount());
+    }
+#endif
     switch (RAND_GET_OPTION(RSK_RAINBOW_BRIDGE).Get()) {
         case RO_BRIDGE_VANILLA:
             return CHECK_QUEST_ITEM(QUEST_MEDALLION_SPIRIT) && CHECK_QUEST_ITEM(QUEST_MEDALLION_SHADOW) &&

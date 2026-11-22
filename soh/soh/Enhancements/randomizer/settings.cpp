@@ -11,9 +11,10 @@
 #include "soh/OTRGlobals.h"
 
 #ifdef COMBO_BUILD
-#include "rando/SharedItems.h"  // ComboShip: Shared Items family indices (SF_WALLET)
-#include "rando/ComboGames.h"   // ComboShip: Games (the Triforce piece split)
-#include "rando/CrossShuffle.h" // ComboShip: cross-game shuffles (forced options below)
+#include "rando/SharedItems.h"     // ComboShip: Shared Items family indices (SF_WALLET)
+#include "rando/ComboGames.h"      // ComboShip: Games (the Triforce piece split)
+#include "rando/CrossShuffle.h"    // ComboShip: cross-game shuffles (forced options below)
+#include "rando/CombinedRewards.h" // ComboShip: combined dungeon rewards (forced options below)
 // ComboShip (#136): combo owns the win condition (combined Triforce goal), forced in FinalizeSettings.
 // A plain constant, not an #ifdef inside the OPT_CALLBACK macro arguments.
 extern "C" int gComboGoalHunt;
@@ -27,6 +28,8 @@ extern "C" int gComboStartingGameMM;
 extern "C" uint64_t gComboSharedMask;
 // ComboShip: cross-game shuffles (combo/rando/CrossShuffle.h), pushed by SOH_SetComboCrossShuffle.
 extern "C" uint32_t gComboCrossShuffle;
+// ComboShip: combined dungeon rewards (combo/rando/CombinedRewards.h), pushed by SOH_SetComboCombinedRewards.
+extern "C" uint64_t gComboCombinedRewards;
 static constexpr bool kComboOwnsWincon = true;
 // ComboShip (#136): OOT's half of the combo-owned pool, for the menu-side dependent-count ranges.
 // Mirrors CwOotPieces in combo/rando/CrossWorldRando.h — the two splits must stay identical.
@@ -2863,6 +2866,23 @@ void Context::FinalizeSettings(const std::set<RandomizerCheck>& excludedLocation
     if (gComboCrossShuffle & ComboRando::CROSS_SHUFFLE_DUNGEON_REWARDS) {
         mOptions[RSK_SHUFFLE_DUNGEON_REWARDS].Set(RO_DUNGEON_REWARDS_ANYWHERE);
         mOptions[RSK_LINKS_POCKET].Set(RO_LINKS_POCKET_DUNGEON_REWARD);
+    }
+    // ComboShip: combined dungeon rewards — the Rainbow Bridge / Ganon's Boss Key count rewards of both games. OOT's
+    // own options go to their dungeon-reward settings (no Greg), so the rest of OOT treats the goal as a reward count
+    // (the boss key waits at its trigger check); logic.cpp, hook_handlers.cpp and hint.cpp count MM's remains in. Set
+    // before the boss key's trigger condition is derived below. OOT's own count can't go past 9: it is only shown in
+    // menus.
+    if (ComboRando::CombinedOn(gComboCombinedRewards, ComboRando::CG_BRIDGE)) {
+        mOptions[RSK_RAINBOW_BRIDGE].Set(RO_BRIDGE_DUNGEON_REWARDS);
+        mOptions[RSK_BRIDGE_OPTIONS].Set(RO_BRIDGE_STANDARD_REWARD);
+        mOptions[RSK_RAINBOW_BRIDGE_REWARD_COUNT].Set(
+            std::min(ComboRando::CombinedCount(gComboCombinedRewards, ComboRando::CG_BRIDGE), 9));
+    }
+    if (ComboRando::CombinedOn(gComboCombinedRewards, ComboRando::CG_GANON_BK)) {
+        mOptions[RSK_GANONS_BOSS_KEY].Set(RO_GANON_BOSS_KEY_REWARDS);
+        mOptions[RSK_GBK_OPTIONS].Set(RO_CHECK_TRIGGER_STANDARD_REWARD);
+        mOptions[RSK_GBK_REWARD_COUNT].Set(
+            std::min(ComboRando::CombinedCount(gComboCombinedRewards, ComboRando::CG_GANON_BK), 9));
     }
 #endif
     // ComboShip: (#133/#134) sub-options are meaningless without their parents

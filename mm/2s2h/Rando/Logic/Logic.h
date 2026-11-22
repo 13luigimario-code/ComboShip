@@ -40,6 +40,11 @@ extern "C" {
 // ComboShip (teleport songs): 1 while the combined fill's oracle knows OOT can play Song of Soaring.
 extern "C" int gMMComboOracleOotSoaring;
 #define CAN_SOAR_TO_OWL (CAN_PLAY_SONG(SOARING) || gMMComboOracleOotSoaring != 0)
+// ComboShip (combined dungeon rewards, combo/rando/CombinedRewards.h, BenPort.cpp): with Moon / Majora access combined,
+// the count a goal needs (-1: not combined, MM's own remains option applies) and the rewards it has (MM's remains and
+// OOT's stones and medallions, as chosen). Goals: 2 = Moon, 3 = Majora (ComboRando::CombinedGoal).
+extern "C" int Combo_MM_CombinedNeed(int goal);
+extern "C" int Combo_MM_CombinedHave(int goal);
 #endif
 
 namespace Rando {
@@ -476,9 +481,26 @@ inline uint32_t RemainsCount() {
     return count;
 }
 
+// The remains part of Moon / Majora access (the masks part stays apart).
+inline bool MeetsMoonRemains() {
+#ifdef COMBO_BUILD
+    if (const int need = Combo_MM_CombinedNeed(2); need >= 0) { // ComboShip: combined dungeon rewards
+        return Combo_MM_CombinedHave(2) >= need;
+    }
+#endif
+    return RemainsCount() >= RANDO_SAVE_OPTIONS[RO_ACCESS_MOON_REMAINS_COUNT];
+}
+inline bool MeetsMajoraRemains() {
+#ifdef COMBO_BUILD
+    if (const int need = Combo_MM_CombinedNeed(3); need >= 0) { // ComboShip: combined dungeon rewards
+        return Combo_MM_CombinedHave(3) >= need;
+    }
+#endif
+    return RemainsCount() >= RANDO_SAVE_OPTIONS[RO_ACCESS_MAJORA_REMAINS_COUNT];
+}
+
 inline bool MeetsMoonRequirements() {
-    return RemainsCount() >= RANDO_SAVE_OPTIONS[RO_ACCESS_MOON_REMAINS_COUNT] &&
-           MoonMaskCount() >= RANDO_SAVE_OPTIONS[RO_ACCESS_MOON_MASKS_COUNT];
+    return MeetsMoonRemains() && MoonMaskCount() >= RANDO_SAVE_OPTIONS[RO_ACCESS_MOON_MASKS_COUNT];
 }
 
 // ============================================================================

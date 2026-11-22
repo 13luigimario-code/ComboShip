@@ -5,6 +5,8 @@
 #include "rng.h"
 #ifdef COMBO_BUILD
 #include "soh/Enhancements/randomizer/hook_handlers.h" // ComboShip: OOT_LookupForeignByCheck
+#include "rando/CombinedRewards.h"                     // ComboShip: combined dungeon rewards
+#include "soh/Enhancements/combo/ComboCombinedRewards.h"
 #endif
 #include "soh/Enhancements/randomizer/trial.h"
 
@@ -579,9 +581,41 @@ const CustomMessage Hint::GetAreaName(uint8_t slot) const {
     return GetAreaHintText(slot).GetHintMessage(nameNum);
 }
 
+#ifdef COMBO_BUILD
+// ComboShip: combined dungeon rewards (ComboCombinedRewards.cpp) — the goal's types, as the altar says them.
+static std::string ComboCombinedRewardsPhrase(int goal) {
+    const uint8_t types = Combo_OoT_CombinedTypes(goal);
+    std::vector<std::string> names;
+    if (types & ComboRando::CR_STONES) {
+        names.push_back("Spiritual Stones");
+    }
+    if (types & ComboRando::CR_MEDALLIONS) {
+        names.push_back("Medallions");
+    }
+    if (types & ComboRando::CR_REMAINS) {
+        names.push_back("Boss Remains");
+    }
+    std::string out;
+    for (size_t i = 0; i < names.size(); i++) {
+        out += (i == 0) ? "" : (i + 1 == names.size()) ? " or " : ", ";
+        out += names[i];
+    }
+    return out;
+}
+#endif
+
 CustomMessage Hint::GetBridgeReqsText() {
     auto ctx = Rando::Context::GetInstance();
     CustomMessage bridgeMessage;
+#ifdef COMBO_BUILD
+    // ComboShip: combined dungeon rewards — counted across both worlds (English in every language).
+    if (Combo_OoT_CombinedOn(ComboRando::CG_BRIDGE)) {
+        const std::string text = "$CThe awakened ones will await for the Hero to collect #" +
+                                 std::to_string(Combo_OoT_CombinedCount(ComboRando::CG_BRIDGE)) + "# #" +
+                                 ComboCombinedRewardsPhrase(ComboRando::CG_BRIDGE) + "# from both worlds.^";
+        return CustomMessage(text, text, text, { QM_YELLOW, QM_BLUE }, {}, TEXTBOX_TYPE_BLUE);
+    }
+#endif
 
     if (ctx->GetOption(RSK_RAINBOW_BRIDGE).Is(RO_BRIDGE_ALWAYS_OPEN)) {
         return StaticData::hintTextTable[RHT_BRIDGE_OPEN_HINT].GetHintMessage();
@@ -614,6 +648,16 @@ CustomMessage Hint::GetBridgeReqsText() {
 CustomMessage Hint::GetGanonBossKeyText() {
     auto ctx = Rando::Context::GetInstance();
     CustomMessage ganonBossKeyMessage;
+#ifdef COMBO_BUILD
+    // ComboShip: combined dungeon rewards, as for the bridge.
+    if (Combo_OoT_CombinedOn(ComboRando::CG_GANON_BK)) {
+        const std::string text = "$bAnd the #evil one#'s key will be provided once #" +
+                                 std::to_string(Combo_OoT_CombinedCount(ComboRando::CG_GANON_BK)) + "# #" +
+                                 ComboCombinedRewardsPhrase(ComboRando::CG_GANON_BK) +
+                                 "# from both worlds are retrieved.^";
+        return CustomMessage(text, text, text, { QM_PINK, QM_YELLOW, QM_BLUE });
+    }
+#endif
 
     if (ctx->GetOption(RSK_GANONS_BOSS_KEY).Is(RO_GANON_BOSS_KEY_STARTWITH)) {
         return StaticData::hintTextTable[RHT_GANON_BK_START_WITH_HINT].GetHintMessage();

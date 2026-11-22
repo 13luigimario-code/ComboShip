@@ -13,6 +13,8 @@
 // --cross-rewards <on|off> overrides the menu's Cross-Game Dungeon Rewards (combo/rando/CrossShuffle.h).
 // --cross-entrances <on|off> overrides the menu's Cross-Game Dungeon Entrances (combo/rando/CrossDungeons.h).
 // --cross-bosses <on|off> overrides the menu's Cross-Game Boss Entrances (same header).
+// --combined <spec|none> overrides the menu's combined dungeon rewards (combo/rando/CombinedRewards.h): comma-separated
+//   <goal>=<types>:<count>, goals bridge / ganonBossKey / moon / majora, types from s m r, e.g. "bridge=smr:10".
 //
 // Exact-seed repro (generate mode): --settings <consolidated.json> restores that seed's OOT/MM settings
 // and tricks, and --master-seed <n> uses n directly instead of hashing --seed. Together they reproduce a
@@ -44,6 +46,7 @@
 
 #include "rando/CrossWorldRando.h"
 #include "rando/ComboPlaythrough.h"
+#include "rando/CombinedRewards.h"
 #include "rando/CrossForeign.h" // BuildForeignArray (foreign enrichment parity with RunComboFill)
 #include "rando/CrossHints.h"
 
@@ -137,6 +140,7 @@ static int Run(int argc, char** argv) {
     int crossRewardsArg = -1;   // -1 = the menu CVar
     int crossEntrancesArg = -1; // -1 = the menu CVar (Cross-Game Dungeon Entrances)
     int crossBossesArg = -1;    // -1 = the menu CVar (Cross-Game Boss Entrances)
+    std::string combinedArg;    // "" = the menu CVars (combined dungeon rewards)
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--triforce-required" && i + 1 < argc)
@@ -166,6 +170,8 @@ static int Run(int argc, char** argv) {
                 std::cerr << "[comborando] --cross-rewards must be on or off (got '" << v << "')\n";
                 return 2;
             }
+        } else if (a == "--combined" && i + 1 < argc) {
+            combinedArg = argv[++i];
         } else if (a == "--cross-entrances" && i + 1 < argc) {
             std::string v = argv[++i];
             crossEntrancesArg = v == "on" ? 1 : v == "off" ? 0 : -2;
@@ -285,6 +291,17 @@ static int Run(int argc, char** argv) {
         if (MM_SetComboCrossShuffle)
             MM_SetComboCrossShuffle(m);
     };
+    // Combined dungeon rewards: pushed before every dump too (they force OOT's bridge / boss key options).
+    auto SOH_SetComboCombinedRewards = Sym<void (*)(ComboRando::CombinedRewards)>(soh, "SOH_SetComboCombinedRewards");
+    auto MM_SetComboCombinedRewards = Sym<void (*)(ComboRando::CombinedRewards)>(mm, "MM_SetComboCombinedRewards");
+    auto SOH_ReadComboCombinedRewardsCVars =
+        Sym<ComboRando::CombinedRewards (*)(void)>(soh, "SOH_ReadComboCombinedRewardsCVars");
+    auto pushCombined = [&](ComboRando::CombinedRewards cr) {
+        if (SOH_SetComboCombinedRewards)
+            SOH_SetComboCombinedRewards(cr);
+        if (MM_SetComboCombinedRewards)
+            MM_SetComboCombinedRewards(cr);
+    };
 
     ComboRando::OracleFns oot{ Sym<FnOracleVoid>(soh, "Combo_SOH_Rando_Reset"),
                                Sym<FnOracleSetItems>(soh, "Combo_SOH_Rando_SetOwnedItems"),
@@ -370,6 +387,11 @@ static int Run(int argc, char** argv) {
         // Shared Items: MM copies OOT starts with.
         if (spoiler.contains("sharedStartingMm"))
             flat["sharedStartingMm"] = spoiler["sharedStartingMm"];
+        // Combined dungeon rewards: absent on old spoilers -> none.
+        const ComboRando::CombinedRewards seedCombined =
+            ComboRando::CombinedFromJson(spoiler.value("combinedRewards", nlohmann::json::object()));
+        if (seedCombined != 0)
+            flat["combinedRewards"] = ComboRando::CombinedToJson(seedCombined);
         std::string label = SeedLabel(spoiler);
         uint32_t masterSeed = spoiler.value("masterSeed", 0u);
         // #136: the seed's own goal drives both the traversal win test and the pool shaping below.
@@ -450,6 +472,7 @@ static int Run(int argc, char** argv) {
             if (SOH_SetComboStartingGame)
                 SOH_SetComboStartingGame(mmStart ? 1 : 0);
             pushCrossShuffle(seedCrossShuffle);
+            pushCombined(seedCombined);
             // A real in-game save's placement map lists only SHUFFLED checks; non-shuffled items the
             // oracle still gates on (OOT vanilla shop items, MM boss remains when not shuffled) live in
             // the dump's fixed[]. Merge them in so those gates (e.g. MM RemainsCount for the Moon) resolve.
@@ -713,6 +736,12 @@ static int Run(int argc, char** argv) {
                                       : (crossShuffle & ~ComboRando::CROSS_SHUFFLE_BOSS_ENTRANCES);
     if (solo)
         crossShuffle = 0;
+    // Combined dungeon rewards: --combined wins, else the menu CVars. None in a solo seed.
+    ComboRando::CombinedRewards combined = SOH_ReadComboCombinedRewardsCVars ? SOH_ReadComboCombinedRewardsCVars() : 0;
+    if (!combinedArg.empty())
+        combined = combinedArg == "none" ? 0 : ComboRando::CombinedFromSpec(combinedArg);
+    if (solo)
+        combined = 0;
     std::cout << "[comborando] validating " << count << " seed(s) from "
               << (haveMasterSeed ? "masterSeed " + std::to_string(masterSeedArg) : "'" + seed + "'")
               << (goal.hunt ? " (Triforce Hunt, " + std::to_string(goal.required) + " of " +
@@ -724,6 +753,7 @@ static int Run(int argc, char** argv) {
               << (solo ? std::string(", games ") + ComboRando::ComboGamesKey(games) : std::string())
               << ((crossShuffle & ComboRando::CROSS_SHUFFLE_DUNGEON_REWARDS) ? ", cross-game dungeon rewards" : "")
               << ((crossShuffle & ComboRando::CROSS_SHUFFLE_DUNGEON_ENTRANCES) ? ", cross-game dungeon entrances" : "")
+              << (combined != 0 ? ", combined rewards " + ComboRando::CombinedToJson(combined).dump() : std::string())
               << "\n";
     int failures = 0;
     auto t0 = std::chrono::steady_clock::now();
@@ -759,6 +789,7 @@ static int Run(int argc, char** argv) {
             if (SOH_SetComboSharedItems)
                 SOH_SetComboSharedItems(sharedMask);
             pushCrossShuffle(crossShuffle);
+            pushCombined(combined);
             sohDump = SOH_Dump();
             mmDump = MM_Dump();
             if (goal.hunt) {
@@ -785,7 +816,8 @@ static int Run(int argc, char** argv) {
             ComboRando::OotAccess ootAccess = ComboRando::OotAccessFromDump(sohDump);
             r = ComboRando::CrossWorldCombinedFill(sohDump, mmDump, masterSeed, oot, mmO, nullptr, forced, ootAccess,
                                                    goal, mmStart ? ComboRando::GAME_MM : ComboRando::GAME_OOT,
-                                                   sharedMask, games, crossShuffle, crossDungeons, crossBosses);
+                                                   sharedMask, games, crossShuffle, crossDungeons, crossBosses,
+                                                   combined);
             if (r.success) {
                 resolvedMmStart = mmStart;
                 // Cross-hint data (Phase 2/3 mirror of RunComboFill, incl. the same area maps so the
@@ -861,6 +893,8 @@ static int Run(int argc, char** argv) {
                     consolidated["startingGame"] = resolvedMmStart ? "MM" : "OOT"; // #135
                     consolidated["games"] = ComboRando::ComboGamesKey(games);
                     consolidated["crossShuffle"] = ComboRando::CrossShuffleKeys(crossShuffle);
+                    if (combined != 0)
+                        consolidated["combinedRewards"] = ComboRando::CombinedToJson(combined);
                     // Shared Items: the EFFECTIVE mask (families actually trimmed this fill), not the
                     // requested one — a family with no OOT copies was left alone (see CrossWorldRando.h).
                     nlohmann::json sharedItemsJson = fillSpoiler.value("sharedItems", nlohmann::json::array());
