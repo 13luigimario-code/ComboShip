@@ -133,6 +133,7 @@ jobs:
           name: ComboShip-linux
           path: _packages/stage
           if-no-files-found: error
+          retention-days: 14
 
       # GitHub zips artifact contents on download, which drops the exec bit — the docs tell users
       # to chmod +x the AppImage after unzipping (standard for CI-distributed AppImages).
@@ -142,3 +143,4 @@ jobs:
           name: ComboShip-linux-appimage
           path: _packages/ComboShip-*-linux-x86_64.AppImage
           if-no-files-found: error
+          retention-days: 14

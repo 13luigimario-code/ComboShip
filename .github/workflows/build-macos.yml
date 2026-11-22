@@ -120,3 +120,4 @@ jobs:
           name: ComboShip-macos
           path: _packages/*.dmg
           if-no-files-found: error
+          retention-days: 14
