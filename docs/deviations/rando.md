@@ -1482,6 +1482,28 @@ art).
 sentinel via `MM_LookupForeign` (category → `RITYPE_*`, same rules) and otherwise returns the old
 `Items[ConvertItem(...)].randoItemType`; the 8 CMC draw sites in `Rando/ActorBehavior/` now call it.
 
+## Chest Size Matches Contents (OoTMM's, both games) (2026-11-22)
+
+**Why:** OoTMM sizes chests by their contents; neither SoH (texture-only Containers Match Contents) nor 2ship
+(Container Style Matches Contents) does, so a cross-game major item sat in whatever chest the check had. One CVar,
+`gCombo.ChestSizeMatchesContents` (default off), drawn in both games' menus next to their texture option: OOT's
+Enhancements menu (`SohMenuEnhancements.cpp`) and MM's Rando menu Live Options (`Rando/Menu.cpp`). It is independent of
+the texture options and only applies to rando files.
+
+- **Rule:** big for a major item or a boss key (MM also a mask), small for the rest. A cross-game item's category is
+  the item's own: OOT reads the chest's `getItemEntry`, whose category `GetFinalGIEntry` already takes from
+  `OOT_GetForeignCategory`; MM reads `Rando::GetItemTypeForCheck`, which resolves `RI_COMBO_FOREIGN` the same way. So a
+  chest looks the same as it would if the item were in its own game, traps included (major, as for the textures).
+- **OOT (`ovl_En_Box/z_en_box.c`):** `EnBox_ComboContentsSize` (1 big / 0 small / -1 own size) is applied after the
+  type's own scale in `EnBox_UpdateTexture` (run every frame, so the toggle is live) and to the focus in
+  `EnBox_Update`. Sizes are the game's own: 0.01 / 0.005. It keeps the chest's own size under Containers of Agony
+  without the Stone, and in the treasure game's earlier rooms unless the game is shuffled (as the textures do).
+- **MM (`Rando/ActorBehavior/EnBox.cpp`):** an `OnActorInit` hook resizes after `EnBox_Init` (0.01 / 0.0075), only for
+  a shuffled check (found as `ShouldActorInit` does); a ShipInit on the CVar resizes the chests already loaded. An
+  opened chest keeps the type latched in `home.rot.z` by the texture code.
+- Chest collision follows the actor's scale in both games, and the open range and Link's animation don't depend on
+  chest size, so a resized chest opens like a native one of that size.
+
 ## Mask Shop exclusion sub-options (#133/#134) (2026-08-15)
 
 **Why:** the Happy Mask Shop scene is the OOT→MM portal, so two stock shuffles gate cross-world

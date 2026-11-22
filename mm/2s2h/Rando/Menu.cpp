@@ -704,6 +704,14 @@ static void DrawGeneralTab() {
         "Container Style Matches Contents", "gRando.CSMC",
         UIWidgets::CheckboxOptions().Tooltip("This will make the contents of a container match the container itself. "
                                              "Eg chests, pots, crates, grass, etc."));
+#ifdef COMBO_BUILD
+    // ComboShip: OoTMM's chest sizes, one setting for both games (OOT's Enhancements menu shows the same checkbox).
+    UIWidgets::CVarCheckbox(
+        "Chest Size Matches Contents", "gCombo.ChestSizeMatchesContents",
+        UIWidgets::CheckboxOptions().Tooltip("Chests holding a major item, a mask or a boss key are big, every other "
+                                             "chest is small, in both games. Items from the other game get the size "
+                                             "they would have in their own game."));
+#endif
 
     UIWidgets::CVarCombobox(
         "Junk Items", "gRando.JunkItems", &junkItemsOptions,
