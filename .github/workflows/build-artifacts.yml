@@ -38,6 +38,11 @@ concurrency:
 jobs:
   gate:
     runs-on: ubuntu-24.04
+    # Explicit, so the gate doesn't depend on the repository's default token permissions: the path filter
+    # lists the PR's files through the API, which needs pull-requests: read.
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       code: ${{ github.event_name != 'pull_request' || steps.filter.outputs.code == 'true' }}
     steps:
