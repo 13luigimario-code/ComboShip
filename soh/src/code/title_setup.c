@@ -16,12 +16,17 @@ void Combo_OoT_ApplyFwArrival(void);
 // (OTRGlobals.cpp), run by OOT's file select; and the launcher taking OOT's title away to MM's.
 extern int gComboFsActionKind;
 int Combo_FrontEndTakeTitle(void);
+void Save_ComboReloadGlobalOptions(void); // SaveManager.cpp
 #endif
 
 void TitleSetup_InitImpl(GameState* gameState) {
     osSyncPrintf("ゼルダ共通データ初期化\n"); // "Zelda common data initalization"
     SaveContext_Init();
 #ifdef COMBO_BUILD
+    // ComboShip: SaveContext_Init just wiped the global options, and the combo paths below skip OOT's title (whose
+    // Sram_InitSram loads them): a return from MM came back with Switch targeting and the default audio. MM then
+    // adopted that on its next entry, so both games lost the player's Hold setting.
+    Save_ComboReloadGlobalOptions();
     if (gComboReturnFileNum >= 0) {
         // Combo MM->OOT return: mirror FileChoose_LoadGame (z_file_choose.c) to load the OOT save and
         // jump directly to Play, then override the entrance so Link spawns in the Market outside the

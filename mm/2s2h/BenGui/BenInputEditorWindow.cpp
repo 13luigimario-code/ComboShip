@@ -1402,6 +1402,9 @@ void BenInputEditorWindow::DrawPortTabContents(uint8_t portIndex) {
         if (ImGui::Checkbox("Hold", reinterpret_cast<bool*>(zTargetSetting))) {
             CVarSetInteger("gSettings.ZTargetSetting", *zTargetSetting);
             Ship::Context::GetRawInstance()->GetWindow()->GetGui()->SaveConsoleVariablesNextFrame();
+#ifdef COMBO_BUILD
+            Combo_PushZTargetToOOT(*zTargetSetting); // ComboShip: one setting for both games
+#endif
         }
     }
 

@@ -3010,6 +3010,38 @@ extern "C" void Save_SaveGlobal(void) {
     SaveManager::Instance->SaveGlobal();
 }
 
+#ifdef COMBO_BUILD
+// ComboShip: TitleSetup_InitImpl's SaveContext_Init wipes the global options (Z-targeting, audio, language), and a
+// combo return from MM (or a session that came in through MM's title) never reaches OOT's title, whose Save_Init loads
+// them back. Re-read them from global.sav (read only; a missing or unknown file leaves them as they are).
+extern "C" void Save_ComboReloadGlobalOptions(void) {
+    const std::filesystem::path sGlobalPath =
+        std::filesystem::path(Ship::Context::GetPathRelativeToAppDirectory("Save")) / std::string("global.sav");
+    if (!std::filesystem::exists(sGlobalPath)) {
+        return;
+    }
+    try {
+        std::ifstream input(sGlobalPath);
+        nlohmann::json globalBlock;
+        input >> globalBlock;
+        if (globalBlock.value("version", 0) != 1) {
+            return;
+        }
+        gSaveContext.audioSetting = globalBlock.value("audioSetting", gSaveContext.audioSetting);
+        gSaveContext.zTargetSetting = globalBlock.value("zTargetSetting", gSaveContext.zTargetSetting);
+        gSaveContext.language = globalBlock.value("language", gSaveContext.language);
+    } catch (...) { SPDLOG_WARN("[ComboShip] could not read global.sav for the global options"); }
+}
+
+// ComboShip: Majora's Mask's Z-targeting setting changed (its input editor or its file select's options): make it
+// OOT's too, so the two games agree whichever menu set it last. MM adopts OOT's on every entry (BenPort.cpp).
+extern "C" COMBO_EXPORT void SOH_SetGlobalZTarget(int zTarget) {
+    Save_ComboReloadGlobalOptions(); // the other global options as saved, not as a wipe may have left them
+    gSaveContext.zTargetSetting = zTarget ? 1 : 0;
+    SaveManager::Instance->SaveGlobal();
+}
+#endif
+
 extern "C" void Save_LoadFile(void) {
 #ifdef COMBO_BUILD
     // ComboShip (tracker wipe): drain queued threaded saves BEFORE recreating gRandoContext —
