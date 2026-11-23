@@ -58,6 +58,12 @@ DebugLogOption defaultLogLevel = DEBUG_LOG_TRACE;
 DebugLogOption defaultLogLevel = DEBUG_LOG_INFO;
 #endif
 
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks, stage 1): ComboTransform.cpp's test switch.
+static const std::map<int32_t, const char*> comboOotForms = {
+    { 0, "Human" }, { 1, "Deku" }, { 2, "Goron" }, { 3, "Zora" }, { 4, "Fierce Deity" },
+};
+#endif
 static const std::map<int32_t, const char*> debugSaveFileModes = {
     { 0, "Off" },
     { 1, "Vanilla" },
@@ -109,6 +115,15 @@ void SohMenu::AddMenuDevTools() {
         .Options(CheckboxOptions().Tooltip("Enables Skulltula Debug, when moving the cursor in the menu above various "
                                            "map icons (boss key, compass, map screen locations, etc.) will set the GS "
                                            "bits in that area.\nUSE WITH CAUTION AS IT DOES NOT UPDATE THE GS COUNT!"));
+#ifdef COMBO_BUILD
+    AddWidget(path, "OoT Link's Form (test)", WIDGET_CVAR_COMBOBOX)
+        .CVar("gCombo.Dev.OotForm")
+        .Options(ComboboxOptions()
+                     .Tooltip("Changes OoT's Link into one of Majora's Mask's forms, for testing the transformation "
+                              "masks before they are items. Loading a file changes him back.")
+                     .ComboMap(comboOotForms)
+                     .DefaultIndex(0));
+#endif
     AddWidget(path, "Resource logging", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_DEVELOPER_TOOLS("ResourceLogging"))
         .Options(CheckboxOptions().Tooltip("Logs some resources as XML when they're loaded in binary format."));

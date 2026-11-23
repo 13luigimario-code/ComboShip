@@ -10,6 +10,9 @@
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 #include "soh/Enhancements/randomizer/draw.h"
 #include "soh/ResourceManagerHelpers.h"
+#ifdef COMBO_BUILD
+#include "soh/Enhancements/combo/ComboTransform.h"
+#endif
 
 #include <stdlib.h>
 #include <libultraship/bridge/consolevariablebridge.h>
@@ -1110,6 +1113,10 @@ void Player_DrawImpl(PlayState* play, void** skeleton, Vec3s* jointTable, s32 dL
 #else
     gSPSegment(POLY_OPA_DISP++, 0x09, SEGMENTED_TO_VIRTUAL(sMouthTextures[eyeIndex]));
 #endif
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): a Goron or Zora Link's own eyes and mouth.
+    Combo_Transform_SetupDraw(play, data, eyeIndex, mouthIndex);
+#endif
 
     Color_RGB8 sTemp;
     color = &sTunicColors[tunic];
@@ -1138,6 +1145,10 @@ void Player_DrawImpl(PlayState* play, void** skeleton, Vec3s* jointTable, s32 dL
     SkelAnime_DrawFlexLod(play, skeleton, jointTable, dListCount, overrideLimbDraw, postLimbDraw, data, lod);
 
     if (!GameInteractor_InvisibleLinkActive() &&
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): no gauntlets or boots over a form's own hands and feet.
+        !Combo_Transform_IsTransformed((Player*)data) &&
+#endif
         ((CVarGetInteger(CVAR_ENHANCEMENT("FirstPersonGauntlets"), 0) && LINK_IS_ADULT) ||
          (overrideLimbDraw != Player_OverrideLimbDrawGameplayFirstPerson)) &&
         (overrideLimbDraw != Player_OverrideLimbDrawGameplayCrawling) &&
@@ -1377,6 +1388,11 @@ s32 Player_OverrideLimbDrawGameplayCommon(PlayState* play, s32 limbIndex, Gfx** 
         sRightHandType = this->rightHandType;
         D_80160000 = &this->meleeWeaponInfo[2].base;
 
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): a transformed Link's root motion is scaled for his form instead.
+        if (Combo_Transform_ScaleRoot(this, pos, this->skelAnime.movementFlags)) {
+        } else
+#endif
         if (!LINK_IS_ADULT) {
             if (!(this->skelAnime.movementFlags & 4) || (this->skelAnime.movementFlags & 1)) {
                 pos->x *= 0.64f;

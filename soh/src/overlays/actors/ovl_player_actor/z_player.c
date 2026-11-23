@@ -32,6 +32,9 @@
 #include "soh/frame_interpolation.h"
 #include "soh/OTRGlobals.h"
 #include "soh/Enhancements/savestate_serialize.h"
+#ifdef COMBO_BUILD
+#include "soh/Enhancements/combo/ComboTransform.h"
+#endif
 
 #include <string.h>
 #include <stdlib.h>
@@ -10757,6 +10760,11 @@ static Vec3s sSkeletonBaseTransl = { -57, 3377, 0 };
 void Player_InitCommon(Player* this, PlayState* play, FlexSkeletonHeader* skelHeader) {
     this->getItemEntry = (GetItemEntry)GET_ITEM_NONE;
     this->ageProperties = &sAgeProperties[gSaveContext.linkAge];
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): a transformed Link's skeleton and body (ComboTransform.cpp).
+    this->ageProperties = Combo_Transform_AgeProperties(this, this->ageProperties);
+    skelHeader = (FlexSkeletonHeader*)Combo_Transform_Skeleton(this, skelHeader);
+#endif
     Actor_ProcessInitChain(&this->actor, sInitChain);
     this->meleeWeaponEffectIndex = TOTAL_EFFECT_COUNT;
     this->yaw = this->actor.world.rot.y;
@@ -10783,6 +10791,44 @@ void Player_InitCommon(Player* this, PlayState* play, FlexSkeletonHeader* skelHe
 
     this->ivanDamageMultiplier = 1;
 }
+
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks): Link changes form in place. Both skeletons swap to the form's (or back to the
+// age's), keeping the animations playing: every player skeleton has the same 21 limbs in the same order, so only the
+// limbs' own lengths and display lists change. The body measurements follow, and whatever he held is put away.
+void Player_ComboRebuildModel(Player* this, PlayState* play) {
+    void* path = Combo_Transform_Skeleton(this, gPlayerSkelHeaders[((void)0, gSaveContext.linkAge)]);
+    const s32 transformed = Combo_Transform_IsTransformed(this);
+    FlexSkeletonHeader* header = (FlexSkeletonHeader*)path;
+    SkelAnime* skels[2] = { &this->skelAnime, &this->upperSkelAnime };
+    s32 i;
+
+    for (i = 0; i < 2; i++) {
+        // A form's skeleton isn't one of OOT's: keep alternate-asset reloads off it (and back on for human Link).
+        ResourceMgr_UnregisterSkeleton(skels[i]);
+        if (ResourceMgr_OTRSigCheck((char*)path) != 0) {
+            header = (FlexSkeletonHeader*)ResourceMgr_LoadSkeletonByName(path, transformed ? NULL : skels[i]);
+        }
+    }
+    if (header == NULL) {
+        return;
+    }
+    header = SEGMENTED_TO_VIRTUAL(header);
+    for (i = 0; i < 2; i++) {
+        skels[i]->skeleton = SEGMENTED_TO_VIRTUAL(header->sh.segment);
+        skels[i]->dListCount = header->dListCount;
+    }
+
+    this->ageProperties = Combo_Transform_AgeProperties(this, &sAgeProperties[gSaveContext.linkAge]);
+    this->actor.shape.shadowScale = this->ageProperties->unk_04;
+    if (transformed) {
+        this->currentMask = PLAYER_MASK_NONE;
+        if (this->heldItemAction != PLAYER_IA_NONE) {
+            Player_UseItem(play, this, ITEM_NONE);
+        }
+    }
+}
+#endif
 
 static void (*sStartModeFuncs[PLAYER_START_MODE_MAX])(PlayState* play, Player* this) = {
     Player_StartMode_Nothing,         // PLAYER_START_MODE_NOTHING
@@ -10828,6 +10874,9 @@ void Player_Init(Actor* thisx, PlayState* play2) {
 
     thisx->room = -1;
     this->ageProperties = &sAgeProperties[gSaveContext.linkAge];
+#ifdef COMBO_BUILD
+    this->ageProperties = Combo_Transform_AgeProperties(this, this->ageProperties);
+#endif
     this->itemAction = this->heldItemAction = -1;
     this->heldItemId = ITEM_NONE;
 
