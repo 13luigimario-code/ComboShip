@@ -1388,12 +1388,12 @@ s32 Player_OverrideLimbDrawGameplayCommon(PlayState* play, s32 limbIndex, Gfx** 
         sRightHandType = this->rightHandType;
         D_80160000 = &this->meleeWeaponInfo[2].base;
 
+        s32 comboRootScaled = false;
 #ifdef COMBO_BUILD
         // ComboShip (transformation masks): a transformed Link's root motion is scaled for his form instead.
-        if (Combo_Transform_ScaleRoot(this, pos, this->skelAnime.movementFlags)) {
-        } else
+        comboRootScaled = Combo_Transform_ScaleRoot(this, pos, this->skelAnime.movementFlags);
 #endif
-        if (!LINK_IS_ADULT) {
+        if (!comboRootScaled && !LINK_IS_ADULT) {
             if (!(this->skelAnime.movementFlags & 4) || (this->skelAnime.movementFlags & 1)) {
                 pos->x *= 0.64f;
                 pos->z *= 0.64f;
