@@ -29,6 +29,8 @@ extern "C" {
 // ComboShip: audio loads pinned to OOT's own RM — the audio thread races active-RM swaps
 // (ResourceManagerScope) made on other threads.
 #include <ship/resource/CrossRMRegistry.h>
+#include <ship/resource/ResourceManagerScope.h>
+#include <spdlog/spdlog.h>
 #define COMBO_OWN_RM() (Ship::CrossRMRegistry::GetOrActive("oot"))
 #else
 #define COMBO_OWN_RM() (Ship::Context::GetRawInstance()->GetResourceManager())
@@ -669,7 +671,35 @@ extern "C" AnimationHeaderCommon* ResourceMgr_LoadAnimByName(const char* path) {
     return (AnimationHeaderCommon*)ResourceGetDataByName(path);
 }
 
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks in OOT): "__OTR__@<game>:<path>" skeletons load from that game's archive (MM's
+// Deku/Goron/Zora/Fierce Deity Link for OOT's player), scoped to the owning ResourceManager like MM's routed
+// animations (BenPort.cpp Combo_LoadRoutedAnim). The RM caches the resource, which keeps the raw pointer valid.
+// Their limbs' display lists belong to that game: whoever draws them routes each one (ComboTransform.cpp).
+static SkeletonHeader* Combo_LoadRoutedSkeleton(const char* path) {
+    const char* game = path + sizeof("__OTR__@") - 1;
+    const char* colon = strchr(game, ':');
+    if (colon != nullptr) {
+        auto rm = Ship::CrossRMRegistry::Get(std::string(game, colon - game));
+        if (rm != nullptr) {
+            Ship::ResourceManagerScope rmScope(rm);
+            auto res = rm->LoadResource(std::string(colon + 1));
+            if (res != nullptr && res->GetRawPointer() != nullptr) {
+                return (SkeletonHeader*)res->GetRawPointer();
+            }
+        }
+    }
+    SPDLOG_ERROR("[ComboShip] routed skeleton not available: {}", path);
+    return nullptr;
+}
+#endif
+
 extern "C" SkeletonHeader* ResourceMgr_LoadSkeletonByName(const char* path, SkelAnime* skelAnime) {
+#ifdef COMBO_BUILD
+    if (strncmp(path, "__OTR__@", sizeof("__OTR__@") - 1) == 0) {
+        return Combo_LoadRoutedSkeleton(path);
+    }
+#endif
     std::string pathStr = std::string(path);
     static const std::string sOtr = "__OTR__";
 

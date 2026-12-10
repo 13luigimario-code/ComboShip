@@ -3416,3 +3416,24 @@ on slot load / reload (`SOH_` / `MM_SetComboCombinedRewards`). Headless: `--comb
 
 **Known gaps:** a reward a game starts with outside the item pool (Link's Pocket is in it) isn't seen by the other
 game's oracle; the Rainbow Bridge's and boss key's altar texts aren't translated.
+
+## Transformation masks in Ocarina of Time, stage 1: the change itself (2026-11-23)
+
+Majora's Mask's Deku, Goron, Zora and Fierce Deity forms as OOT's Link, at either age
+(`soh/soh/Enhancements/combo/ComboTransform.cpp`). This first stage is only the change: the masks are not items yet,
+and the forms have none of their own moves. For testing, Dev Tools > General > "OoT Link's Form (test)" (CVar `gCombo.Dev.OotForm`) picks the form
+(0 human, 1 Deku, 2 Goron, 3 Zora, 4 Fierce Deity); a file load puts Link back to human.
+
+- **Skeleton and model.** MM's own form skeleton (`object_link_nuts` / `_goron` / `_zora` / `_boy`), loaded from MM's
+  archive through an `__OTR__@mm:` path (`ResourceMgr_LoadSkeletonByName` now routes skeletons the way the interpreter
+  routes display lists). MM's player skeletons have OOT's 21 limbs in OOT's order and MM animates them with the same
+  Link animations, so OOT's animations drive them unchanged. Every limb draws the form's own MM display list; Goron and
+  Zora faces are MM's eye/mouth textures (OOT's eye order mapped onto MM's).
+- **Body.** MM's `sPlayerAgeProperties` for the form (sizes, ledge/climb heights, attachment vectors) over the age's
+  own OOT entry, which keeps OOT's animations and voice/sfx offsets. Root motion is scaled by the form's factor as MM
+  does (Fierce Deity not at all); Fierce Deity is drawn 1.5x bigger, as in MM.
+- **Change in place.** `Player_ComboRebuildModel` (z_player.c) swaps both skeletons without restarting the current
+  animations, applies the body, takes off any OOT mask and puts away the held item. A form's skeleton is kept out of
+  SoH's alternate-asset skeleton reloads.
+- **Limits.** A transformed Link uses only the ocarina and bottles (B included: no sword). No gauntlets or boots are
+  drawn over the form. The pause screen still shows human Link.

@@ -1,0 +1,343 @@
+// ComboShip (transformation masks in OOT, stage 1): Majora's Mask's Deku, Goron, Zora and Fierce Deity Link as Ocarina
+// of Time's player, at either age. This stage is the change itself: the form's skeleton, model and body measurements,
+// and what a transformed Link can't do. Each form's own moves come in later stages; until the masks are items, the
+// developer CVar gCombo.Dev.OotForm (0 human, 1 Deku, 2 Goron, 3 Zora, 4 Fierce Deity) picks the form.
+//
+// The same approach as MM's adult Link (mm/2s2h/Rando/MiscBehavior/AdultLink.cpp), the other way round:
+// - Skeleton: MM's own form skeleton (object_link_nuts / _goron / _zora / _boy), loaded from MM's archive through an
+//   "__OTR__@mm:" routed path (ResourceMgr_LoadSkeletonByName). MM's player skeletons have OOT's 21 limbs in OOT's
+//   order, and MM animates every form with OOT's (shared) Link animations, so OOT's animations drive them as they are.
+// - Model: every limb drawn with the form's own MM display list, routed the same way (the skeleton's own limb lists
+//   point into MM's archive, whose textures OOT's ResourceManager can't resolve). Goron and Zora faces are textures
+//   (segments 0x08 / 0x09), MM's.
+// - Body: MM's sizes for the form (sPlayerAgeProperties, MM z_player.c) over the age's own OOT entry, which keeps OOT's
+//   animations and sounds. The root motion is scaled by the form as MM does (Fierce Deity not at all), and Fierce
+//   Deity is 1.5x bigger, as in MM (Player_SetBootData).
+// - Limits: a transformed Link uses only the ocarina and bottles, as in MM; his sword stays sheathed.
+#ifdef COMBO_BUILD
+#include "ComboTransform.h"
+#include "soh/ShipInit.hpp"
+#include "soh/OTRGlobals.h"
+#include "soh/Enhancements/game-interactor/GameInteractor.h"
+#include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
+#include <libultraship/bridge/consolevariablebridge.h>
+#include <cstdio>
+#include <cstring>
+
+extern "C" {
+#include "z64.h"
+#include "macros.h"
+#include "functions.h"
+#include "variables.h"
+extern PlayState* gPlayState;
+SkeletonHeader* ResourceMgr_LoadSkeletonByName(const char* path, SkelAnime* skelAnime);
+void Player_ComboRebuildModel(Player* player, PlayState* play); // z_player.c
+}
+
+namespace {
+
+constexpr const char* kFormCVar = "gCombo.Dev.OotForm";
+
+int sForm = COMBO_FORM_HUMAN;
+
+struct FormDef {
+    const char* object; // MM object holding the form's skeleton and model
+    const char* prefix; // its symbols' prefix
+    float scale;        // the actor's scale (MM Player_SetBootData)
+    bool openHands;     // Goron and Zora have open and closed hands; Deku and Fierce Deity one of each
+    bool collarSheath;  // a collar and a sheath limb (all but Fierce Deity)
+};
+
+const FormDef kForms[COMBO_FORM_MAX] = {
+    {},
+    { "object_link_nuts", "gLinkDeku", 0.01f, false, true },
+    { "object_link_goron", "gLinkGoron", 0.01f, true, true },
+    { "object_link_zora", "gLinkZora", 0.01f, true, true },
+    { "object_link_boy", "gLinkFierceDeity", 0.015f, false, false },
+};
+
+// MM's sPlayerAgeProperties (z_player.c) for each form: the 17 sizes and the 13 vectors up to voiceSfxIdOffset, which
+// share OOT's layout (MM's unk_7A[4] is OOT's unk_7A[2] + unk_86[2]).
+struct FormSizes {
+    f32 f[17];
+    s16 v[39];
+};
+const FormSizes kSizes[COMBO_FORM_MAX] = {
+    {},
+    // Deku
+    { { 35.0f, 50.0f, 0.3f, 71.0f, 50.0f, 49.0f, 39.0f, 27.0f, 19.0f, 8.0f, 13.6f, 24.0f, 24.0f, 70.0f, 14.0f, 12.0f,
+        55.0f },
+      { -0x18,  0xDED, 0x36C,  -0x18,  0xD92, 0x35E,  -0x18,  0x1371, 0x3A9,  8,      0x1256, 0x17C,  9,
+        0x17EA, 0x167, -0x18,  0x1371, 0x3A9, -0x18,  0x195F, 0x3A9,  9,      0x17EA, 0x167,  9,      0x1E0D,
+        0x17C,  8,     0x1256, 0x17C,  9,     0x17EA, 0x167,  -0x638, 0x1256, 0x17C,  -0x637, 0x17EA, 0x167 } },
+    // Goron
+    { { 70.0f, 90.0f, 0.74f, 111.0f, 70.0f, 79.4f, 59.0f, 41.0f, 19.0f, 36.0f, 50.0f, 56.0f, 68.0f, 70.0f, 19.5f, 18.2f,
+        80.0f },
+      { 0x17,   0xF3B, 0xDF,   0x18,   0xF3B, 0xDF,   0x17,   0x14CF, 0xDF,   0x18,   0xF3B,  0xDF,   0x17,
+        0x14CF, 0xDF,  0x17,   0x14CF, 0xDF,  0x18,   0x1AF2, 0xDF,   0x17,   0x14CF, 0xDF,   0x18,   0x1AF2,
+        0xDF,   8,     0x1256, 0x17C,  9,     0x17EA, 0x167,  -0x638, 0x1256, 0x17C,  -0x637, 0x17EA, 0x167 } },
+    // Zora
+    { { 56.0f, 90.0f, 1.0f, 111.0f, 70.0f, 79.4f, 59.0f, 41.0f, 19.0f, 36.0f, 50.0f, 56.0f, 68.0f, 70.0f, 18.0f, 23.0f,
+        70.0f },
+      { 0x17,   0x1323, -0x6D,  0x17,   0x1323, -0x58,  0x17,   0x18B7, -0x6D,  0x17,   0x1323, -0x58,  0x17,
+        0x18B7, -0x6D,  0x17,   0x18B7, -0x6D,  0x18,   0x1EDA, -0x58,  0x17,   0x18B7, -0x6D,  0x18,   0x1EDA,
+        -0x58,  8,      0x1256, 0x17C,  9,      0x17EA, 0x167,  -0x638, 0x1256, 0x17C,  -0x637, 0x17EA, 0x167 } },
+    // Fierce Deity
+    { { 84.0f, 90.0f, 1.5f, 166.5f, 105.0f, 119.100006f, 88.5f, 61.5f, 28.5f, 54.0f, 75.0f, 84.0f, 102.0f, 70.0f, 27.0f,
+        24.75f, 105.0f },
+      { 9,      0x123F, 0x167,  8,      0x1256, 0x17C,  9,      0x17EA, 0x167,  8,      0x1256, 0x17C,  9,
+        0x17EA, 0x167,  9,      0x17EA, 0x167,  9,      0x1E0D, 0x17C,  9,      0x17EA, 0x167,  9,      0x1E0D,
+        0x17C,  8,      0x1256, 0x17C,  9,      0x17EA, 0x167,  -0x638, 0x1256, 0x17C,  -0x637, 0x17EA, 0x167 } },
+};
+
+PlayerAgeProperties sFormProperties;
+
+// Resource paths sit at even addresses: an odd pointer reads as a segmented address.
+struct alignas(2) Path {
+    char s[112];
+    const char* get() const {
+        return s[0] != '\0' ? s : nullptr;
+    }
+};
+
+Path sSkeleton[COMBO_FORM_MAX];
+Path sLimb[COMBO_FORM_MAX][PLAYER_LIMB_MAX];
+Path sHandClosed[COMBO_FORM_MAX][2]; // [0] left, [1] right; Goron and Zora only
+Path sEyes[COMBO_FORM_MAX][8];
+Path sMouth[COMBO_FORM_MAX][4];
+
+void SetPath(Path& p, int form, const char* name) {
+    snprintf(p.s, sizeof(p.s), "__OTR__@mm:objects/%s/%s%s", kForms[form].object, kForms[form].prefix, name);
+}
+
+void BuildPaths() {
+    static bool sBuilt = false;
+    if (sBuilt) {
+        return;
+    }
+    sBuilt = true;
+    for (int form = COMBO_FORM_DEKU; form < COMBO_FORM_MAX; form++) {
+        const FormDef& def = kForms[form];
+        SetPath(sSkeleton[form], form, "Skel");
+        Path* limb = sLimb[form];
+        SetPath(limb[PLAYER_LIMB_WAIST], form, "WaistDL");
+        SetPath(limb[PLAYER_LIMB_R_THIGH], form, "RightThighDL");
+        SetPath(limb[PLAYER_LIMB_R_SHIN], form, "RightShinDL");
+        SetPath(limb[PLAYER_LIMB_R_FOOT], form, "RightFootDL");
+        SetPath(limb[PLAYER_LIMB_L_THIGH], form, "LeftThighDL");
+        SetPath(limb[PLAYER_LIMB_L_SHIN], form, "LeftShinDL");
+        SetPath(limb[PLAYER_LIMB_L_FOOT], form, "LeftFootDL");
+        SetPath(limb[PLAYER_LIMB_HEAD], form, "HeadDL");
+        SetPath(limb[PLAYER_LIMB_HAT], form, "HatDL");
+        SetPath(limb[PLAYER_LIMB_L_SHOULDER], form, "LeftShoulderDL");
+        SetPath(limb[PLAYER_LIMB_L_FOREARM], form, "LeftForearmDL");
+        SetPath(limb[PLAYER_LIMB_R_SHOULDER], form, "RightShoulderDL");
+        SetPath(limb[PLAYER_LIMB_R_FOREARM], form, "RightForearmDL");
+        SetPath(limb[PLAYER_LIMB_TORSO], form, "TorsoDL");
+        if (def.collarSheath) {
+            SetPath(limb[PLAYER_LIMB_COLLAR], form, "CollarDL");
+            SetPath(limb[PLAYER_LIMB_SHEATH], form, "SheathDL");
+        }
+        if (def.openHands) {
+            SetPath(limb[PLAYER_LIMB_L_HAND], form, "LeftHandOpenDL");
+            SetPath(limb[PLAYER_LIMB_R_HAND], form, "RightHandOpenDL");
+            SetPath(sHandClosed[form][0], form, "LeftHandClosedDL");
+            SetPath(sHandClosed[form][1], form, "RightHandClosedDL");
+        } else {
+            SetPath(limb[PLAYER_LIMB_L_HAND], form, "LeftHandDL");
+            SetPath(limb[PLAYER_LIMB_R_HAND], form, "RightHandDL");
+        }
+    }
+    // MM's sPlayerEyesTextures / sPlayerMouthTextures: Goron and Zora faces are textures, Deku and Fierce Deity's are
+    // in their head models. Goron has four eyes; MM shows the surprised one for wincing.
+    static const char* kGoronEyes[8] = { "EyesOpenTex", "EyesHalfTex", "EyesClosedTex", "EyesSurprisedTex",
+                                         "EyesOpenTex", "EyesOpenTex", "EyesOpenTex",   "EyesSurprisedTex" };
+    static const char* kZoraEyes[8] = { "EyesOpenTex", "EyesHalfTex", "EyesClosedTex", "EyesRightTex",
+                                        "EyesLeftTex", "EyesUpTex",   "EyesDownTex",   "EyesWincingTex" };
+    static const char* kZoraMouth[4] = { "MouthClosedTex", "MouthHalfTex", "MouthOpenTex", "MouthSmileTex" };
+    for (int i = 0; i < 8; i++) {
+        SetPath(sEyes[COMBO_FORM_GORON][i], COMBO_FORM_GORON, kGoronEyes[i]);
+        SetPath(sEyes[COMBO_FORM_ZORA][i], COMBO_FORM_ZORA, kZoraEyes[i]);
+    }
+    for (int i = 0; i < 4; i++) {
+        SetPath(sMouth[COMBO_FORM_ZORA][i], COMBO_FORM_ZORA, kZoraMouth[i]);
+    }
+}
+
+bool IsRealPlayer(Player* player) {
+    return (player != nullptr) && (gPlayState != nullptr) && (&player->actor == (Actor*)GET_PLAYER(gPlayState));
+}
+
+// MM's archive serves the form's skeleton (MM isn't loaded on some setups: then Link stays human).
+bool FormAvailable(int form) {
+    if (form == COMBO_FORM_HUMAN) {
+        return true;
+    }
+    BuildPaths();
+    return ResourceMgr_LoadSkeletonByName(sSkeleton[form].get(), nullptr) != nullptr;
+}
+
+// What a transformed Link can use: the ocarina and bottles (MM's forms play their instruments and use bottles).
+bool FormAllowsItem(s32 item) {
+    return (item == ITEM_OCARINA_FAIRY) || (item == ITEM_OCARINA_TIME) ||
+           ((item >= ITEM_BOTTLE) && (item <= ITEM_POE)) || (item >= ITEM_NONE_FE);
+}
+
+// A form change happens between Link's updates, when nothing else is holding him.
+bool CanChangeNow(Player* player) {
+    return !(player->stateFlags1 & (PLAYER_STATE1_IN_CUTSCENE | PLAYER_STATE1_LOADING | PLAYER_STATE1_DEAD |
+                                    PLAYER_STATE1_CARRYING_ACTOR | PLAYER_STATE1_ON_HORSE)) &&
+           (player->csAction == 0);
+}
+
+void ApplyScale(Player* player) {
+    const float scale = (sForm == COMBO_FORM_HUMAN) ? 0.01f : kForms[sForm].scale;
+    if (player->actor.scale.x != scale) {
+        Actor_SetScale(&player->actor, scale);
+    }
+}
+
+void OnPlayerUpdate() {
+    Player* player = GET_PLAYER(gPlayState);
+    if (!IsRealPlayer(player)) {
+        return;
+    }
+    int want = CVarGetInteger(kFormCVar, COMBO_FORM_HUMAN);
+    if ((want < COMBO_FORM_HUMAN) || (want >= COMBO_FORM_MAX)) {
+        want = COMBO_FORM_HUMAN;
+    }
+    if ((want != sForm) && CanChangeNow(player)) {
+        if (FormAvailable(want)) {
+            sForm = want;
+            Player_ComboRebuildModel(player, gPlayState);
+            Player_PlaySfx(&player->actor, NA_SE_PL_CHANGE_ARMS);
+        } else {
+            CVarSetInteger(kFormCVar, sForm); // nothing to change into: put the setting back
+        }
+    }
+    ApplyScale(player);
+}
+
+void RegisterComboTransform() {
+    BuildPaths();
+
+    COND_HOOK(OnPlayerUpdate, true, OnPlayerUpdate);
+
+    // A new file, or a game switch back into OOT, starts human.
+    COND_HOOK(OnLoadGame, true, [](int32_t fileNum) {
+        sForm = COMBO_FORM_HUMAN;
+        CVarSetInteger(kFormCVar, COMBO_FORM_HUMAN);
+    });
+
+    // Every limb with the form's own model (routed to MM's archive). A limb OOT left empty stays empty (first-person
+    // view, an invisible Link), except the sheath, which on the forms is part of the body.
+    COND_VB_SHOULD(VB_PLAYER_OVERRIDE_LIMB_DRAW, true, {
+        const s32 limbIndex = va_arg(args, s32);
+        Gfx** dList = va_arg(args, Gfx**);
+        Player* player = va_arg(args, Player*);
+        if (!Combo_Transform_IsTransformed(player) || (limbIndex <= PLAYER_LIMB_ROOT) ||
+            (limbIndex >= PLAYER_LIMB_MAX) || (dList == nullptr)) {
+            return;
+        }
+        if ((*dList == nullptr) && (limbIndex != PLAYER_LIMB_SHEATH)) {
+            return;
+        }
+        const char* path = sLimb[sForm][limbIndex].get();
+        // Goron and Zora close their hands when running, as OOT's human Link does.
+        if (kForms[sForm].openHands && (player->actor.speedXZ > 2.0f) &&
+            !(player->stateFlags1 & PLAYER_STATE1_IN_WATER)) {
+            if (limbIndex == PLAYER_LIMB_L_HAND) {
+                path = sHandClosed[sForm][0].get();
+            } else if (limbIndex == PLAYER_LIMB_R_HAND) {
+                path = sHandClosed[sForm][1].get();
+            }
+        }
+        *dList = (Gfx*)path;
+    });
+
+    // Only the ocarina and bottles while transformed (the sword included: it stays in its sheath).
+    COND_VB_SHOULD(VB_OVERRIDE_BUTTON_ITEM_USED, true, {
+        va_arg(args, s32*);
+        Player* player = va_arg(args, Player*);
+        s32* item = va_arg(args, s32*);
+        if (Combo_Transform_IsTransformed(player) && (item != nullptr) && !FormAllowsItem(*item)) {
+            *item = ITEM_NONE;
+        }
+    });
+}
+
+} // namespace
+
+extern "C" int Combo_Transform_Form(void) {
+    return sForm;
+}
+
+extern "C" int Combo_Transform_IsTransformed(Player* player) {
+    return (sForm != COMBO_FORM_HUMAN) && IsRealPlayer(player);
+}
+
+extern "C" void* Combo_Transform_Skeleton(Player* player, void* ageSkeleton) {
+    if (!Combo_Transform_IsTransformed(player)) {
+        return ageSkeleton;
+    }
+    BuildPaths();
+    return (void*)sSkeleton[sForm].get();
+}
+
+extern "C" PlayerAgeProperties* Combo_Transform_AgeProperties(Player* player, PlayerAgeProperties* age) {
+    if (!Combo_Transform_IsTransformed(player)) {
+        return age;
+    }
+    // The age's own entry (its animations and sounds) with the form's sizes and attachment vectors.
+    sFormProperties = *age;
+    f32* sizes = &sFormProperties.ceilingCheckHeight;
+    static_assert(offsetof(PlayerAgeProperties, unk_40) == 16 * sizeof(f32), "17 sizes before the vectors");
+    memcpy(sizes, kSizes[sForm].f, sizeof(kSizes[sForm].f));
+    static_assert(offsetof(PlayerAgeProperties, unk_92) - offsetof(PlayerAgeProperties, unk_44) == 39 * sizeof(s16),
+                  "13 vectors before the sound offsets");
+    memcpy(&sFormProperties.unk_44, kSizes[sForm].v, sizeof(kSizes[sForm].v));
+    return &sFormProperties;
+}
+
+extern "C" int Combo_Transform_ScaleRoot(Player* player, void* posArg, int moveFlags) {
+    Vec3f* pos = (Vec3f*)posArg;
+    if (!Combo_Transform_IsTransformed(player)) {
+        return 0;
+    }
+    // MM's Player_OverrideLimbDrawGameplayCommon: every form but Fierce Deity scales the root motion by its unk_08.
+    if (sForm != COMBO_FORM_FIERCE_DEITY) {
+        const f32 k = player->ageProperties->unk_08;
+        if (!(moveFlags & 4) || (moveFlags & 1)) {
+            pos->x *= k;
+            pos->z *= k;
+        }
+        if (!(moveFlags & 4) || (moveFlags & 2)) {
+            pos->y *= k;
+        }
+    }
+    return 1;
+}
+
+extern "C" void Combo_Transform_SetupDraw(PlayState* play, void* playerData, int eyeIndex, int mouthIndex) {
+    if (!Combo_Transform_IsTransformed((Player*)playerData)) {
+        return;
+    }
+    // OOT's eye order (open, half, closed, roll left, roll right, shock, down, squint) in MM's (open, half, closed,
+    // right, left, up, down, wincing).
+    static const int kOotToMmEyes[8] = { 0, 1, 2, 4, 3, 7, 6, 7 };
+    eyeIndex = kOotToMmEyes[(eyeIndex < 0) ? 0 : ((eyeIndex > 7) ? 7 : eyeIndex)];
+    mouthIndex = (mouthIndex < 0) ? 0 : ((mouthIndex > 3) ? 3 : mouthIndex);
+    const char* eyes = sEyes[sForm][eyeIndex].get();
+    const char* mouth = sMouth[sForm][mouthIndex].get();
+    OPEN_DISPS(play->state.gfxCtx);
+    if (eyes != nullptr) {
+        gSPSegment(POLY_OPA_DISP++, 0x08, (uintptr_t)eyes);
+    }
+    if (mouth != nullptr) {
+        gSPSegment(POLY_OPA_DISP++, 0x09, (uintptr_t)mouth);
+    }
+    CLOSE_DISPS(play->state.gfxCtx);
+}
+
+static RegisterShipInitFunc initFunc(RegisterComboTransform, {});
+#endif

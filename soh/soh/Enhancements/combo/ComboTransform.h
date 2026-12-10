@@ -1,0 +1,45 @@
+// ComboShip (transformation masks in OOT, stage 1): Majora's Mask's Deku, Goron, Zora and Fierce Deity Link as Ocarina
+// of Time's player. See ComboTransform.cpp and docs/deviations/rando.md. C ABI: the decomp C files (z_player.c,
+// z_player_lib.c) call it from small COMBO_BUILD-guarded hooks.
+#ifndef COMBO_TRANSFORM_H
+#define COMBO_TRANSFORM_H
+
+#ifdef COMBO_BUILD
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+struct PlayState;
+struct Player;
+struct PlayerAgeProperties;
+
+typedef enum ComboForm {
+    COMBO_FORM_HUMAN,
+    COMBO_FORM_DEKU,
+    COMBO_FORM_GORON,
+    COMBO_FORM_ZORA,
+    COMBO_FORM_FIERCE_DEITY,
+    COMBO_FORM_MAX
+} ComboForm;
+
+// Link's form (COMBO_FORM_*). Kept across scenes; back to human on file load.
+int Combo_Transform_Form(void);
+// The actor is OOT's Link (not Dark Link, which shares the player code) and he is transformed.
+int Combo_Transform_IsTransformed(struct Player* player);
+// Player_Init / Player_InitCommon: the skeleton and body measurements for Link's form (the age's own for human Link
+// and any other player-like actor).
+void* Combo_Transform_Skeleton(struct Player* player, void* ageSkeleton);
+struct PlayerAgeProperties* Combo_Transform_AgeProperties(struct Player* player, struct PlayerAgeProperties* age);
+// Player_OverrideLimbDrawGameplayCommon, root limb: scales the animation's root motion for the form, as MM does.
+// Returns 1 when it handled the root (the age's own scaling must then be skipped).
+int Combo_Transform_ScaleRoot(struct Player* player, void* pos, int moveFlags); // pos: Vec3f*
+// Player_DrawImpl, after OOT's eye and mouth segments: the form's own (Goron and Zora faces are textures).
+void Combo_Transform_SetupDraw(struct PlayState* play, void* playerData, int eyeIndex, int mouthIndex);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // COMBO_BUILD
+#endif // COMBO_TRANSFORM_H
