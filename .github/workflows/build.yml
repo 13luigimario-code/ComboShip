@@ -21,7 +21,7 @@ on:
 
 jobs:
   build:
-    # Pin to VS 2022 image — matches the "Visual Studio 17 2022" generator below (see build-windows.yml).
+    # VS 2022 image: MSVC 17 (the Ninja build below uses its compiler and Ninja through vcvars).
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v5
@@ -38,28 +38,57 @@ jobs:
         with:
           python-version: '3.12'
 
-      # Shared with the compile gate: caches the expensive vcpkg build + CMake tree.
-      - name: Cache build dir (vcpkg + CMake)
+      # The vcpkg dependencies (SDL2, libzip, ...), built once. Only the vcpkg tree: the compiled objects
+      # are sccache's job below, and caching the whole build tree (several GB of objects) would crowd
+      # sccache's cache out of the repository's cache space. "ninja" in the key keeps the old Visual
+      # Studio build trees from being restored into a Ninja configure.
+      - name: Cache vcpkg
         uses: actions/cache@v5
         with:
-          path: build/x64
-          key: build-x64-${{ hashFiles('CMakeLists.txt', 'CMake/**', 'libultraship/cmake/**', 'torch/CMakeLists.txt') }}
-          restore-keys: build-x64-
+          path: |
+            build/x64/vcpkg
+            !build/x64/vcpkg/buildtrees
+            !build/x64/vcpkg/packages
+            !build/x64/vcpkg/downloads
+          key: vcpkg-x64-ninja-${{ hashFiles('CMakeLists.txt', 'CMake/**', 'libultraship/cmake/**', 'torch/CMakeLists.txt') }}
+          restore-keys: vcpkg-x64-ninja-
+
+      # Keeps compiled objects between runs, as ccache does for the Linux and macOS builds: a run only
+      # recompiles what changed (a cold build is ~55 min of MSVC). Saved only on pushes so PR runs can't
+      # pollute it; PRs restore develop's. GitHub drops a cache nobody used for 7 days, so the first
+      # build after a quiet week is cold again.
+      - name: Configure sccache
+        uses: hendrikmuhs/ccache-action@v1.2.22
+        with:
+          variant: sccache
+          max-size: 3G
+          save: ${{ github.event_name == 'push' }}
+          key: ${{ runner.os }}-windows-sccache-${{ github.ref }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-windows-sccache-${{ github.ref }}
+            ${{ runner.os }}-windows-sccache
 
       - name: Configure
-        # See build-windows.yml: vcvars points VCPKG_ROOT at the (non-git) VS-bundled vcpkg, which
-        # breaks automate-vcpkg.cmake's git pull. Point it at the build-dir vcpkg it clones+caches.
+        # vcvars points VCPKG_ROOT at the (non-git) VS-bundled vcpkg, which breaks automate-vcpkg.cmake's
+        # git pull. Point it at the build-dir vcpkg it clones+caches.
+        # Ninja, not the Visual Studio generator: compiler launchers (sccache) only work with Ninja and
+        # Makefile generators. With sccache as the launcher every DefaultCXX.cmake picks /Z7 (debug
+        # info inside each .obj) instead of /Zi (one shared PDB, which sccache can't cache). Outputs
+        # still land in x64/Release (the RUNTIME_OUTPUT_DIRECTORY_RELEASE properties).
         env:
           VCPKG_ROOT: ${{ github.workspace }}/build/x64/vcpkg
-        run: cmake -B build/x64 -S . -G "Visual Studio 17 2022" -A x64
+        run: >
+          cmake -B build/x64 -S . -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
 
       # Order matters: libultraship -> soh -> 2ship (2ship builds ZAPD/OTRExporter; soh builds Torch).
-      # comboui + ComboShip pull the rest of the runtime in as dependencies.
+      # comboui + ComboShip pull the rest of the runtime in as dependencies. --parallel 4 matches the
+      # runner's cores and caps peak memory (some soh/2ship translation units take >1 GB each).
       - name: Build libultraship
         shell: pwsh
         # Re-emit compiler/linker errors as annotations (readable via the checks API without the raw log).
         run: |
-          cmake --build build/x64 --target libultraship --config Release 2>&1 | Tee-Object -FilePath build-libultraship.log
+          cmake --build build/x64 --target libultraship --config Release --parallel 4 2>&1 | Tee-Object -FilePath build-libultraship.log
           if ($LASTEXITCODE -ne 0) {
             Select-String -Path build-libultraship.log -Pattern ': (fatal )?error |error LNK' | Select-Object -First 50 | ForEach-Object { Write-Output "::error::$($_.Line.Trim())" }
             exit 1
@@ -68,7 +97,7 @@ jobs:
         shell: pwsh
         # Re-emit compiler/linker errors as annotations (readable via the checks API without the raw log).
         run: |
-          cmake --build build/x64 --target soh --config Release 2>&1 | Tee-Object -FilePath build-soh.log
+          cmake --build build/x64 --target soh --config Release --parallel 4 2>&1 | Tee-Object -FilePath build-soh.log
           if ($LASTEXITCODE -ne 0) {
             Select-String -Path build-soh.log -Pattern ': (fatal )?error |error LNK' | Select-Object -First 50 | ForEach-Object { Write-Output "::error::$($_.Line.Trim())" }
             exit 1
@@ -77,7 +106,7 @@ jobs:
         shell: pwsh
         # Re-emit compiler/linker errors as annotations (readable via the checks API without the raw log).
         run: |
-          cmake --build build/x64 --target 2ship --config Release 2>&1 | Tee-Object -FilePath build-2ship.log
+          cmake --build build/x64 --target 2ship --config Release --parallel 4 2>&1 | Tee-Object -FilePath build-2ship.log
           if ($LASTEXITCODE -ne 0) {
             Select-String -Path build-2ship.log -Pattern ': (fatal )?error |error LNK' | Select-Object -First 50 | ForEach-Object { Write-Output "::error::$($_.Line.Trim())" }
             exit 1
@@ -90,7 +119,7 @@ jobs:
         shell: pwsh
         # Re-emit compiler/linker errors as annotations (readable via the checks API without the raw log).
         run: |
-          cmake --build build/x64 --target comborando --config Release 2>&1 | Tee-Object -FilePath build-comborando.log
+          cmake --build build/x64 --target comborando --config Release --parallel 4 2>&1 | Tee-Object -FilePath build-comborando.log
           if ($LASTEXITCODE -ne 0) {
             Select-String -Path build-comborando.log -Pattern ': (fatal )?error |error LNK' | Select-Object -First 50 | ForEach-Object { Write-Output "::error::$($_.Line.Trim())" }
             exit 1
@@ -99,7 +128,7 @@ jobs:
         shell: pwsh
         # Re-emit compiler/linker errors as annotations (readable via the checks API without the raw log).
         run: |
-          cmake --build build/x64 --target comboui --config Release 2>&1 | Tee-Object -FilePath build-comboui.log
+          cmake --build build/x64 --target comboui --config Release --parallel 4 2>&1 | Tee-Object -FilePath build-comboui.log
           if ($LASTEXITCODE -ne 0) {
             Select-String -Path build-comboui.log -Pattern ': (fatal )?error |error LNK' | Select-Object -First 50 | ForEach-Object { Write-Output "::error::$($_.Line.Trim())" }
             exit 1
@@ -108,7 +137,7 @@ jobs:
         shell: pwsh
         # Re-emit compiler/linker errors as annotations (readable via the checks API without the raw log).
         run: |
-          cmake --build build/x64 --target ComboShip --config Release 2>&1 | Tee-Object -FilePath build-ComboShip.log
+          cmake --build build/x64 --target ComboShip --config Release --parallel 4 2>&1 | Tee-Object -FilePath build-ComboShip.log
           if ($LASTEXITCODE -ne 0) {
             Select-String -Path build-ComboShip.log -Pattern ': (fatal )?error |error LNK' | Select-Object -First 50 | ForEach-Object { Write-Output "::error::$($_.Line.Trim())" }
             exit 1
@@ -121,7 +150,7 @@ jobs:
         shell: pwsh
         # Re-emit compiler/linker errors as annotations (readable via the checks API without the raw log).
         run: |
-          cmake --build build/x64 --target GenerateSohOtr --config Release 2>&1 | Tee-Object -FilePath build-GenerateSohOtr.log
+          cmake --build build/x64 --target GenerateSohOtr --config Release --parallel 4 2>&1 | Tee-Object -FilePath build-GenerateSohOtr.log
           if ($LASTEXITCODE -ne 0) {
             Select-String -Path build-GenerateSohOtr.log -Pattern ': (fatal )?error |error LNK' | Select-Object -First 50 | ForEach-Object { Write-Output "::error::$($_.Line.Trim())" }
             exit 1
@@ -130,7 +159,7 @@ jobs:
         shell: pwsh
         # Re-emit compiler/linker errors as annotations (readable via the checks API without the raw log).
         run: |
-          cmake --build build/x64 --target Generate2ShipOtr --config Release 2>&1 | Tee-Object -FilePath build-Generate2ShipOtr.log
+          cmake --build build/x64 --target Generate2ShipOtr --config Release --parallel 4 2>&1 | Tee-Object -FilePath build-Generate2ShipOtr.log
           if ($LASTEXITCODE -ne 0) {
             Select-String -Path build-Generate2ShipOtr.log -Pattern ': (fatal )?error |error LNK' | Select-Object -First 50 | ForEach-Object { Write-Output "::error::$($_.Line.Trim())" }
             exit 1
@@ -139,6 +168,11 @@ jobs:
       # cpack -G ZIP merges the combo/ship/2s2h components into one archive under _packages/.
       # Call cpack directly with -C Release so the multi-config generator can't package Debug by
       # mistake (the build-tree CPackConfig.cmake carries CPACK_PROJECT_CONFIG_FILE from configure).
+      - name: sccache stats
+        if: always()
+        shell: pwsh
+        run: sccache --show-stats
+
       - name: Package (cpack ZIP)
         working-directory: build/x64
         run: cpack -G ZIP -C Release
