@@ -2834,6 +2834,20 @@ extern "C" void Combo_AdoptOOTGlobalOptions(void) {
     gSaveContext.options.audioSetting = (u8)audio;
 }
 
+// ComboShip: the other direction. Without it a Z-targeting change made in MM's own menus (its input editor, its file
+// select's options) was overwritten by OOT's setting on the next entry. Queries soh.dll; no-op if the export is
+// missing.
+extern "C" void Combo_PushZTargetToOOT(u8 zTarget) {
+    static void (*sFn)(int) = nullptr;
+    static bool sTried = false;
+    if (!sTried) {
+        sTried = true;
+        sFn = (void (*)(int))Combo_ResolveSym("soh", "SOH_SetGlobalZTarget");
+    }
+    if (sFn)
+        sFn(zTarget);
+}
+
 // C-callable wrapper used by title_setup.c (which is a C file) to load a MM save from disk.
 // 0 = loaded a usable rando save; negative = nothing usable (SaveManager codes, plus -6 = loaded but not
 // a rando save). The caller REBUILDS on a negative code — it never refuses entry.

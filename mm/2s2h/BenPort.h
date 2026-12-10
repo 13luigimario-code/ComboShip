@@ -189,6 +189,8 @@ extern int gComboStartFileNum;
 extern int gComboEntryIsResume;
 // ComboShip (#83): copy OOT's targeting/audio into gSaveContext.options.
 void Combo_AdoptOOTGlobalOptions(void);
+// ComboShip: MM's Z-targeting setting changed in one of its menus; make it OOT's too (it adopts OOT's on entry).
+void Combo_PushZTargetToOOT(u8 zTarget);
 // ComboShip (#89): owl save quits to OOT's title instead of MM's own file select.
 void Combo_RequestOwlSaveQuit(void);
 // Load an existing MM save from disk into gSaveContext (C-callable wrapper). 0 = ok; negative = nothing
@@ -216,6 +218,8 @@ COMBO_EXPORT void MM_RequestComboReturn(void);
 void Combo_RequestCrossSwitch(int ootEntrance);
 COMBO_EXPORT void MM_PrepareForTransition(void);
 COMBO_EXPORT void MM_ResumeGame(int fileNum);
+// MM's Z-targeting setting changed in one of its menus; make it OOT's too (see BenPort.cpp).
+void Combo_PushZTargetToOOT(uint8_t zTarget);
 #endif
 void CrashHandler_PrintExt(char* buffer, size_t* pos);
 #ifdef __cplusplus

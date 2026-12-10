@@ -802,6 +802,9 @@ void FileSelect_UpdateOptionsMenu(GameState* thisx) {
             }
         } else {
             gSaveContext.options.zTargetSetting ^= 1;
+#ifdef COMBO_BUILD
+            Combo_PushZTargetToOOT(gSaveContext.options.zTargetSetting); // ComboShip: one setting for both games
+#endif
         }
     } else if (this->stickAdjX > 30) {
         Audio_PlaySfx(NA_SE_SY_FSEL_CURSOR);
@@ -813,6 +816,9 @@ void FileSelect_UpdateOptionsMenu(GameState* thisx) {
             }
         } else {
             gSaveContext.options.zTargetSetting ^= 1;
+#ifdef COMBO_BUILD
+            Combo_PushZTargetToOOT(gSaveContext.options.zTargetSetting); // ComboShip: one setting for both games
+#endif
         }
     }
 
