@@ -34,6 +34,7 @@
 #include "soh/Enhancements/savestate_serialize.h"
 #ifdef COMBO_BUILD
 #include "soh/Enhancements/combo/ComboTransform.h"
+#include "soh/ResourceManagerHelpers.h" // Player_ComboRebuildModel's skeleton loads
 #endif
 
 #include <string.h>
