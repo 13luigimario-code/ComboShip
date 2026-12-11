@@ -3505,3 +3505,12 @@ into OOT's output:
   sound ids). Deku Link's water hops play MM's rising hop sounds and sinking MM's "hop failed" jingle. Iron Boots
   keep OOT's sounds. If MM's engine can't be found, OOT's own sounds play.
 - MM's sound effect volume setting applies to them (its port volume, set when MM's engine started).
+
+## Transformation masks: forms open doors their own way (2026-12-11)
+
+Knob doors (`z_player.c`, the `EnDoor` branch of the door handler) play the form's own MM door animation
+(`gPlayerAnim_pn_/pg_/pz_doorA_open` pulling, `doorB_open` pushing, MM `Player_Door_Knob`), loaded from MM's archive
+through a routed `__OTR__@mm:` path: OOT's `ResourceMgr_LoadAnimByName` now routes animations the way it routes
+skeletons. Fierce Deity uses adult Link's door animations at either age, as in MM. The door itself swings with
+OOT's child animation for Deku Link and adult animation for the other forms (OOT's doors have only those two; MM's
+have one per form).

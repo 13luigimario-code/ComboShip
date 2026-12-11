@@ -416,6 +416,31 @@ extern "C" int Combo_Transform_PlayMmSfx(Player* player, unsigned short mmSfxId,
     return Combo_MmSfx_Play(mmSfxId, followPlayer, -1.0f);
 }
 
+extern "C" void* Combo_Transform_DoorAnim(Player* player, int left, int* adultDoor) {
+    if (!Combo_Transform_IsTransformed(player)) {
+        return nullptr;
+    }
+    // MM's D_8085D118 / D_8085D124 (Deku, Goron, Zora); Fierce Deity uses adult Link's "free" door animations, as in
+    // MM (OOT's own, here routed through MM only for the forms that have their own).
+    // An even-aligned path (an odd pointer reads as a segmented address), as the other paths here.
+    struct alignas(2) DoorPath {
+        char s[80];
+    };
+    static const DoorPath kDoors[COMBO_FORM_MAX][2] = {
+        {},
+        { { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pn_doorB_open" },
+          { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pn_doorA_open" } },
+        { { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pg_doorB_open" },
+          { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pg_doorA_open" } },
+        { { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pz_doorB_open" },
+          { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pz_doorA_open" } },
+        { { "__OTR__objects/gameplay_keep/gPlayerAnim_link_demo_doorB_link_free" },
+          { "__OTR__objects/gameplay_keep/gPlayerAnim_link_demo_doorA_link_free" } },
+    };
+    *adultDoor = (sForm != COMBO_FORM_DEKU);
+    return (void*)kDoors[sForm][left ? 1 : 0].s;
+}
+
 extern "C" void Combo_Transform_SetupDraw(PlayState* play, void* playerData, int eyeIndex, int mouthIndex) {
     if (!Combo_Transform_IsTransformed((Player*)playerData)) {
         return;
