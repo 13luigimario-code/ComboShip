@@ -3435,6 +3435,8 @@ and the forms have none of their own moves. For testing, Dev Tools > General > "
 - **Change in place.** `Player_ComboRebuildModel` (z_player.c) swaps both skeletons without restarting the current
   animations, applies the body, takes off any OOT mask and puts away the held item. A form's skeleton is kept out of
   SoH's alternate-asset skeleton reloads.
+- **Legs.** The foot IK that bends Link's knees on slopes and steps uses the form's leg lengths (MM's per-form leg
+  tables) instead of the age's; with the age's, Deku Link's feet floated above the ground.
 - **Limits.** A transformed Link uses only the ocarina and bottles (B included: no sword). No gauntlets or boots are
   drawn over the form. The pause screen still shows human Link.
 

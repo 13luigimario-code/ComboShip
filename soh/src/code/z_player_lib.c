@@ -1279,15 +1279,24 @@ void func_8008F87C(PlayState* play, Player* this, SkelAnime* skelAnime, Vec3f* p
         (Player_ActionToMagicSpell(this, this->itemAction) < 0)) {
         s32 pad;
 
+        Vec3f thighLength = D_80126038[gSaveContext.linkAge];
+        f32 shinLength = D_80126050[gSaveContext.linkAge];
+
         sp7C = D_80126058[gSaveContext.linkAge];
         sp78 = D_80126060[gSaveContext.linkAge];
-        sp74 = D_80126068[gSaveContext.linkAge] - this->unk_6C4;
+        sp74 = D_80126068[gSaveContext.linkAge];
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): a transformed Link's legs are his form's (MM's per-form leg tables), or the
+        // knees bend to put the age's longer legs on the ground and the form's feet float above it.
+        Combo_Transform_LegIK(this, &thighLength.x, &shinLength, &sp7C, &sp78, &sp74);
+#endif
+        sp74 -= this->unk_6C4;
 
         Matrix_Push();
         Matrix_TranslateRotateZYX(pos, rot);
         Matrix_MultVec3f(&sZeroVec, &spA4);
-        Matrix_TranslateRotateZYX(&D_80126038[gSaveContext.linkAge], &skelAnime->jointTable[shinLimbIndex]);
-        Matrix_Translate(D_80126050[gSaveContext.linkAge], 0.0f, 0.0f, MTXMODE_APPLY);
+        Matrix_TranslateRotateZYX(&thighLength, &skelAnime->jointTable[shinLimbIndex]);
+        Matrix_Translate(shinLength, 0.0f, 0.0f, MTXMODE_APPLY);
         Matrix_MultVec3f(&sZeroVec, &sp98);
         Matrix_MultVec3f(&D_80126070, &footprintPos);
         Matrix_Pop();
