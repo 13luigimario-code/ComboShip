@@ -1526,6 +1526,40 @@
                     "wears it. Not considered by logic."
                 ]
             },
+            "combo_mask_deku": {
+                "name": "Deku Mask (MM Transformation in OoT)",
+                "description": [
+                    "Adds Majora's Mask's Deku Mask to the item pool as a trade-slot item usable at either age. ",
+                    "Using it from a C button turns Link into Deku Link; using it again turns him back. While ",
+                    "transformed, Link can only use the ocarina and bottles. Not considered by logic."
+                ]
+            },
+            "combo_mask_goron": {
+                "name": "Goron Mask (MM Transformation in OoT)",
+                "description": [
+                    "Adds Majora's Mask's Goron Mask, a separate item from Ocarina of Time's own Goron Mask, to the ",
+                    "item pool as a trade-slot item usable at either age. Using it from a C button turns Link into ",
+                    "Goron Link; using it again turns him back. While transformed, Link can only use the ocarina and ",
+                    "bottles. Not considered by logic."
+                ]
+            },
+            "combo_mask_zora": {
+                "name": "Zora Mask (MM Transformation in OoT)",
+                "description": [
+                    "Adds Majora's Mask's Zora Mask, a separate item from Ocarina of Time's own Zora Mask, to the ",
+                    "item pool as a trade-slot item usable at either age. Using it from a C button turns Link into ",
+                    "Zora Link; using it again turns him back. While transformed, Link can only use the ocarina and ",
+                    "bottles. Not considered by logic."
+                ]
+            },
+            "combo_mask_fierce_deity": {
+                "name": "Fierce Deity's Mask (MM Transformation in OoT)",
+                "description": [
+                    "Adds Majora's Mask's Fierce Deity's Mask to the item pool as a trade-slot item usable at either ",
+                    "age. Using it from a C button turns Link into Fierce Deity Link; using it again turns him back. ",
+                    "While transformed, Link can only use the ocarina and bottles. Not considered by logic."
+                ]
+            },
             "combo_mm_songs": {
                 "name": "MM Songs in OoT",
                 "description": [

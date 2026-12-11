@@ -1492,6 +1492,11 @@ void Settings::CreateOptions() {
     OPT_BOOL(RSK_COMBO_MASK_BLAST, CVAR_RANDOMIZER_SETTING("ComboMaskBlast"));
     OPT_BOOL(RSK_COMBO_MASK_STONE, CVAR_RANDOMIZER_SETTING("ComboMaskStone"));
     OPT_BOOL(RSK_COMBO_MASK_KAMARO, CVAR_RANDOMIZER_SETTING("ComboMaskKamaro"));
+    // ComboShip (transformation masks): MM's transformation masks in OOT (ComboTransform.cpp)
+    OPT_BOOL(RSK_COMBO_MASK_DEKU, CVAR_RANDOMIZER_SETTING("ComboMaskDeku"));
+    OPT_BOOL(RSK_COMBO_MASK_GORON, CVAR_RANDOMIZER_SETTING("ComboMaskGoron"));
+    OPT_BOOL(RSK_COMBO_MASK_ZORA, CVAR_RANDOMIZER_SETTING("ComboMaskZora"));
+    OPT_BOOL(RSK_COMBO_MASK_FIERCE_DEITY, CVAR_RANDOMIZER_SETTING("ComboMaskFierceDeity"));
     OPT_BOOL(RSK_COMBO_MM_SONGS, CVAR_RANDOMIZER_SETTING("ComboMmSongs"));
     // ComboShip (cross-game items): OoTMM's extraChildSwordsOot
     OPT_BOOL(RSK_COMBO_CHILD_SWORDS, CVAR_RANDOMIZER_SETTING("ComboChildSwords"));
@@ -2262,6 +2267,10 @@ void Settings::CreateOptions() {
                                                                                  &mOptions[RSK_COMBO_MASK_BLAST],
                                                                                  &mOptions[RSK_COMBO_MASK_STONE],
                                                                                  &mOptions[RSK_COMBO_MASK_KAMARO],
+                                                                                 &mOptions[RSK_COMBO_MASK_DEKU],
+                                                                                 &mOptions[RSK_COMBO_MASK_GORON],
+                                                                                 &mOptions[RSK_COMBO_MASK_ZORA],
+                                                                                 &mOptions[RSK_COMBO_MASK_FIERCE_DEITY],
                                                                                  &mOptions[RSK_COMBO_MM_SONGS],
                                                                                  &mOptions[RSK_COMBO_CHILD_SWORDS],
 #endif
@@ -2472,6 +2481,10 @@ void Settings::CreateOptions() {
                                             &mOptions[RSK_COMBO_MASK_BLAST],
                                             &mOptions[RSK_COMBO_MASK_STONE],
                                             &mOptions[RSK_COMBO_MASK_KAMARO],
+                                            &mOptions[RSK_COMBO_MASK_DEKU],
+                                            &mOptions[RSK_COMBO_MASK_GORON],
+                                            &mOptions[RSK_COMBO_MASK_ZORA],
+                                            &mOptions[RSK_COMBO_MASK_FIERCE_DEITY],
                                             &mOptions[RSK_COMBO_MM_SONGS],
                                             &mOptions[RSK_COMBO_CHILD_SWORDS],
 #endif

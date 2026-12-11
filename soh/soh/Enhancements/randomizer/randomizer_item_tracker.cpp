@@ -1016,6 +1016,18 @@ void DrawItem(ItemTrackerItem item) {
             case RG_COMBO_MASK_KAMARO:
                 itemName = "Kamaro's Mask";
                 break;
+            case RG_COMBO_MASK_DEKU: // ComboShip (transformation masks)
+                itemName = "Deku Mask";
+                break;
+            case RG_COMBO_MASK_GORON:
+                itemName = "Goron Mask (Transform)";
+                break;
+            case RG_COMBO_MASK_ZORA:
+                itemName = "Zora Mask (Transform)";
+                break;
+            case RG_COMBO_MASK_FIERCE_DEITY:
+                itemName = "Fierce Deity Mask";
+                break;
             case RG_COMBO_RAZOR_SWORD: // the progressive child sword: the Gilded Sword's icon once it's owned
                 if (Flags_GetRandomizerInf(RAND_INF_OBTAINED_COMBO_GILDED_SWORD)) {
                     hasItem = true;
@@ -1258,11 +1270,11 @@ void DrawItem(ItemTrackerItem item) {
     }
 
 #ifdef COMBO_BUILD
-    // ComboShip (cross-game items): MM's Blast/Stone/Kamaro Masks share the child trade slot (ShuffleTradeItems.c) and
-    // have cells of their own. With one of them in the slot, the slot's cell shows the furthest child trade item Link
-    // has, or stays dark: the slot being filled isn't enough.
+    // ComboShip (cross-game items): MM's Blast/Stone/Kamaro Masks and transformation masks share the child trade slot
+    // (ShuffleTradeItems.c) and have cells of their own. With one of them in the slot, the slot's cell shows the
+    // furthest child trade item Link has, or stays dark: the slot being filled isn't enough.
     if ((item.kind == ITEM_KIND_ITEM) && (actualItemId >= ITEM_COMBO_MASK_BLAST) &&
-        (actualItemId <= ITEM_COMBO_MASK_KAMARO)) {
+        (actualItemId <= ITEM_COMBO_MASK_FIERCE_DEITY)) {
         hasItem = false;
         for (int i = ITEM_MASK_TRUTH - ITEM_WEIRD_EGG; i >= 0; i--) {
             if (Flags_GetRandomizerInf((RandomizerInf)(RAND_INF_CHILD_TRADES_HAS_WEIRD_EGG + i))) {
@@ -1677,6 +1689,19 @@ void UpdateVectors() {
         if (RAND_GET_OPTION(RSK_COMBO_MASK_KAMARO)) {
             comboMmItems.push_back(ITEM_TRACKER_RG(RG_COMBO_MASK_KAMARO, "", 0, DrawItem));
         }
+        // ComboShip (transformation masks)
+        if (RAND_GET_OPTION(RSK_COMBO_MASK_DEKU)) {
+            comboMmItems.push_back(ITEM_TRACKER_RG(RG_COMBO_MASK_DEKU, "", 0, DrawItem));
+        }
+        if (RAND_GET_OPTION(RSK_COMBO_MASK_GORON)) {
+            comboMmItems.push_back(ITEM_TRACKER_RG(RG_COMBO_MASK_GORON, "", 0, DrawItem));
+        }
+        if (RAND_GET_OPTION(RSK_COMBO_MASK_ZORA)) {
+            comboMmItems.push_back(ITEM_TRACKER_RG(RG_COMBO_MASK_ZORA, "", 0, DrawItem));
+        }
+        if (RAND_GET_OPTION(RSK_COMBO_MASK_FIERCE_DEITY)) {
+            comboMmItems.push_back(ITEM_TRACKER_RG(RG_COMBO_MASK_FIERCE_DEITY, "", 0, DrawItem));
+        }
         if (RAND_GET_OPTION(RSK_COMBO_CHILD_SWORDS)) {
             comboMmItems.push_back(ITEM_TRACKER_RG(RG_COMBO_RAZOR_SWORD, "", 0, DrawItem));
         }
@@ -1942,7 +1967,10 @@ static int ComboTrackerItemsSignature() {
     return 1 | (RAND_GET_OPTION(RSK_COMBO_MM_SONGS) ? 1 << 1 : 0) |
            (RAND_GET_OPTION(RSK_COMBO_MASK_BLAST) ? 1 << 2 : 0) | (RAND_GET_OPTION(RSK_COMBO_MASK_STONE) ? 1 << 3 : 0) |
            (RAND_GET_OPTION(RSK_COMBO_MASK_KAMARO) ? 1 << 4 : 0) |
-           (RAND_GET_OPTION(RSK_COMBO_CHILD_SWORDS) ? 1 << 5 : 0) | (RAND_GET_OPTION(RSK_ROCS_FEATHER) ? 1 << 6 : 0);
+           (RAND_GET_OPTION(RSK_COMBO_CHILD_SWORDS) ? 1 << 5 : 0) | (RAND_GET_OPTION(RSK_ROCS_FEATHER) ? 1 << 6 : 0) |
+           (RAND_GET_OPTION(RSK_COMBO_MASK_DEKU) ? 1 << 7 : 0) | (RAND_GET_OPTION(RSK_COMBO_MASK_GORON) ? 1 << 8 : 0) |
+           (RAND_GET_OPTION(RSK_COMBO_MASK_ZORA) ? 1 << 9 : 0) |
+           (RAND_GET_OPTION(RSK_COMBO_MASK_FIERCE_DEITY) ? 1 << 10 : 0);
 }
 
 // MM's icons for its items in OOT, loaded on the first draw after MM's archive is open (it opens after OOT's
@@ -1957,6 +1985,10 @@ static void ComboLoadMmTrackerIcons() {
         { "RG_COMBO_MASK_BLAST", gComboMmIconBlastMaskTex },
         { "RG_COMBO_MASK_STONE", gComboMmIconStoneMaskTex },
         { "RG_COMBO_MASK_KAMARO", gComboMmIconKamaroMaskTex },
+        { "RG_COMBO_MASK_DEKU", gComboMmIconDekuMaskTex }, // ComboShip (transformation masks)
+        { "RG_COMBO_MASK_GORON", gComboMmIconGoronMaskTex },
+        { "RG_COMBO_MASK_ZORA", gComboMmIconZoraMaskTex },
+        { "RG_COMBO_MASK_FIERCE_DEITY", gComboMmIconFierceDeityMaskTex },
         { "RG_COMBO_RAZOR_SWORD", "__OTR__@mm:icon_item_static_yar/gItemIconRazorSwordTex" },
         { "RG_COMBO_GILDED_SWORD", "__OTR__@mm:icon_item_static_yar/gItemIconGildedSwordTex" },
     };

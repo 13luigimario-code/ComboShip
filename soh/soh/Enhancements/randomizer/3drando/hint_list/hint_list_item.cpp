@@ -2059,6 +2059,27 @@ void StaticData::HintTable_Init_Item() {
                                                   CustomMessage("a mask", /*german*/"eine Maske", /*french*/"un masque")
                                                   }, {
                                                   CustomMessage("a dancing face", /*german*/"Kamaros Maske", /*french*/"le Masque de Kamaro")});
+    // ComboShip (transformation masks)
+    hintTextTable[RHT_COMBO_MASK_DEKU] = HintText(CustomMessage("the Deku Mask", /*german*/"die Deku-Maske", /*french*/"le Masque Mojo"),
+                                                  {
+                                                  CustomMessage("a mask", /*german*/"eine Maske", /*french*/"un masque")
+                                                  }, {
+                                                  CustomMessage("a wooden face", /*german*/"die Deku-Maske", /*french*/"le Masque Mojo")});
+    hintTextTable[RHT_COMBO_MASK_GORON] = HintText(CustomMessage("the Goron transformation mask", /*german*/"die Goronen-Verwandlungsmaske", /*french*/"le masque de transformation Goron"),
+                                                  {
+                                                  CustomMessage("a mask", /*german*/"eine Maske", /*french*/"un masque")
+                                                  }, {
+                                                  CustomMessage("a rolling face", /*german*/"die Goronen-Verwandlungsmaske", /*french*/"le masque de transformation Goron")});
+    hintTextTable[RHT_COMBO_MASK_ZORA] = HintText(CustomMessage("the Zora transformation mask", /*german*/"die Zora-Verwandlungsmaske", /*french*/"le masque de transformation Zora"),
+                                                  {
+                                                  CustomMessage("a mask", /*german*/"eine Maske", /*french*/"un masque")
+                                                  }, {
+                                                  CustomMessage("a swimming face", /*german*/"die Zora-Verwandlungsmaske", /*french*/"le masque de transformation Zora")});
+    hintTextTable[RHT_COMBO_MASK_FIERCE_DEITY] = HintText(CustomMessage("the Fierce Deity's Mask", /*german*/"die Maske der grimmigen Gottheit", /*french*/"le Masque du Dieu Démon"),
+                                                  {
+                                                  CustomMessage("a mask", /*german*/"eine Maske", /*french*/"un masque")
+                                                  }, {
+                                                  CustomMessage("a fearsome face", /*german*/"die Maske der grimmigen Gottheit", /*french*/"le Masque du Dieu Démon")});
     // ComboShip (cross-game items): MM songs in OOT
     hintTextTable[RHT_COMBO_SONG_ELEGY] = HintText(CustomMessage("the Elegy of Emptiness", /*german*/"Hymne der Leere", /*french*/"Élégie du Vide"),
                                                   {

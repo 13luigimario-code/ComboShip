@@ -207,6 +207,11 @@ void* gItemIcons[] = {
     gComboMmIconBlastMaskTex,
     gComboMmIconStoneMaskTex,
     gComboMmIconKamaroMaskTex,
+    // ComboShip (transformation masks): ITEM_COMBO_MASK_DEKU .. FIERCE_DEITY.
+    gComboMmIconDekuMaskTex,
+    gComboMmIconGoronMaskTex,
+    gComboMmIconZoraMaskTex,
+    gComboMmIconFierceDeityMaskTex,
 #endif
 };
 

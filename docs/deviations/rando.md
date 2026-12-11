@@ -3437,3 +3437,29 @@ and the forms have none of their own moves. For testing, Dev Tools > General > "
   SoH's alternate-asset skeleton reloads.
 - **Limits.** A transformed Link uses only the ocarina and bottles (B included: no sword). No gauntlets or boots are
   drawn over the form. The pause screen still shows human Link.
+
+## Transformation masks in Ocarina of Time, stage 1b: the masks as items (2026-12-10)
+
+Four OOT randomizer options under Additional Items, "Deku Mask / Goron Mask / Zora Mask / Fierce Deity's Mask (MM
+Transformation in OoT)" (`RSK_COMBO_MASK_DEKU` .. `RSK_COMBO_MASK_FIERCE_DEITY`), each add one item to OOT's pool:
+`RG_COMBO_MASK_DEKU` .. `RG_COMBO_MASK_FIERCE_DEITY`, in game `ITEM_COMBO_MASK_DEKU` .. `ITEM_COMBO_MASK_FIERCE_DEITY`
+(0xA1..0xA4), with MM's icons, pause-menu names and get-item models through `__OTR__@mm:`.
+
+- **Separate items.** OOT's own Goron and Zora Masks (the Happy Mask Shop ones) stay as they are; the transformation
+  copies are named "Goron Mask (Transform)" and "Zora Mask (Transform)" in OOT's pool, spoiler and tracker. Deku Mask
+  and Fierce Deity's Mask have no OOT namesake.
+- **Where they live.** The child trade slot, after the Blast/Stone/Kamaro Masks in the trade cycle
+  (`ShuffleTradeItems.c`). Unlike the rest of the slot they work at either age: their item age requirement is "none"
+  and the slot opens for adult Link while one of them is in it (`VB_SLOT_MEETS_AGE_REQ`, ComboTransform.cpp).
+- **Use.** From a C button: Link changes into that form, or back to human if he already is it; another transformation
+  mask changes him straight into its form. Not while in water, in a cutscene, carrying something or on Epona (error
+  sound). Worn MM masks (Blast/Stone/Kamaro) come off when he transforms. The Dev Tools picker still works and follows
+  the current form.
+- **Logic.** Out of OOT logic, like the Blast/Stone/Kamaro Masks (the forms have no moves yet).
+- **Shared Items.** Four families: `maskDeku`, `maskGoronTransform`, `maskZoraTransform`, `maskFierceDeity`, each
+  linking OOT's copy to MM's mask ("Fierce Deity Mask" in MM's pool). `maskGoronTransform` / `maskZoraTransform` claim
+  the same MM masks as the older `goronMask` / `zoraMask` (OOT's shop masks); the combined fill applies the
+  transformation families first (`SharedFamilyProcessOrder`), so with both on, MM's Goron/Zora Mask is shared with
+  OOT's transformation copy and the shop-mask family logs that it was left unshared.
+- **In MM's world.** OOT's copies placed in MM draw MM's own mask models (`ComboCrossMaskNativeMM`). "Deku Mask" is
+  in both pools, so unshared copies carry the usual " (OOT)" / " (MM)" suffix.

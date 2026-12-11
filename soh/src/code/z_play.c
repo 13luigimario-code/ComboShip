@@ -567,6 +567,12 @@ void Play_Init(GameState* thisx) {
     gItemAgeReqs[ITEM_COMBO_MASK_BLAST] = AGE_REQ_CHILD;
     gItemAgeReqs[ITEM_COMBO_MASK_STONE] = AGE_REQ_CHILD;
     gItemAgeReqs[ITEM_COMBO_MASK_KAMARO] = AGE_REQ_CHILD;
+    // ComboShip (transformation masks): usable at both ages (the child trade slot is opened for them in
+    // ComboTransform.cpp).
+    gItemAgeReqs[ITEM_COMBO_MASK_DEKU] = AGE_REQ_NONE;
+    gItemAgeReqs[ITEM_COMBO_MASK_GORON] = AGE_REQ_NONE;
+    gItemAgeReqs[ITEM_COMBO_MASK_ZORA] = AGE_REQ_NONE;
+    gItemAgeReqs[ITEM_COMBO_MASK_FIERCE_DEITY] = AGE_REQ_NONE;
 #endif
 
     Actor_InitContext(play, &play->actorCtx, play->linkActorEntry);

@@ -3459,6 +3459,15 @@ extern "C" COMBO_EXPORT int SOH_GetSharedTier(int family) try {
             return CHECK_QUEST_ITEM(QUEST_STONE_OF_AGONY) ? 1 : 0;
         case ComboRando::SF_ROCS_FEATHER:
             return Flags_GetRandomizerInf(RAND_INF_OBTAINED_ROCS_FEATHER) ? 1 : 0;
+        // ComboShip (transformation masks)
+        case ComboRando::SF_DEKU_MASK:
+            return Flags_GetRandomizerInf(RAND_INF_OBTAINED_COMBO_MASK_DEKU) ? 1 : 0;
+        case ComboRando::SF_GORON_TRANSFORM:
+            return Flags_GetRandomizerInf(RAND_INF_OBTAINED_COMBO_MASK_GORON) ? 1 : 0;
+        case ComboRando::SF_ZORA_TRANSFORM:
+            return Flags_GetRandomizerInf(RAND_INF_OBTAINED_COMBO_MASK_ZORA) ? 1 : 0;
+        case ComboRando::SF_FIERCE_DEITY_MASK:
+            return Flags_GetRandomizerInf(RAND_INF_OBTAINED_COMBO_MASK_FIERCE_DEITY) ? 1 : 0;
         // Upgrades past the first capacity (10 sticks / 20 nuts, or the shuffled Deku Stick / Nut Bag).
         case ComboRando::SF_STICK_UPGRADES:
             return std::max(0, (int)CUR_UPG_VALUE(UPG_STICKS) - 1);
@@ -3644,6 +3653,18 @@ extern "C" COMBO_EXPORT void SOH_RaiseSharedTier(int family, int tier) try {
                 break;
             case ComboRando::SF_ROCS_FEATHER:
                 rg = RG_ROCS_FEATHER;
+                break;
+            case ComboRando::SF_DEKU_MASK: // ComboShip (transformation masks)
+                rg = RG_COMBO_MASK_DEKU;
+                break;
+            case ComboRando::SF_GORON_TRANSFORM:
+                rg = RG_COMBO_MASK_GORON;
+                break;
+            case ComboRando::SF_ZORA_TRANSFORM:
+                rg = RG_COMBO_MASK_ZORA;
+                break;
+            case ComboRando::SF_FIERCE_DEITY_MASK:
+                rg = RG_COMBO_MASK_FIERCE_DEITY;
                 break;
             case ComboRando::SF_STICK_UPGRADES:
                 rg = cur == 0 ? RG_DEKU_STICK_CAPACITY_20 : RG_DEKU_STICK_CAPACITY_30;

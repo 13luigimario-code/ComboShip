@@ -177,11 +177,21 @@ bool FormAvailable(int form) {
     return ResourceMgr_LoadSkeletonByName(sSkeleton[form].get(), nullptr) != nullptr;
 }
 
-// What a transformed Link can use: the ocarina and bottles (MM's forms play their instruments and use bottles).
+bool IsTransformMask(s32 item) {
+    return (item >= ITEM_COMBO_MASK_DEKU) && (item <= ITEM_COMBO_MASK_FIERCE_DEITY);
+}
+
+// What a transformed Link can use: the ocarina, bottles and the transformation masks (MM's forms play their
+// instruments, use bottles and change form).
 bool FormAllowsItem(s32 item) {
     return (item == ITEM_OCARINA_FAIRY) || (item == ITEM_OCARINA_TIME) ||
-           ((item >= ITEM_BOTTLE) && (item <= ITEM_POE)) || (item >= ITEM_NONE_FE);
+           ((item >= ITEM_BOTTLE) && (item <= ITEM_POE)) || IsTransformMask(item) || (item >= ITEM_NONE_FE);
 }
+
+// The form to change into on Link's next update (a mask used, or the Dev Tools picker), or -1.
+int sPendingForm = -1;
+// The Dev Tools picker's value last seen: only a change to it asks for a form.
+int sLastDevForm = COMBO_FORM_HUMAN;
 
 // A form change happens between Link's updates, when nothing else is holding him.
 bool CanChangeNow(Player* player) {
@@ -202,18 +212,26 @@ void OnPlayerUpdate() {
     if (!IsRealPlayer(player)) {
         return;
     }
-    int want = CVarGetInteger(kFormCVar, COMBO_FORM_HUMAN);
-    if ((want < COMBO_FORM_HUMAN) || (want >= COMBO_FORM_MAX)) {
-        want = COMBO_FORM_HUMAN;
+    int dev = CVarGetInteger(kFormCVar, COMBO_FORM_HUMAN);
+    if ((dev < COMBO_FORM_HUMAN) || (dev >= COMBO_FORM_MAX)) {
+        dev = COMBO_FORM_HUMAN;
     }
-    if ((want != sForm) && CanChangeNow(player)) {
-        if (FormAvailable(want)) {
+    if (dev != sLastDevForm) {
+        sLastDevForm = dev;
+        sPendingForm = dev;
+    }
+    if ((sPendingForm >= 0) && CanChangeNow(player)) {
+        const int want = sPendingForm;
+        sPendingForm = -1;
+        if ((want != sForm) && FormAvailable(want)) {
             sForm = want;
             Player_ComboRebuildModel(player, gPlayState);
             Player_PlaySfx(&player->actor, NA_SE_PL_CHANGE_ARMS);
-        } else {
-            CVarSetInteger(kFormCVar, sForm); // nothing to change into: put the setting back
+        } else if (want != sForm) {
+            Sfx_PlaySfxCentered(NA_SE_SY_ERROR); // MM isn't loaded: nothing to change into
         }
+        sLastDevForm = sForm;
+        CVarSetInteger(kFormCVar, sForm);
     }
     ApplyScale(player);
 }
@@ -226,7 +244,35 @@ void RegisterComboTransform() {
     // A new file, or a game switch back into OOT, starts human.
     COND_HOOK(OnLoadGame, true, [](int32_t fileNum) {
         sForm = COMBO_FORM_HUMAN;
+        sPendingForm = -1;
+        sLastDevForm = COMBO_FORM_HUMAN;
         CVarSetInteger(kFormCVar, COMBO_FORM_HUMAN);
+    });
+
+    // A transformation mask used from a C button changes Link into its form, or back to human if he already is
+    // that form; it never becomes a held item (ComboMmMasks.cpp gives it no item action).
+    COND_VB_SHOULD(VB_CHANGE_HELD_ITEM_AND_USE_ITEM, true, {
+        const int32_t item = va_arg(args, int32_t);
+        if (!IsTransformMask(item)) {
+            return;
+        }
+        *should = false;
+        Player* player = GET_PLAYER(gPlayState);
+        if (!IsRealPlayer(player) || !CanChangeNow(player) || (player->stateFlags1 & PLAYER_STATE1_IN_WATER)) {
+            Sfx_PlaySfxCentered(NA_SE_SY_ERROR);
+            return;
+        }
+        const int form = COMBO_FORM_DEKU + (item - ITEM_COMBO_MASK_DEKU);
+        sPendingForm = (form == sForm) ? COMBO_FORM_HUMAN : form;
+    });
+
+    // The transformation masks share the child trade slot (ShuffleTradeItems.c) but work at either age: the slot
+    // opens for adult Link while one of them is in it.
+    COND_VB_SHOULD(VB_SLOT_MEETS_AGE_REQ, true, {
+        const s32 slot = va_arg(args, s32);
+        if (!*should && (slot == SLOT_TRADE_CHILD) && IsTransformMask(gSaveContext.inventory.items[SLOT_TRADE_CHILD])) {
+            *should = true;
+        }
     });
 
     // Every limb with the form's own model (routed to MM's archive). A limb OOT left empty stays empty (first-person

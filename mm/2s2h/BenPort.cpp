@@ -4774,6 +4774,15 @@ extern "C" COMBO_EXPORT int MM_GetSharedTier(int family) try {
             return Flags_GetRandoInf(RANDO_INF_OBTAINED_STONE_OF_AGONY) ? 1 : 0;
         case ComboRando::SF_ROCS_FEATHER:
             return Flags_GetRandoInf(RANDO_INF_OBTAINED_ROCS_FEATHER) ? 1 : 0;
+        // ComboShip (transformation masks): OOT's copies of MM's own masks.
+        case ComboRando::SF_DEKU_MASK:
+            return INV_CONTENT(ITEM_MASK_DEKU) != ITEM_NONE ? 1 : 0;
+        case ComboRando::SF_GORON_TRANSFORM:
+            return INV_CONTENT(ITEM_MASK_GORON) != ITEM_NONE ? 1 : 0;
+        case ComboRando::SF_ZORA_TRANSFORM:
+            return INV_CONTENT(ITEM_MASK_ZORA) != ITEM_NONE ? 1 : 0;
+        case ComboRando::SF_FIERCE_DEITY_MASK:
+            return INV_CONTENT(ITEM_MASK_FIERCE_DEITY) != ITEM_NONE ? 1 : 0;
         // MM starts at capacity tier 1 (10 sticks / 20 nuts); the family counts the upgrades past it.
         case ComboRando::SF_STICK_UPGRADES:
             return std::max(0, (int)CUR_UPG_VALUE(UPG_DEKU_STICKS) - 1);
@@ -4966,6 +4975,18 @@ extern "C" COMBO_EXPORT void MM_RaiseSharedTier(int family, int tier) try {
                 break;
             case ComboRando::SF_ROCS_FEATHER:
                 base = RI_ROCS_FEATHER;
+                break;
+            case ComboRando::SF_DEKU_MASK: // ComboShip (transformation masks)
+                base = RI_MASK_DEKU;
+                break;
+            case ComboRando::SF_GORON_TRANSFORM:
+                base = RI_MASK_GORON;
+                break;
+            case ComboRando::SF_ZORA_TRANSFORM:
+                base = RI_MASK_ZORA;
+                break;
+            case ComboRando::SF_FIERCE_DEITY_MASK:
+                base = RI_MASK_FIERCE_DEITY;
                 break;
             case ComboRando::SF_STICK_UPGRADES:
                 base = RI_PROGRESSIVE_STICK_UPGRADE;

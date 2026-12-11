@@ -194,6 +194,11 @@ bool Logic::HasItem(RandomizerGet itemName) {
         case RG_COMBO_SONG_OATH:
         case RG_COMBO_RAZOR_SWORD:
         case RG_COMBO_GILDED_SWORD:
+            // ComboShip (transformation masks)
+        case RG_COMBO_MASK_DEKU:
+        case RG_COMBO_MASK_GORON:
+        case RG_COMBO_MASK_ZORA:
+        case RG_COMBO_MASK_FIERCE_DEITY:
 #endif
             // Ocarina Buttons
         case RG_OCARINA_A_BUTTON:
@@ -2194,6 +2199,10 @@ std::map<RandomizerGet, uint32_t> StaticData::RandoGetToRandInf = {
     { RG_COMBO_SONG_OATH, RAND_INF_OBTAINED_COMBO_SONG_OATH },
     { RG_COMBO_RAZOR_SWORD, RAND_INF_OBTAINED_COMBO_RAZOR_SWORD },
     { RG_COMBO_GILDED_SWORD, RAND_INF_OBTAINED_COMBO_GILDED_SWORD },
+    { RG_COMBO_MASK_DEKU, RAND_INF_OBTAINED_COMBO_MASK_DEKU }, // ComboShip (transformation masks)
+    { RG_COMBO_MASK_GORON, RAND_INF_OBTAINED_COMBO_MASK_GORON },
+    { RG_COMBO_MASK_ZORA, RAND_INF_OBTAINED_COMBO_MASK_ZORA },
+    { RG_COMBO_MASK_FIERCE_DEITY, RAND_INF_OBTAINED_COMBO_MASK_FIERCE_DEITY },
 #endif
     { RG_KEATON_MASK, RAND_INF_CHILD_TRADES_HAS_MASK_KEATON },
     { RG_SKULL_MASK, RAND_INF_CHILD_TRADES_HAS_MASK_SKULL },
@@ -2682,6 +2691,10 @@ void Logic::ApplyItemEffect(Item& item, bool state) {
                 case RG_COMBO_SONG_OATH:
                 case RG_COMBO_RAZOR_SWORD:
                 case RG_COMBO_GILDED_SWORD:
+                case RG_COMBO_MASK_DEKU: // ComboShip (transformation masks)
+                case RG_COMBO_MASK_GORON:
+                case RG_COMBO_MASK_ZORA:
+                case RG_COMBO_MASK_FIERCE_DEITY:
 #endif
                 case RG_KEATON_MASK:
                 case RG_SKULL_MASK:

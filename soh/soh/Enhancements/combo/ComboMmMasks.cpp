@@ -16,6 +16,7 @@
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 #include "soh/Enhancements/randomizer/randomizer.h"
+#include "soh/Enhancements/combo/ComboTransform.h"
 #include <libultraship/bridge/consolevariablebridge.h> // cosmetic colors
 #include <cstring>
 #include <string>
@@ -158,8 +159,9 @@ void OnPlayerUpdate() {
     if (sBlastCooldown != 0) {
         sBlastCooldown--;
     }
-    // An OOT mask going on (or growing up) takes the MM mask off.
-    if (sWornMask != 0 && (player->currentMask != PLAYER_MASK_NONE || LINK_IS_ADULT)) {
+    // An OOT mask going on, growing up or transforming (ComboTransform.cpp) takes the MM mask off.
+    if (sWornMask != 0 &&
+        (player->currentMask != PLAYER_MASK_NONE || LINK_IS_ADULT || Combo_Transform_IsTransformed(player))) {
         sWornMask = 0;
     }
 }
@@ -267,10 +269,11 @@ static void RegisterComboMmMasks() {
         Player_PlaySfx(&player->actor, NA_SE_PL_CHANGE_ARMS);
     });
 
-    // They have no item action (sItemActions stops well before these ids).
+    // They have no item action (sItemActions stops well before these ids); nor do the transformation masks
+    // (ComboTransform.cpp).
     COND_VB_SHOULD(VB_ITEM_ACTION_BE_NONE, on, {
         int32_t item = va_arg(args, int32_t);
-        if (IsComboMaskItem(item)) {
+        if (IsComboMaskItem(item) || ((item >= ITEM_COMBO_MASK_DEKU) && (item <= ITEM_COMBO_MASK_FIERCE_DEITY))) {
             *should = true;
         }
     });
@@ -288,6 +291,18 @@ static void RegisterComboMmMasks() {
                 break;
             case ITEM_COMBO_MASK_KAMARO:
                 tex = gComboMmNameKamaroMaskTex;
+                break;
+            case ITEM_COMBO_MASK_DEKU: // ComboShip (transformation masks)
+                tex = gComboMmNameDekuMaskTex;
+                break;
+            case ITEM_COMBO_MASK_GORON:
+                tex = gComboMmNameGoronMaskTex;
+                break;
+            case ITEM_COMBO_MASK_ZORA:
+                tex = gComboMmNameZoraMaskTex;
+                break;
+            case ITEM_COMBO_MASK_FIERCE_DEITY:
+                tex = gComboMmNameFierceDeityMaskTex;
                 break;
             default:
                 return;
