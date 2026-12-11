@@ -146,6 +146,12 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Windows")
     if(NOT CMAKE_VS_PLATFORM_NAME)
         set(CMAKE_VS_PLATFORM_NAME "x64")
     endif()
+    # The configurations use_props() applies output directories and flags for. The Visual Studio
+    # generator provides them from the start; with Ninja (CI) they only appear once soh/CMakeLists.txt
+    # sets them (the same cache entry), after libultraship and ZAPD are configured. On a fresh
+    # configure those two then get no x64/Release output directory: ZAPD.exe lands away from
+    # libultraship.dll, can't start, and 2ship.o2r generation fails.
+    set(CMAKE_CONFIGURATION_TYPES "Debug" "Release" CACHE STRING "" FORCE)
     message("${CMAKE_VS_PLATFORM_NAME} architecture in use")
 
     if(NOT ("${CMAKE_VS_PLATFORM_NAME}" STREQUAL "x64"
