@@ -1690,10 +1690,17 @@ void UpdateVectors() {
             comboMmItems.push_back(ITEM_TRACKER_RG(RG_COMBO_MASK_KAMARO, "", 0, DrawItem));
         }
         // ComboShip (transformation masks)
-        for (int i = 0; i < 4; i++) {
-            if (RAND_GET_OPTION((RandomizerSettingKey)(RSK_COMBO_MASK_DEKU + i))) {
-                comboMmItems.push_back(ITEM_TRACKER_RG((RandomizerGet)(RG_COMBO_MASK_DEKU + i), "", 0, DrawItem));
-            }
+        if (RAND_GET_OPTION(RSK_COMBO_MASK_DEKU)) {
+            comboMmItems.push_back(ITEM_TRACKER_RG(RG_COMBO_MASK_DEKU, "", 0, DrawItem));
+        }
+        if (RAND_GET_OPTION(RSK_COMBO_MASK_GORON)) {
+            comboMmItems.push_back(ITEM_TRACKER_RG(RG_COMBO_MASK_GORON, "", 0, DrawItem));
+        }
+        if (RAND_GET_OPTION(RSK_COMBO_MASK_ZORA)) {
+            comboMmItems.push_back(ITEM_TRACKER_RG(RG_COMBO_MASK_ZORA, "", 0, DrawItem));
+        }
+        if (RAND_GET_OPTION(RSK_COMBO_MASK_FIERCE_DEITY)) {
+            comboMmItems.push_back(ITEM_TRACKER_RG(RG_COMBO_MASK_FIERCE_DEITY, "", 0, DrawItem));
         }
         if (RAND_GET_OPTION(RSK_COMBO_CHILD_SWORDS)) {
             comboMmItems.push_back(ITEM_TRACKER_RG(RG_COMBO_RAZOR_SWORD, "", 0, DrawItem));
