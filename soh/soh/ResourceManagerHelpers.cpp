@@ -627,7 +627,40 @@ extern "C" int ResourceMgr_OTRSigCheck(char* imgData) {
 // Load animation with explicit alt asset path checking.
 // When Alt Assets is OFF: use original path directly (O2R or vanilla)
 // When Alt Assets is ON: try alt/ prefix first, fall back to regular path if not found or invalid
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks in OOT): "__OTR__@<game>:<path>" animations load from that game's archive (MM's
+// Deku/Goron/Zora player animations for OOT's player), as MM does for OOT's (BenPort.cpp Combo_LoadRoutedAnim): the
+// owning game's factory nested-loads a Link animation's frame data through the active ResourceManager, so the load is
+// scoped to the owning one. The RM caches the resource, which keeps the raw pointer valid. Missing game or resource:
+// OOT's own idle animation, so callers never see NULL.
+static AnimationHeaderCommon* Combo_LoadRoutedAnim(const char* path) {
+    const char* game = path + sizeof("__OTR__@") - 1;
+    const char* colon = strchr(game, ':');
+    if (colon != nullptr) {
+        auto rm = Ship::CrossRMRegistry::Get(std::string(game, colon - game));
+        if (rm != nullptr) {
+            Ship::ResourceManagerScope rmScope(rm);
+            auto res = rm->LoadResource(std::string(colon + 1));
+            if (res != nullptr && res->GetRawPointer() != nullptr) {
+                return (AnimationHeaderCommon*)res->GetRawPointer();
+            }
+        }
+    }
+    static bool sReported = false;
+    if (!sReported) {
+        sReported = true;
+        SPDLOG_ERROR("[ComboShip] routed animation not available: {}", path);
+    }
+    return (AnimationHeaderCommon*)ResourceGetDataByName("__OTR__objects/gameplay_keep/gPlayerAnim_link_normal_wait");
+}
+#endif
+
 extern "C" AnimationHeaderCommon* ResourceMgr_LoadAnimByName(const char* path) {
+#ifdef COMBO_BUILD
+    if (strncmp(path, "__OTR__@", sizeof("__OTR__@") - 1) == 0) {
+        return Combo_LoadRoutedAnim(path);
+    }
+#endif
     bool isAlt = ResourceMgr_IsAltAssetsEnabled();
 
     if (isAlt) {

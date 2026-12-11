@@ -5451,6 +5451,21 @@ s32 Player_ActionHandler_1(Player* this, PlayState* play) {
                 } else {
                     sp5C = GET_PLAYER_ANIM(PLAYER_ANIMGROUP_doorB, this->modelAnimType);
                 }
+#ifdef COMBO_BUILD
+                // ComboShip (transformation masks): a form opens doors with its own MM animation (MM Player_Door_Knob),
+                // and the door swings with the age's animation closest to the form's size.
+                {
+                    s32 adultDoor = LINK_IS_ADULT;
+                    LinkAnimationHeader* formAnim =
+                        (LinkAnimationHeader*)Combo_Transform_DoorAnim(this, doorDirection < 0.0f, &adultDoor);
+
+                    if (formAnim != NULL) {
+                        sp5C = formAnim;
+                        door->animStyle = (doorDirection < 0.0f) ? (adultDoor ? KNOB_ANIM_ADULT_L : KNOB_ANIM_CHILD_L)
+                                                                 : (adultDoor ? KNOB_ANIM_ADULT_R : KNOB_ANIM_CHILD_R);
+                    }
+                }
+#endif
 
                 Player_SetupAction(play, this, Player_Action_80845EF8, 0);
                 Player_PutAwayHeldItem(play, this);

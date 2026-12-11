@@ -45,6 +45,9 @@ int Combo_Transform_PlayVoice(struct Player* player, unsigned short voiceId);
 int Combo_Transform_PlayFloorSfx(struct Player* player, unsigned short floorId, float footstepPitch);
 // Any other MM sound, at Link (followPlayer 1) or centered.
 int Combo_Transform_PlayMmSfx(struct Player* player, unsigned short mmSfxId, int followPlayer);
+// Knob doors (z_player.c): the form's own door animation (pulling: left; pushing: right), or NULL for human Link.
+// *adultDoor is set to the door swing that matches the form's size (Deku: child's; the others: adult's).
+void* Combo_Transform_DoorAnim(struct Player* player, int left, int* adultDoor);
 // Player_DrawImpl, after OOT's eye and mouth segments: the form's own (Goron and Zora faces are textures).
 void Combo_Transform_SetupDraw(struct PlayState* play, void* playerData, int eyeIndex, int mouthIndex);
 
