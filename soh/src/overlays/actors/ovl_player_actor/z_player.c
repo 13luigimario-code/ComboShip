@@ -6944,7 +6944,86 @@ void func_8083D36C(PlayState* play, Player* this) {
     Player_SetBootData(play, this);
 }
 
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks, stage 2): Deku Link on water (MM z_player.c). He can't swim: running or falling onto
+// water he skips off its surface, up to five times before he touches the ground again; out of hops, he sinks and
+// voids out, as OOT does for a bottomless pit.
+static s8 sComboDekuHops = 5;
+
+static s32 Combo_IsDeku(Player* this) {
+    return Combo_Transform_IsTransformed(this) && (Combo_Transform_Form() == COMBO_FORM_DEKU);
+}
+
+// MM func_808373F8's Deku part: a hop off the water's surface.
+static void Combo_Deku_Hop(PlayState* play, Player* this) {
+    s16 yawDiff = this->yaw - this->actor.shape.rot.y;
+    LinkAnimationHeader* anim = ((ABS(yawDiff) >= 0x1000) || (this->linearVelocity <= 4.0f))
+                                    ? &gPlayerAnim_link_normal_jump
+                                    : &gPlayerAnim_link_normal_run_jump;
+    f32 speed;
+
+    if ((IREG(66) / 100.0f) < this->linearVelocity) {
+        speed = IREG(67) / 100.0f;
+    } else {
+        speed = (IREG(68) / 100.0f) + ((IREG(69) * this->linearVelocity) / 1000.0f);
+        if (speed < 8.0f) {
+            speed = 8.0f;
+        }
+    }
+    speed *= 0.3f + ((5 - sComboDekuHops) * 0.18f);
+    if (speed < 4.0f) {
+        speed = 4.0f;
+    }
+
+    if (this->actor.yDistToWater > 0.0f) {
+        this->actor.world.pos.y += this->actor.yDistToWater;
+    }
+    func_80838940(this, anim, speed, play, NA_SE_VO_LI_AUTO_JUMP);
+    this->av2.actionVar2 = 1;
+    Player_PlaySfx(this, NA_SE_EV_JUMP_OUT_WATER);
+    sComboDekuHops--;
+}
+
+// MM func_8083784C: falling onto water with a hop left.
+static s32 Combo_Deku_CanHopOnWater(Player* this) {
+    return (this->actor.velocity.y < 0.0f) && (this->actor.yDistToWater > 0.0f) &&
+           ((this->ageProperties->unk_2C - this->actor.yDistToWater) < sYDistToFloor) && (sComboDekuHops != 0) &&
+           (gSaveContext.health != 0);
+}
+
+// Midair (Player_Action_8084411C): hop as soon as he lands on deep enough water.
+static s32 Combo_Deku_MidairWater(PlayState* play, Player* this) {
+    if (Combo_IsDeku(this) && Combo_Deku_CanHopOnWater(this)) {
+        Combo_Deku_Hop(play, this);
+        return true;
+    }
+    return false;
+}
+
+// Water deeper than he can stand in (func_8083D53C): hop, or sink.
+static void Combo_Deku_DeepWater(PlayState* play, Player* this) {
+    if ((sComboDekuHops != 0) && (gSaveContext.health != 0)) {
+        Combo_Deku_Hop(play, this);
+        return;
+    }
+    if (play->transitionTrigger == TRANS_TRIGGER_OFF) {
+        func_8083CFA8(play, this, this->actor.velocity.y, 500); // splash
+        Player_PlaySfx(this, NA_SE_EV_DIVE_INTO_WATER);
+        Player_PlayVoiceSfx(this, NA_SE_VO_LI_TAKEN_AWAY);
+        if (GameInteractor_Should(VB_TRIGGER_VOIDOUT, true, this)) {
+            Play_TriggerVoidOut(play);
+        }
+        play->haltAllActors = true;
+    }
+}
+#endif
+
 void func_8083D53C(PlayState* play, Player* this) {
+#ifdef COMBO_BUILD
+    if (Combo_IsDeku(this) && (this->actor.bgCheckFlags & BGCHECKFLAG_GROUND)) {
+        sComboDekuHops = 5;
+    }
+#endif
     if (this->actor.yDistToWater < this->ageProperties->unk_2C) {
         Audio_SetBaseFilter(0);
         this->underwaterTimer = 0;
@@ -6957,6 +7036,12 @@ void func_8083D53C(PlayState* play, Player* this) {
 
     if ((Player_Action_80845668 != this->actionFunc) && (Player_Action_8084BDFC != this->actionFunc)) {
         if (this->ageProperties->unk_2C < this->actor.yDistToWater) {
+#ifdef COMBO_BUILD
+            if (Combo_IsDeku(this)) {
+                Combo_Deku_DeepWater(play, this);
+                return;
+            }
+#endif
             if (!(this->stateFlags1 & PLAYER_STATE1_IN_WATER) ||
                 (!((this->currentBoots == PLAYER_BOOTS_IRON) && (this->actor.bgCheckFlags & BGCHECKFLAG_GROUND)) &&
                  (Player_Action_8084E30C != this->actionFunc) && (Player_Action_8084E368 != this->actionFunc) &&
@@ -9667,6 +9752,11 @@ void Player_Action_8084411C(Player* this, PlayState* play) {
     Player_GetMovementSpeedAndYaw(this, &sp4C, &sp4A, SPEED_MODE_LINEAR, play);
 
     if (!(this->actor.bgCheckFlags & BGCHECKFLAG_GROUND)) {
+#ifdef COMBO_BUILD
+        if (Combo_Deku_MidairWater(play, this)) {
+            return;
+        }
+#endif
         if (this->stateFlags1 & PLAYER_STATE1_CARRYING_ACTOR) {
             Actor* heldActor = this->heldActor;
 

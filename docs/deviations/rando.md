@@ -3465,3 +3465,15 @@ Transformation in OoT)" (`RSK_COMBO_MASK_DEKU` .. `RSK_COMBO_MASK_FIERCE_DEITY`)
   OOT's transformation copy and the shop-mask family logs that it was left unshared.
 - **In MM's world.** OOT's copies placed in MM draw MM's own mask models (`ComboCrossMaskNativeMM`). "Deku Mask" is
   in both pools, so unshared copies carry the usual " (OOT)" / " (MM)" suffix.
+
+## Transformation masks in Ocarina of Time, stage 2a: Deku Link on water (2026-12-11)
+
+Deku Link can't swim (MM z_player.c, ported into OOT's `z_player.c` under `COMBO_BUILD`):
+
+- **Hopping.** Running into water deeper than he can stand in, or falling onto it, he skips off its surface instead of
+  swimming: up to five hops (MM's `remainingHopsCounter`, here `sComboDekuHops`), refilled whenever he stands on
+  ground. Each hop's height follows MM's formula (the first is the lowest). The hop sound is OOT's jump-out-of-water
+  splash: MM's Deku hop sounds aren't in OOT's sound bank.
+- **Sinking.** Out of hops, he sinks and voids out through OOT's own void-out (respawn point and damage as for a
+  bottomless pit). MM instead fades to his last safe floor in the same room; OOT has no such respawn point.
+- Not ported: the spin on the fifth hop, and MM's scene-specific cases (Southern Swamp tour boat, Great Bay).
