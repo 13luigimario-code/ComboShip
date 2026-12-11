@@ -3508,3 +3508,12 @@ into OOT's output:
 - **Stopping.** OOT cuts Link's long voice lines (sweat, sneeze, relax, a fall's scream) whenever his action changes
   (`func_808326F0`, from `Player_SetupAction` / `Player_SetUpperActionFunc`); while transformed it also stops the
   form's MM versions (`MM_ComboSfx_StopById`), so a scream from a high fall ends when Deku Link hops off the water.
+
+## Transformation masks: forms open doors their own way (2026-12-11)
+
+Knob doors (`z_player.c`, the `EnDoor` branch of the door handler) play the form's own MM door animation
+(`gPlayerAnim_pn_/pg_/pz_doorA_open` pulling, `doorB_open` pushing, MM `Player_Door_Knob`), loaded from MM's archive
+through a routed `__OTR__@mm:` path: OOT's `ResourceMgr_LoadAnimByName` now routes animations the way it routes
+skeletons. Fierce Deity uses adult Link's door animations at either age, as in MM. The door itself swings with
+OOT's child animation for Deku Link and adult animation for the other forms (OOT's doors have only those two; MM's
+have one per form).
