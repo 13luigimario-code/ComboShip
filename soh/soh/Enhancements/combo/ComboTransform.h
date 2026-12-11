@@ -34,6 +34,10 @@ struct PlayerAgeProperties* Combo_Transform_AgeProperties(struct Player* player,
 // Player_OverrideLimbDrawGameplayCommon, root limb: scales the animation's root motion for the form, as MM does.
 // Returns 1 when it handled the root (the age's own scaling must then be skipped).
 int Combo_Transform_ScaleRoot(struct Player* player, void* pos, int moveFlags); // pos: Vec3f*
+// Player_AdjustLeg (foot IK): the form's leg lengths and IK constants (MM z_player_lib.c D_801C08C0 .. D_801C0938),
+// written over the age's when Link is transformed.
+void Combo_Transform_LegIK(struct Player* player, float* thigh, float* shin, float* thighSq, float* ikOffset,
+                           float* footHeight);
 // Player_DrawImpl, after OOT's eye and mouth segments: the form's own (Goron and Zora faces are textures).
 void Combo_Transform_SetupDraw(struct PlayState* play, void* playerData, int eyeIndex, int mouthIndex);
 

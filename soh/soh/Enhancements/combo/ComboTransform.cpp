@@ -364,6 +364,30 @@ extern "C" int Combo_Transform_ScaleRoot(Player* player, void* posArg, int moveF
     return 1;
 }
 
+extern "C" void Combo_Transform_LegIK(Player* player, float* thigh, float* shin, float* thighSq, float* ikOffset,
+                                      float* footHeight) {
+    if (!Combo_Transform_IsTransformed(player)) {
+        return;
+    }
+    // MM's per-form leg tables (D_801C08C0, D_801C08FC, D_801C0910, D_801C0924, D_801C0938), by COMBO_FORM_*.
+    struct LegIK {
+        float thigh, shin, thighSq, ikOffset, footHeight;
+    };
+    static const LegIK kLegs[COMBO_FORM_MAX] = {
+        {},
+        { 408.0f, 359.0f, 16.646399f, 3.7582989f, 1.0f },   // Deku
+        { 1156.0f, 1056.0f, 133.63359f, 22.120003f, 4.0f }, // Goron
+        { 1406.0f, 1506.0f, 197.68358f, -29.12001f, 1.0f }, // Zora
+        { 1304.0f, 1265.0f, 170.0416f, 10.019104f, 5.0f },  // Fierce Deity
+    };
+    const LegIK& leg = kLegs[sForm];
+    *thigh = leg.thigh;
+    *shin = leg.shin;
+    *thighSq = leg.thighSq;
+    *ikOffset = leg.ikOffset;
+    *footHeight = leg.footHeight;
+}
+
 extern "C" void Combo_Transform_SetupDraw(PlayState* play, void* playerData, int eyeIndex, int mouthIndex) {
     if (!Combo_Transform_IsTransformed((Player*)playerData)) {
         return;
