@@ -402,6 +402,12 @@ extern "C" int Combo_Transform_PlayVoice(Player* player, unsigned short voiceId)
     return Combo_MmSfx_Play((u16)(voiceId + kVoiceOffset[sForm]), 1, -1.0f);
 }
 
+extern "C" void Combo_Transform_StopVoice(Player* player, unsigned short voiceId) {
+    if (Combo_Transform_IsTransformed(player)) {
+        Combo_MmSfx_StopById((u16)(voiceId + kVoiceOffset[sForm]));
+    }
+}
+
 extern "C" int Combo_Transform_PlayFloorSfx(Player* player, unsigned short floorId, float footstepPitch) {
     if (!Combo_Transform_IsTransformed(player)) {
         return 0;

@@ -1757,6 +1757,10 @@ void func_808326F0(Player* this) {
 
     for (i = 0; i < 4; i++) {
         Audio_StopSfxById((u16)(*entry + this->ageProperties->unk_92));
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): the form's MM voice line too (a fall's scream cut off by a Deku hop).
+        Combo_Transform_StopVoice(this, *entry);
+#endif
         entry++;
     }
 }

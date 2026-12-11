@@ -24,11 +24,13 @@ using BeginFn = void (*)(void);
 using PlayFn = void (*)(uint16_t, Vec3f*, int32_t, float);
 using UpdateFn = void (*)(void);
 using RenderFn = void (*)(int16_t*, uint32_t);
+using StopFn = void (*)(uint16_t);
 
 BeginFn sBegin = nullptr;
 PlayFn sPlay = nullptr;
 UpdateFn sUpdate = nullptr;
 RenderFn sRender = nullptr;
+StopFn sStop = nullptr;
 
 bool Resolve() {
     static bool sTried = false;
@@ -38,8 +40,10 @@ bool Resolve() {
         sPlay = (PlayFn)Combo_ResolveSym("2ship", "MM_ComboSfx_Play");
         sUpdate = (UpdateFn)Combo_ResolveSym("2ship", "MM_ComboSfx_Update");
         sRender = (RenderFn)Combo_ResolveSym("2ship", "MM_ComboSfx_Render");
+        sStop = (StopFn)Combo_ResolveSym("2ship", "MM_ComboSfx_StopById");
     }
-    return (sBegin != nullptr) && (sPlay != nullptr) && (sUpdate != nullptr) && (sRender != nullptr);
+    return (sBegin != nullptr) && (sPlay != nullptr) && (sUpdate != nullptr) && (sRender != nullptr) &&
+           (sStop != nullptr);
 }
 
 // Set once MM's engine has been started clean for this OOT stint: the game thread then updates it every frame and the
@@ -87,6 +91,13 @@ extern "C" int Combo_MmSfx_Play(uint16_t mmSfxId, int followPlayer, float footst
     sPlay(mmSfxId, followPlayer ? &sPlayerPos : nullptr, (footstepPitch >= 0.0f) ? 1 : 0,
           (footstepPitch >= 0.0f) ? footstepPitch : 0.0f);
     return 1;
+}
+
+extern "C" void Combo_MmSfx_StopById(uint16_t mmSfxId) {
+    // Only once MM's engine is running for this OOT stint (it was started by an MM sound, so sStop is resolved).
+    if (sRendering && (sStop != nullptr)) {
+        sStop(mmSfxId);
+    }
 }
 
 extern "C" void Combo_MmSfx_Mix(int16_t* buf, uint32_t numSamples) {
