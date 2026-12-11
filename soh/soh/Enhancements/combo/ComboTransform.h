@@ -48,6 +48,9 @@ int Combo_Transform_PlayMmSfx(struct Player* player, unsigned short mmSfxId, int
 // Knob doors (z_player.c): the form's own door animation (pulling: left; pushing: right), or NULL for human Link.
 // *adultDoor is set to the door swing that matches the form's size (Deku: child's; the others: adult's).
 void* Combo_Transform_DoorAnim(struct Player* player, int left, int* adultDoor);
+// Player_SetBootData: the form's 18 MM movement values (MM D_801BFE14 row, MM's REG order: REG(19), 30, 32, 34, 35,
+// 36, 37, 38, 39, 43, 45, 68, 69, IREG(66..69), MREG(95)), or NULL for human Link.
+const short* Combo_Transform_BootData(struct Player* player);
 // Player_DrawImpl, after OOT's eye and mouth segments: the form's own (Goron and Zora faces are textures).
 void Combo_Transform_SetupDraw(struct PlayState* play, void* playerData, int eyeIndex, int mouthIndex);
 

@@ -3514,3 +3514,14 @@ through a routed `__OTR__@mm:` path: OOT's `ResourceMgr_LoadAnimByName` now rout
 skeletons. Fierce Deity uses adult Link's door animations at either age, as in MM. The door itself swings with
 OOT's child animation for Deku Link and adult animation for the other forms (OOT's doors have only those two; MM's
 have one per form).
+
+## Transformation masks: forms move with MM's values (2026-12-11)
+
+`Player_SetBootData` (`z_player_lib.c`) sets OOT's movement registers from the boots (walk and run speeds, how fast
+the walk/run animation steps, deceleration, top speed, gravity, jump heights). While transformed, MM's row for the
+form's own "boots" (MM `D_801BFE14`: `PLAYER_BOOTS_DEKU`, `_GORON`, `_ZORA_LAND`, `_FIERCE_DEITY`) replaces them, as
+MM's `func_80123140` does; Iron Boots keep OOT's. MM's row has one more value, `REG(39)`, the run animation's base
+step that OOT hard-codes as 1.2: the two run-animation steps in `z_player.c` use it while transformed (Fierce Deity's
+is 0.6). Fierce Deity also turns slower (`REG(27)` 1200), as in MM. `Player_ComboRebuildModel` re-applies the boot data
+on every change of form. Deku Link's run animation, for instance, now steps 2.5x faster than child Link's (MM's
+`REG(38)` 1000 against OOT's 400), as in MM.
