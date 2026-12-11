@@ -16,6 +16,7 @@
 // - Limits: a transformed Link uses only the ocarina and bottles, as in MM; his sword stays sheathed.
 #ifdef COMBO_BUILD
 #include "ComboTransform.h"
+#include "ComboMmSfx.h"
 #include "soh/ShipInit.hpp"
 #include "soh/OTRGlobals.h"
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
@@ -386,6 +387,33 @@ extern "C" void Combo_Transform_LegIK(Player* player, float* thigh, float* shin,
     *thighSq = leg.thighSq;
     *ikOffset = leg.ikOffset;
     *footHeight = leg.footHeight;
+}
+
+// MM's sPlayerAgeProperties voiceSfxIdOffset / surfaceSfxIdOffset for each form, by COMBO_FORM_*. They extend
+// OOT's own scheme (adult 0 / 0x80 = Fierce Deity's, child 0x20 / 0 = human MM Link's) to the forms' own voices and
+// footsteps, which only MM's sound bank has.
+static const u16 kVoiceOffset[COMBO_FORM_MAX] = { 0, 0x20 * 4, 0x20 * 6, 0x20 * 5, 0 };
+static const u16 kSurfaceOffset[COMBO_FORM_MAX] = { 0, 0xF0, 0x150, 0x120, 0x80 };
+
+extern "C" int Combo_Transform_PlayVoice(Player* player, unsigned short voiceId) {
+    if (!Combo_Transform_IsTransformed(player)) {
+        return 0;
+    }
+    return Combo_MmSfx_Play((u16)(voiceId + kVoiceOffset[sForm]), 1, -1.0f);
+}
+
+extern "C" int Combo_Transform_PlayFloorSfx(Player* player, unsigned short floorId, float footstepPitch) {
+    if (!Combo_Transform_IsTransformed(player)) {
+        return 0;
+    }
+    return Combo_MmSfx_Play((u16)(floorId + player->floorSfxOffset + kSurfaceOffset[sForm]), 1, footstepPitch);
+}
+
+extern "C" int Combo_Transform_PlayMmSfx(Player* player, unsigned short mmSfxId, int followPlayer) {
+    if (!Combo_Transform_IsTransformed(player)) {
+        return 0;
+    }
+    return Combo_MmSfx_Play(mmSfxId, followPlayer, -1.0f);
 }
 
 extern "C" void Combo_Transform_SetupDraw(PlayState* play, void* playerData, int eyeIndex, int mouthIndex) {

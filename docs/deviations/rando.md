@@ -3477,3 +3477,31 @@ Deku Link can't swim (MM z_player.c, ported into OOT's `z_player.c` under `COMBO
 - **Sinking.** Out of hops, he sinks and voids out through OOT's own void-out (respawn point and damage as for a
   bottomless pit). MM instead fades to his last safe floor in the same room; OOT has no such respawn point.
 - Not ported: the spin on the fifth hop, and MM's scene-specific cases (Southern Swamp tour boat, Great Bay).
+
+## MM sounds in Ocarina of Time, for the transformation forms (2026-12-11)
+
+OOT's sound engine only has OOT's sounds; Deku (and later Goron, Zora, Fierce Deity) Link's voice, footsteps and
+moves are MM's. They play through **MM's own sound engine, run by OOT while OOT is in the foreground**, and mixed
+into OOT's output:
+
+- **MM side** (`mm/2s2h/ComboSfxForOot.c`, exports `MM_ComboSfx_*`): `Begin` stops whatever MM left playing (music,
+  ambience, fanfare, sound effects tied to its actors) and restarts its sound effect player; `Play` queues an MM sound
+  (positional, or a footstep pitched like MM's own); `Update` is the sound effect half of MM's `Audio_Update` (no
+  music, ocarina or scene logic); `Render` is MM's `AudioMgr_CreateNextAudioBuffer`.
+- **OOT side** (`soh/soh/Enhancements/combo/ComboMmSfx.cpp`): the first MM sound after OOT comes to the foreground
+  calls `Begin`; from then on OOT's game thread runs `Update` every frame (`OnGameFrameUpdate`) and OOT's audio thread
+  (`OTRGlobals.cpp` `OTRAudio_Thread`) renders MM's buffer after each of its own and adds it in (clamped). OOT's audio
+  thread restarting (`OTRAudio_Init`, i.e. OOT returning to the foreground) stops the rendering until the next MM
+  sound restarts MM's engine clean.
+- **Why it's safe:** MM's engine is initialized at OOT startup (`MM_BootForCombo`) and its sound data stays resident;
+  MM's own audio thread is stopped whenever OOT is in the foreground and OOT's whenever MM is, so MM's engine only
+  ever has one game thread and one audio thread driving it. Both engines run at 32 kHz into the same output.
+- Positional sounds follow Link through a position copied from his projected position every frame (MM's engine keeps
+  reading it while a sound plays; the player actor itself is freed on a scene change).
+- **What plays:** while transformed, Link's voice (`Player_PlayVoiceSfx`) uses MM's voice bank offset for the form
+  and his footsteps, jumps and landings (`Player_PlaySteppingSfx` / `PlayJumpingSfx` / `PlayLandingSfx` /
+  `PlayFloorSfxByAge`) MM's surface offset for the form (MM `sPlayerAgeProperties` `voiceSfxIdOffset` /
+  `surfaceSfxIdOffset`; OOT's adult/child offsets are MM's Fierce Deity/human ones, and the two games share these
+  sound ids). Deku Link's water hops play MM's rising hop sounds and sinking MM's "hop failed" jingle. Iron Boots
+  keep OOT's sounds. If MM's engine can't be found, OOT's own sounds play.
+- MM's sound effect volume setting applies to them (its port volume, set when MM's engine started).

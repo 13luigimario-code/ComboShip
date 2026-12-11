@@ -38,6 +38,13 @@ int Combo_Transform_ScaleRoot(struct Player* player, void* pos, int moveFlags); 
 // written over the age's when Link is transformed.
 void Combo_Transform_LegIK(struct Player* player, float* thigh, float* shin, float* thighSq, float* ikOffset,
                            float* footHeight);
+// Player sounds while transformed: MM's for the form, through MM's engine (ComboMmSfx.cpp). voiceId is OOT's base
+// voice id (before the age's offset), floorId OOT's base floor sound (before the floor's and age's offsets);
+// footstepPitch < 0 for anything but a footstep. Return 1 if they played the sound (the caller then plays nothing).
+int Combo_Transform_PlayVoice(struct Player* player, unsigned short voiceId);
+int Combo_Transform_PlayFloorSfx(struct Player* player, unsigned short floorId, float footstepPitch);
+// Any other MM sound, at Link (followPlayer 1) or centered.
+int Combo_Transform_PlayMmSfx(struct Player* player, unsigned short mmSfxId, int followPlayer);
 // Player_DrawImpl, after OOT's eye and mouth segments: the form's own (Goron and Zora faces are textures).
 void Combo_Transform_SetupDraw(struct PlayState* play, void* playerData, int eyeIndex, int mouthIndex);
 

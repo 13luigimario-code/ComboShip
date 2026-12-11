@@ -2,6 +2,9 @@
 #include "OTRAudio.h"
 #include "ComboExport.h"
 #include "ComboResolve.h"
+#ifdef COMBO_BUILD
+#include "soh/Enhancements/combo/ComboMmSfx.h"
+#endif
 #include <algorithm>
 #include <atomic>
 #include <cstdlib>
@@ -1174,6 +1177,10 @@ void OTRAudio_Thread() {
         for (int i = 0; i < AUDIO_FRAMES_PER_UPDATE; i++) {
             AudioMgr_CreateNextAudioBuffer(audio_buffer + i * (num_audio_samples * NUM_AUDIO_CHANNELS),
                                            num_audio_samples);
+#ifdef COMBO_BUILD
+            // ComboShip (MM sounds in OOT): MM's engine's sound effects on top (ComboMmSfx.cpp).
+            Combo_MmSfx_Mix(audio_buffer + i * (num_audio_samples * NUM_AUDIO_CHANNELS), num_audio_samples);
+#endif
         }
 
         AudioPlayer_Play((u8*)audio_buffer,
@@ -1188,6 +1195,9 @@ void OTRAudio_Init() {
     // Precache all our samples, sequences, etc...
     ResourceMgr_LoadDirectory("audio");
 
+#ifdef COMBO_BUILD
+    Combo_MmSfx_OnOotAudioStart(); // ComboShip (MM sounds in OOT)
+#endif
     if (!audio.running) {
         audio.running = true;
         audio.thread = std::thread(OTRAudio_Thread);
