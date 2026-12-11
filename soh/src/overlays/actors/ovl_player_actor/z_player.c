@@ -1739,6 +1739,12 @@ void Player_RequestRumble(Player* this, s32 sourceStrength, s32 duration, s32 de
 
 void Player_PlayVoiceSfx(Player* this, u16 sfxId) {
     if (this->actor.category == ACTORCAT_PLAYER) {
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): a form's own voice, from MM's sound bank.
+        if (Combo_Transform_PlayVoice(this, sfxId)) {
+            return;
+        }
+#endif
         Player_PlaySfx(this, sfxId + this->ageProperties->unk_92);
     } else {
         func_800F4190(&this->actor.projectedPos, sfxId);
@@ -1768,12 +1774,24 @@ u16 Player_ApplyFloorAndAgeSfxOffsets(Player* this, u16 sfxId) {
 }
 
 void Player_PlayFloorSfxByAge(Player* this, u16 sfxId) {
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): a form's own footsteps, jumps and landings, from MM's sound bank.
+    if (Combo_Transform_PlayFloorSfx(this, sfxId, -1.0f)) {
+        return;
+    }
+#endif
     Player_PlaySfx(this, Player_ApplyFloorAndAgeSfxOffsets(this, sfxId));
 }
 
 void Player_PlaySteppingSfx(Player* this, f32 pitchAdjustment) {
     s32 sfxId;
 
+#ifdef COMBO_BUILD
+    if ((this->currentBoots != PLAYER_BOOTS_IRON) &&
+        Combo_Transform_PlayFloorSfx(this, NA_SE_PL_WALK_GROUND, pitchAdjustment)) {
+        goto countStep;
+    }
+#endif
     if (this->currentBoots == PLAYER_BOOTS_IRON) {
         sfxId = NA_SE_PL_WALK_HEAVYBOOTS;
     } else {
@@ -1781,6 +1799,9 @@ void Player_PlaySteppingSfx(Player* this, f32 pitchAdjustment) {
     }
 
     func_800F4010(&this->actor.projectedPos, sfxId, pitchAdjustment);
+#ifdef COMBO_BUILD
+countStep:
+#endif
     // Gameplay stats: Count footsteps
     // Only count while game isn't complete and don't count Link's idle animations or crawling in crawlspaces
     if (!gSaveContext.ship.stats.gameComplete && !(this->stateFlags2 & PLAYER_STATE2_IDLE_FIDGET) &&
@@ -1792,6 +1813,11 @@ void Player_PlaySteppingSfx(Player* this, f32 pitchAdjustment) {
 void Player_PlayJumpingSfx(Player* this) {
     s32 sfxId;
 
+#ifdef COMBO_BUILD
+    if ((this->currentBoots != PLAYER_BOOTS_IRON) && Combo_Transform_PlayFloorSfx(this, NA_SE_PL_JUMP, -1.0f)) {
+        return;
+    }
+#endif
     if (this->currentBoots == PLAYER_BOOTS_IRON) {
         sfxId = NA_SE_PL_JUMP_HEAVYBOOTS;
     } else {
@@ -1804,6 +1830,11 @@ void Player_PlayJumpingSfx(Player* this) {
 void Player_PlayLandingSfx(Player* this) {
     s32 sfxId;
 
+#ifdef COMBO_BUILD
+    if ((this->currentBoots != PLAYER_BOOTS_IRON) && Combo_Transform_PlayFloorSfx(this, NA_SE_PL_LAND, -1.0f)) {
+        return;
+    }
+#endif
     if (this->currentBoots == PLAYER_BOOTS_IRON) {
         sfxId = NA_SE_PL_LAND_HEAVYBOOTS;
     } else {
@@ -6950,6 +6981,10 @@ void func_8083D36C(PlayState* play, Player* this) {
 // voids out, as OOT does for a bottomless pit.
 static s8 sComboDekuHops = 5;
 
+// MM's sound ids (mm/include/sfx.h), played through MM's engine (ComboMmSfx.cpp).
+#define COMBO_MM_SE_PL_DEKUNUTS_JUMP 0x9B0
+#define COMBO_MM_SE_SY_DEKUNUTS_JUMP_FAILED 0x484D
+
 static s32 Combo_IsDeku(Player* this) {
     return Combo_Transform_IsTransformed(this) && (Combo_Transform_Form() == COMBO_FORM_DEKU);
 }
@@ -6980,7 +7015,10 @@ static void Combo_Deku_Hop(PlayState* play, Player* this) {
     }
     func_80838940(this, anim, speed, play, NA_SE_VO_LI_AUTO_JUMP);
     this->av2.actionVar2 = 1;
-    Player_PlaySfx(this, NA_SE_EV_JUMP_OUT_WATER);
+    // MM's hop sounds climb with each hop (NA_SE_PL_DEKUNUTS_JUMP .. JUMP5); OOT's splash if MM's engine is missing.
+    if (!Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_DEKUNUTS_JUMP + (5 - sComboDekuHops), true)) {
+        Player_PlaySfx(this, NA_SE_EV_JUMP_OUT_WATER);
+    }
     sComboDekuHops--;
 }
 
@@ -7009,7 +7047,9 @@ static void Combo_Deku_DeepWater(PlayState* play, Player* this) {
     if (play->transitionTrigger == TRANS_TRIGGER_OFF) {
         func_8083CFA8(play, this, this->actor.velocity.y, 500); // splash
         Player_PlaySfx(this, NA_SE_EV_DIVE_INTO_WATER);
-        Player_PlayVoiceSfx(this, NA_SE_VO_LI_TAKEN_AWAY);
+        if (!Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_SY_DEKUNUTS_JUMP_FAILED, false)) {
+            Player_PlayVoiceSfx(this, NA_SE_VO_LI_TAKEN_AWAY);
+        }
         if (GameInteractor_Should(VB_TRIGGER_VOIDOUT, true, this)) {
             Play_TriggerVoidOut(play);
         }
