@@ -498,6 +498,38 @@ void Player_SetBootData(PlayState* play, Player* this) {
     IREG(69) = bootRegs[15];
     MREG(95) = bootRegs[16];
 
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): a transformed Link moves with his form's MM values (MM D_801BFE14: walk and run
+    // speeds, how fast his walk/run animation plays, jump and gravity), over the boots'. Iron Boots keep OOT's.
+    {
+        const s16* formRegs = Combo_Transform_BootData(this);
+
+        if ((formRegs != NULL) && (this->currentBoots != PLAYER_BOOTS_IRON)) {
+            REG(19) = formRegs[0];
+            REG(30) = formRegs[1];
+            REG(32) = formRegs[2];
+            REG(34) = formRegs[3];
+            REG(35) = formRegs[4];
+            REG(36) = formRegs[5];
+            REG(37) = formRegs[6];
+            REG(38) = formRegs[7];
+            REG(39) = formRegs[8]; // MM's run animation base speed (OOT hard-codes 1.2)
+            REG(43) = formRegs[9];
+            REG(45) = formRegs[10];
+            REG(68) = formRegs[11];
+            REG(69) = formRegs[12];
+            IREG(66) = formRegs[13];
+            IREG(67) = formRegs[14];
+            IREG(68) = formRegs[15];
+            IREG(69) = formRegs[16];
+            MREG(95) = formRegs[17];
+            if (Combo_Transform_Form() == COMBO_FORM_FIERCE_DEITY) {
+                REG(27) = 1200; // MM func_80123140: Fierce Deity turns slower
+            }
+        }
+    }
+#endif
+
     if (play->roomCtx.curRoom.behaviorType1 == ROOM_BEHAVIOR_TYPE1_2) {
         REG(45) = 500;
     }

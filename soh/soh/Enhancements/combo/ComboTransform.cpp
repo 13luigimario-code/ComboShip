@@ -441,6 +441,21 @@ extern "C" void* Combo_Transform_DoorAnim(Player* player, int left, int* adultDo
     return (void*)kDoors[sForm][left ? 1 : 0].s;
 }
 
+extern "C" const short* Combo_Transform_BootData(Player* player) {
+    if (!Combo_Transform_IsTransformed(player)) {
+        return nullptr;
+    }
+    // MM's D_801BFE14 rows for each form's boots (PLAYER_BOOTS_DEKU, _GORON, _ZORA_LAND, _FIERCE_DEITY).
+    static const short kBootData[COMBO_FORM_MAX][18] = {
+        {},
+        { 200, 1000, 300, 700, 550, 270, 600, 1000, 120, 800, 600, -100, 600, 590, 750, 125, 200, 130 }, // Deku
+        { 200, 1000, 300, 700, 550, 270, 700, 200, 120, 800, 600, -140, 600, 590, 750, 125, 200, 130 },  // Goron
+        { 200, 1000, 300, 700, 550, 270, 700, 300, 120, 800, 600, -100, 600, 590, 750, 125, 200, 130 },  // Zora
+        { 200, 666, 200, 700, 366, 200, 600, 175, 60, 800, 1000, -100, 600, 590, 800, 125, 300, 65 },    // Fierce Deity
+    };
+    return kBootData[sForm];
+}
+
 extern "C" void Combo_Transform_SetupDraw(PlayState* play, void* playerData, int eyeIndex, int mouthIndex) {
     if (!Combo_Transform_IsTransformed((Player*)playerData)) {
         return;

@@ -8685,7 +8685,13 @@ void func_80841138(Player* this, PlayState* play) {
                 func_8084029C(this, (REG(35) / 1000.0f) + ((REG(36) / 1000.0f) * this->linearVelocity));
             } else {
                 temp1 = 1.0f;
+#ifdef COMBO_BUILD
+                // ComboShip (transformation masks): MM's run animation base speed for the form (REG(39), MM's own).
+                func_8084029C(this, (Combo_Transform_IsTransformed(this) ? (REG(39) / 100.0f) : 1.2f) +
+                                        ((REG(38) / 1000.0f) * temp2));
+#else
                 func_8084029C(this, 1.2f + ((REG(38) / 1000.0f) * temp2));
+#endif
             }
             LinkAnimation_LoadToMorph(play, &this->skelAnime,
                                       GET_PLAYER_ANIM(PLAYER_ANIMGROUP_back_walk, this->modelAnimType), this->unk_868);
@@ -9006,7 +9012,13 @@ void func_80841EE4(Player* this, PlayState* play) {
                 func_8084029C(this, (REG(35) / 1000.0f) + ((REG(36) / 1000.0f) * this->linearVelocity));
             } else {
                 temp1 = 1.0f;
+#ifdef COMBO_BUILD
+                // ComboShip (transformation masks): MM's run animation base speed for the form (REG(39), MM's own).
+                func_8084029C(this, (Combo_Transform_IsTransformed(this) ? (REG(39) / 100.0f) : 1.2f) +
+                                        ((REG(38) / 1000.0f) * temp2));
+#else
                 func_8084029C(this, 1.2f + ((REG(38) / 1000.0f) * temp2));
+#endif
             }
 
             func_80841CC4(this, 1, play);
@@ -10967,6 +10979,7 @@ void Player_ComboRebuildModel(Player* this, PlayState* play) {
 
     this->ageProperties = Combo_Transform_AgeProperties(this, &sAgeProperties[gSaveContext.linkAge]);
     this->actor.shape.shadowScale = this->ageProperties->unk_04;
+    Player_SetBootData(play, this); // the form's movement values, or the age's again
     if (transformed) {
         this->currentMask = PLAYER_MASK_NONE;
         if (this->heldItemAction != PLAYER_IA_NONE) {
