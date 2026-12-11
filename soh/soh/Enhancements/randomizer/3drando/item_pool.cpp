@@ -430,6 +430,12 @@ void GenerateItemPool() {
     if (ctx->GetOption(RSK_COMBO_MASK_KAMARO)) {
         AddItemToPool(RG_COMBO_MASK_KAMARO, 1, 1, 1, 1);
     }
+    // ComboShip (transformation masks): out of OOT logic like the masks above.
+    for (int i = 0; i < 4; i++) {
+        if (ctx->GetOption((RandomizerSettingKey)(RSK_COMBO_MASK_DEKU + i))) {
+            AddItemToPool((RandomizerGet)(RG_COMBO_MASK_DEKU + i), 1, 1, 1, 1);
+        }
+    }
     // ComboShip (cross-game items): two Progressive Kokiri Swords join the Kokiri Sword (Kokiri -> Razor -> Gilded,
     // OoTMM extraChildSwordsOot). Out of OOT logic: the Kokiri Sword stays the logic item.
     if (ctx->GetOption(RSK_COMBO_CHILD_SWORDS)) {

@@ -1241,12 +1241,16 @@ extern "C" u16 Randomizer_Item_Give(PlayState* play, GetItemEntry giEntry) {
                 INV_CONTENT(ITEM_TRADE_CHILD) = ITEM_LETTER_ZELDA;
             }
 #ifdef COMBO_BUILD
-        } else if (item >= RG_COMBO_MASK_BLAST && item <= RG_COMBO_MASK_KAMARO) {
-            // ComboShip (cross-game items): MM masks join the child trade cycle (ShuffleTradeItems.c).
+        } else if ((item >= RG_COMBO_MASK_BLAST && item <= RG_COMBO_MASK_KAMARO) ||
+                   (item >= RG_COMBO_MASK_DEKU && item <= RG_COMBO_MASK_FIERCE_DEITY)) {
+            // ComboShip (cross-game items, transformation masks): MM masks join the child trade cycle
+            // (ShuffleTradeItems.c).
             u8 slotItem = INV_CONTENT(ITEM_TRADE_CHILD);
             if (!ChildTradeSlotOccupied() &&
-                !(slotItem >= ITEM_COMBO_MASK_BLAST && slotItem <= ITEM_COMBO_MASK_KAMARO)) {
-                INV_CONTENT(ITEM_TRADE_CHILD) = (int)ITEM_COMBO_MASK_BLAST + (item - RG_COMBO_MASK_BLAST);
+                !(slotItem >= ITEM_COMBO_MASK_BLAST && slotItem <= ITEM_COMBO_MASK_FIERCE_DEITY)) {
+                INV_CONTENT(ITEM_TRADE_CHILD) = (item >= RG_COMBO_MASK_DEKU)
+                                                    ? (int)ITEM_COMBO_MASK_DEKU + (item - RG_COMBO_MASK_DEKU)
+                                                    : (int)ITEM_COMBO_MASK_BLAST + (item - RG_COMBO_MASK_BLAST);
             }
 #endif
         } else if (item == RG_ROCS_FEATHER) {

@@ -80,6 +80,13 @@ enum SharedFamily {
     SF_CHILD_SWORDS,
     // Ship of Harkinian's Roc's Feather (OOT needs SoH's Roc's Feather option, MM its "Roc's Feather" option).
     SF_ROCS_FEATHER,
+    // MM's transformation masks used in OOT (OOT's copy needs OOT's matching "MM Transformation in OoT" option). The
+    // Goron and Zora ones claim the same MM masks as SF_GORON_MASK / SF_ZORA_MASK and take precedence over them
+    // (SharedFamilyProcessOrder).
+    SF_DEKU_MASK,
+    SF_GORON_TRANSFORM,
+    SF_ZORA_TRANSFORM,
+    SF_FIERCE_DEITY_MASK,
     SF_COUNT
 };
 // Family bitmask (bit i = SharedFamily i). 64 bits since the cross-game item families (was uint32_t);
@@ -313,8 +320,43 @@ inline const SharedFamilyDef* SharedFamilyTable() {
           "One Roc's Feather counts for both games. Requires Ocarina of Time's Roc's Feather and MM's Roc's Feather "
           "(Ocarina of Time Gear).",
           "Roc's Feather", "Roc's Feather", 1, false, true, false },
+        { SF_DEKU_MASK, "maskDeku", "gCombo.Rando.Shared.MaskDeku", "Shared Deku Mask",
+          "One Deku Mask counts for both games. Requires Ocarina of Time's Deku Mask (MM Transformation in OoT).",
+          "Deku Mask", "Deku Mask", 1, false, true, false },
+        { SF_GORON_TRANSFORM, "maskGoronTransform", "gCombo.Rando.Shared.MaskGoronTransform",
+          "Shared Goron Mask (Transform)",
+          "One Goron Mask counts for both games: MM's and Ocarina of Time's transformation copy. Requires Ocarina of "
+          "Time's Goron Mask (MM Transformation in OoT). Takes the place of Shared Goron Mask, which links Ocarina of "
+          "Time's own shop mask instead.",
+          "Goron Mask (Transform)", "Goron Mask", 1, false, true, false },
+        { SF_ZORA_TRANSFORM, "maskZoraTransform", "gCombo.Rando.Shared.MaskZoraTransform",
+          "Shared Zora Mask (Transform)",
+          "One Zora Mask counts for both games: MM's and Ocarina of Time's transformation copy. Requires Ocarina of "
+          "Time's Zora Mask (MM Transformation in OoT). Takes the place of Shared Zora Mask, which links Ocarina of "
+          "Time's own shop mask instead.",
+          "Zora Mask (Transform)", "Zora Mask", 1, false, true, false },
+        { SF_FIERCE_DEITY_MASK, "maskFierceDeity", "gCombo.Rando.Shared.MaskFierceDeity", "Shared Fierce Deity's Mask",
+          "One Fierce Deity's Mask counts for both games. Requires Ocarina of Time's Fierce Deity's Mask (MM "
+          "Transformation in OoT).",
+          "Fierce Deity's Mask", "Fierce Deity Mask", 1, false, true, false },
     };
     return table;
+}
+
+// The order the combined fill applies families in. Two families can claim the same MM item (SF_GORON_MASK and
+// SF_GORON_TRANSFORM both mean MM's Goron Mask); the first applied takes it and the other is left unshared. The
+// transformation copies go first: they are MM's masks' real counterparts.
+inline const std::vector<int>& SharedFamilyProcessOrder() {
+    static const std::vector<int> order = [] {
+        std::vector<int> o;
+        o.push_back(SF_GORON_TRANSFORM);
+        o.push_back(SF_ZORA_TRANSFORM);
+        for (int i = 0; i < SF_COUNT; ++i)
+            if (i != SF_GORON_TRANSFORM && i != SF_ZORA_TRANSFORM)
+                o.push_back(i);
+        return o;
+    }();
+    return order;
 }
 
 inline const SharedFamilyDef& SharedFamilyByIndex(int i) {

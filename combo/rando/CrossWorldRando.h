@@ -632,7 +632,7 @@ inline CombinedFillResult CrossWorldCombinedFill(
                 if (n.is_string())
                     ootStarting.push_back(n.get<std::string>());
         } catch (...) {}
-        for (int i = 0; i < SF_COUNT; ++i) {
+        for (const int i : SharedFamilyProcessOrder()) {
             if (!(sharedMask & SharedBit(i)))
                 continue;
             const auto& def = SharedFamilyByIndex(i);
@@ -689,6 +689,18 @@ inline CombinedFillResult CrossWorldCombinedFill(
             }
             advItems = std::move(kept);
             if (removed == 0) {
+                // Another effective family took this MM item first (SharedFamilyProcessOrder).
+                bool claimed = false;
+                for (int j = 0; j < SF_COUNT; ++j)
+                    if (j != i && (effectiveSharedMask & SharedBit(j)) &&
+                        std::string(SharedFamilyByIndex(j).mmName) == def.mmName) {
+                        std::cout << "[ComboShip] Shared " << def.key << ": MM's '" << def.mmName << "' is shared by "
+                                  << SharedFamilyByIndex(j).key << " instead\n";
+                        claimed = true;
+                        break;
+                    }
+                if (claimed)
+                    continue;
                 // Name drift between the two games' pools (see deviations/rando.md) — not fatal, but
                 // loud: this is exactly the bug class that shipped twice during implementation.
                 std::cout << "[ComboShip] Shared " << def.key << ": MM pool has none of '" << def.mmName

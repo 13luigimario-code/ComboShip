@@ -4,10 +4,12 @@
 #include "macros.h"
 
 #ifdef COMBO_BUILD
-// ComboShip (cross-game items): the child trade cycle also holds MM's Blast/Stone/Kamaro Masks (worn in OOT),
-// after the vanilla Weird Egg .. Mask of Truth run. Index space: 0..10 vanilla, 11..13 combo masks.
+// ComboShip (cross-game items): the child trade cycle also holds MM's Blast/Stone/Kamaro Masks (worn in OOT) and
+// its four transformation masks, after the vanilla Weird Egg .. Mask of Truth run. Index space: 0..10 vanilla,
+// 11..17 the combo masks in item id order (ITEM_COMBO_MASK_BLAST .. ITEM_COMBO_MASK_FIERCE_DEITY).
 #define CHILD_TRADE_VANILLA_COUNT (ITEM_MASK_TRUTH - ITEM_WEIRD_EGG + 1)
-#define CHILD_TRADE_COUNT (CHILD_TRADE_VANILLA_COUNT + 3)
+#define CHILD_TRADE_COMBO_COUNT (ITEM_COMBO_MASK_FIERCE_DEITY - ITEM_COMBO_MASK_BLAST + 1)
+#define CHILD_TRADE_COUNT (CHILD_TRADE_VANILLA_COUNT + CHILD_TRADE_COMBO_COUNT)
 
 static u8 ChildTradeItemAt(int index) {
     return index < CHILD_TRADE_VANILLA_COUNT ? (u8)(ITEM_WEIRD_EGG + index)
@@ -15,13 +17,18 @@ static u8 ChildTradeItemAt(int index) {
 }
 
 static int ChildTradeOwnedAt(int index) {
-    return index < CHILD_TRADE_VANILLA_COUNT
-               ? Flags_GetRandomizerInf(RAND_INF_CHILD_TRADES_HAS_WEIRD_EGG + index)
-               : Flags_GetRandomizerInf(RAND_INF_OBTAINED_COMBO_MASK_BLAST + (index - CHILD_TRADE_VANILLA_COUNT));
+    if (index < CHILD_TRADE_VANILLA_COUNT) {
+        return Flags_GetRandomizerInf(RAND_INF_CHILD_TRADES_HAS_WEIRD_EGG + index);
+    }
+    int combo = index - CHILD_TRADE_VANILLA_COUNT;
+    // The owned flags come in two runs (the transformation masks' were added later, at the end of the list).
+    int transform = (ITEM_COMBO_MASK_BLAST + combo) - ITEM_COMBO_MASK_DEKU;
+    return (transform >= 0) ? Flags_GetRandomizerInf(RAND_INF_OBTAINED_COMBO_MASK_DEKU + transform)
+                            : Flags_GetRandomizerInf(RAND_INF_OBTAINED_COMBO_MASK_BLAST + combo);
 }
 
 static int ChildTradeIndexOf(u8 item) {
-    if (item >= ITEM_COMBO_MASK_BLAST && item <= ITEM_COMBO_MASK_KAMARO) {
+    if (item >= ITEM_COMBO_MASK_BLAST && item <= ITEM_COMBO_MASK_FIERCE_DEITY) {
         return CHILD_TRADE_VANILLA_COUNT + (item - ITEM_COMBO_MASK_BLAST);
     }
     // Vanilla behavior for everything else (ITEM_NONE wraps like before).

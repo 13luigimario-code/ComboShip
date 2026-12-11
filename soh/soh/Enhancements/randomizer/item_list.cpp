@@ -431,6 +431,23 @@ void Rando::StaticData::InitItemTable() {
                            RHT_COMBO_MASK_KAMARO, RG_COMBO_MASK_KAMARO, OBJECT_GI_TRUTH_MASK, GID_MASK_TRUTH, TEXT_RANDOMIZER_CUSTOM_ITEM, 0x80,
                            CHEST_ANIM_LONG, ITEM_CATEGORY_MAJOR, MOD_RANDOMIZER, {"the ", "le ", "die "});
     itemTable[RG_COMBO_MASK_KAMARO].SetCustomDrawFunc(Randomizer_DrawComboMmMask);
+    // ComboShip (transformation masks): MM's transformation masks in OOT, drawn with MM's real models (draw.cpp).
+    itemTable[RG_COMBO_MASK_DEKU] = Item(RG_COMBO_MASK_DEKU, Text{ "Deku Mask", "Masque Mojo", "Deku-Maske" }, ITEMTYPE_ITEM, RG_COMBO_MASK_DEKU, true, LOGIC_COMBO_MASK_DEKU,
+                           RHT_COMBO_MASK_DEKU, RG_COMBO_MASK_DEKU, OBJECT_GI_TRUTH_MASK, GID_MASK_TRUTH, TEXT_RANDOMIZER_CUSTOM_ITEM, 0x80,
+                           CHEST_ANIM_LONG, ITEM_CATEGORY_MAJOR, MOD_RANDOMIZER, {"the ", "le ", "die "});
+    itemTable[RG_COMBO_MASK_DEKU].SetCustomDrawFunc(Randomizer_DrawComboMmMask);
+    itemTable[RG_COMBO_MASK_GORON] = Item(RG_COMBO_MASK_GORON, Text{ "Goron Mask (Transform)", "Masque de Goron (Transformation)", "Goronen-Maske (Verwandlung)" }, ITEMTYPE_ITEM, RG_COMBO_MASK_GORON, true, LOGIC_COMBO_MASK_GORON,
+                           RHT_COMBO_MASK_GORON, RG_COMBO_MASK_GORON, OBJECT_GI_TRUTH_MASK, GID_MASK_TRUTH, TEXT_RANDOMIZER_CUSTOM_ITEM, 0x80,
+                           CHEST_ANIM_LONG, ITEM_CATEGORY_MAJOR, MOD_RANDOMIZER, {"the ", "le ", "die "});
+    itemTable[RG_COMBO_MASK_GORON].SetCustomDrawFunc(Randomizer_DrawComboMmMask);
+    itemTable[RG_COMBO_MASK_ZORA] = Item(RG_COMBO_MASK_ZORA, Text{ "Zora Mask (Transform)", "Masque de Zora (Transformation)", "Zora-Maske (Verwandlung)" }, ITEMTYPE_ITEM, RG_COMBO_MASK_ZORA, true, LOGIC_COMBO_MASK_ZORA,
+                           RHT_COMBO_MASK_ZORA, RG_COMBO_MASK_ZORA, OBJECT_GI_TRUTH_MASK, GID_MASK_TRUTH, TEXT_RANDOMIZER_CUSTOM_ITEM, 0x80,
+                           CHEST_ANIM_LONG, ITEM_CATEGORY_MAJOR, MOD_RANDOMIZER, {"the ", "le ", "die "});
+    itemTable[RG_COMBO_MASK_ZORA].SetCustomDrawFunc(Randomizer_DrawComboMmMask);
+    itemTable[RG_COMBO_MASK_FIERCE_DEITY] = Item(RG_COMBO_MASK_FIERCE_DEITY, Text{ "Fierce Deity's Mask", "Masque du Dieu Démon", "Maske der grimmigen Gottheit" }, ITEMTYPE_ITEM, RG_COMBO_MASK_FIERCE_DEITY, true, LOGIC_COMBO_MASK_FIERCE_DEITY,
+                           RHT_COMBO_MASK_FIERCE_DEITY, RG_COMBO_MASK_FIERCE_DEITY, OBJECT_GI_TRUTH_MASK, GID_MASK_TRUTH, TEXT_RANDOMIZER_CUSTOM_ITEM, 0x80,
+                           CHEST_ANIM_LONG, ITEM_CATEGORY_MAJOR, MOD_RANDOMIZER, {"the ", "le ", "die "});
+    itemTable[RG_COMBO_MASK_FIERCE_DEITY].SetCustomDrawFunc(Randomizer_DrawComboMmMask);
     // ComboShip (cross-game items): MM songs in OOT, drawn as MM-tinted song notes (draw.cpp).
     itemTable[RG_COMBO_SONG_ELEGY] = Item(RG_COMBO_SONG_ELEGY, Text{ "Elegy of Emptiness", "Élégie du Vide", "Hymne der Leere" }, ITEMTYPE_ITEM, RG_COMBO_SONG_ELEGY, true, LOGIC_COMBO_SONG_ELEGY,
                            RHT_COMBO_SONG_ELEGY, RG_COMBO_SONG_ELEGY, OBJECT_GI_MELODY, GID_SONG_PRELUDE, TEXT_RANDOMIZER_CUSTOM_ITEM, 0x80,

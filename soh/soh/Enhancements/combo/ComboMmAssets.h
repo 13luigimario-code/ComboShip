@@ -22,6 +22,16 @@ static const ALIGN_ASSET(2) char gComboMmIconStoneMaskTex[] =
 static const ALIGN_ASSET(2) char gComboMmIconKamaroMaskTex[] =
     COMBO_MM_ASSET("icon_item_static_yar/gItemIconKamaroMaskTex");
 
+// ComboShip (transformation masks)
+static const ALIGN_ASSET(2) char gComboMmIconDekuMaskTex[] =
+    COMBO_MM_ASSET("icon_item_static_yar/gItemIconDekuMaskTex");
+static const ALIGN_ASSET(2) char gComboMmIconGoronMaskTex[] =
+    COMBO_MM_ASSET("icon_item_static_yar/gItemIconGoronMaskTex");
+static const ALIGN_ASSET(2) char gComboMmIconZoraMaskTex[] =
+    COMBO_MM_ASSET("icon_item_static_yar/gItemIconZoraMaskTex");
+static const ALIGN_ASSET(2) char gComboMmIconFierceDeityMaskTex[] =
+    COMBO_MM_ASSET("icon_item_static_yar/gItemIconFierceDeityMaskTex");
+
 // Pause-menu item names (128x16 IA4, the format OOT's item_name_static uses too).
 static const ALIGN_ASSET(2) char gComboMmNameBlastMaskTex[] =
     COMBO_MM_ASSET("item_name_static/gItemNameBlastMaskENGTex");
@@ -29,6 +39,12 @@ static const ALIGN_ASSET(2) char gComboMmNameStoneMaskTex[] =
     COMBO_MM_ASSET("item_name_static/gItemNameStoneMaskENGTex");
 static const ALIGN_ASSET(2) char gComboMmNameKamaroMaskTex[] =
     COMBO_MM_ASSET("item_name_static/gItemNameKamarosMaskENGTex");
+static const ALIGN_ASSET(2) char gComboMmNameDekuMaskTex[] = COMBO_MM_ASSET("item_name_static/gItemNameDekuMaskENGTex");
+static const ALIGN_ASSET(2) char gComboMmNameGoronMaskTex[] =
+    COMBO_MM_ASSET("item_name_static/gItemNameGoronMaskENGTex");
+static const ALIGN_ASSET(2) char gComboMmNameZoraMaskTex[] = COMBO_MM_ASSET("item_name_static/gItemNameZoraMaskENGTex");
+static const ALIGN_ASSET(2) char gComboMmNameFierceDeityMaskTex[] =
+    COMBO_MM_ASSET("item_name_static/gItemNameFierceDeitysMaskENGTex");
 
 // Masks worn on Link's head (MM's player mask DLs; they expect the head limb matrix to be loaded).
 static const ALIGN_ASSET(2) char gComboMmBlastMaskDL[] =

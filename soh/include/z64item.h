@@ -316,7 +316,13 @@ typedef enum {
     /* 0x9E */ ITEM_COMBO_MASK_BLAST,
     /* 0x9F */ ITEM_COMBO_MASK_STONE,
     /* 0xA0 */ ITEM_COMBO_MASK_KAMARO,
-    /* 0xA1 */ ITEM_COMBO_TABLE_SIZE, // gItemIcons / gItemSlots cover ids below this
+    // ComboShip (transformation masks): MM's transformation masks used in OOT (ComboTransform.cpp). Also in the child
+    // trade cycle; usable at both ages. Kept contiguous: ITEM_COMBO_MASK_DEKU + COMBO_FORM_* - 1.
+    /* 0xA1 */ ITEM_COMBO_MASK_DEKU,
+    /* 0xA2 */ ITEM_COMBO_MASK_GORON,
+    /* 0xA3 */ ITEM_COMBO_MASK_ZORA,
+    /* 0xA4 */ ITEM_COMBO_MASK_FIERCE_DEITY,
+    /* 0xA5 */ ITEM_COMBO_TABLE_SIZE, // gItemIcons / gItemSlots cover ids below this
 #endif
     /* 0xFC */ ITEM_LAST_USED = 0xFC,
     /* 0xFE */ ITEM_NONE_FE = 0xFE,

@@ -876,7 +876,23 @@ inline RandoItemId ComboCrossMaskNativeMM(const std::string& ootName) {
         { "Oath to Order", RI_SONG_OATH },
     };
     auto it = kMap.find(ootName);
-    return (it == kMap.end()) ? RI_UNKNOWN : it->second;
+    if (it != kMap.end()) {
+        return it->second;
+    }
+    // ComboShip (transformation masks)
+    if (ootName == "Deku Mask") {
+        return RI_MASK_DEKU;
+    }
+    if (ootName == "Goron Mask (Transform)") {
+        return RI_MASK_GORON;
+    }
+    if (ootName == "Zora Mask (Transform)") {
+        return RI_MASK_ZORA;
+    }
+    if (ootName == "Fierce Deity's Mask") {
+        return RI_MASK_FIERCE_DEITY;
+    }
+    return RI_UNKNOWN;
 }
 
 inline void MM_DrawComboForeign(RandoCheckId randoCheckId) {

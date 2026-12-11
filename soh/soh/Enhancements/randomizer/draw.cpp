@@ -494,6 +494,18 @@ extern "C" void Randomizer_DrawComboMmMask(PlayState* play, GetItemEntry* getIte
         case RG_COMBO_MASK_KAMARO:
             mmName = "RI_MASK_KAMARO";
             break;
+        case RG_COMBO_MASK_DEKU: // ComboShip (transformation masks)
+            mmName = "RI_MASK_DEKU";
+            break;
+        case RG_COMBO_MASK_GORON:
+            mmName = "RI_MASK_GORON";
+            break;
+        case RG_COMBO_MASK_ZORA:
+            mmName = "RI_MASK_ZORA";
+            break;
+        case RG_COMBO_MASK_FIERCE_DEITY:
+            mmName = "RI_MASK_FIERCE_DEITY";
+            break;
         default:
             break;
     }
