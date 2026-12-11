@@ -66,12 +66,52 @@ static InitChainEntry sInitChain[] = {
     ICHAIN_F32(uncullZoneForward, 4000, ICHAIN_STOP),
 };
 
-static AnimationHeader* D_809FCECC[] = { &gDoorAdultOpeningLeftAnim, &gDoorChildOpeningLeftAnim,
-                                         &gDoorAdultOpeningRightAnim, &gDoorChildOpeningRightAnim };
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks): MM's door animations for its forms (MM z_en_door.c sAnimations), so the door swings
+// in step with the form's own door animation (z_player.c). MM's door skeleton is OOT's (the same four limbs); the
+// animations load from MM's archive through routed paths.
+static const ALIGN_ASSET(2) char sComboDoorDekuLeftAnim[] = "__OTR__@mm:objects/gameplay_keep/gDoorDekuOpenLeftAnim";
+static const ALIGN_ASSET(2) char sComboDoorDekuRightAnim[] = "__OTR__@mm:objects/gameplay_keep/gDoorDekuOpenRightAnim";
+static const ALIGN_ASSET(2) char sComboDoorGoronLeftAnim[] = "__OTR__@mm:objects/gameplay_keep/gDoorGoronOpenLeftAnim";
+static const ALIGN_ASSET(2) char sComboDoorGoronRightAnim[] =
+    "__OTR__@mm:objects/gameplay_keep/gDoorGoronOpenRightAnim";
+static const ALIGN_ASSET(2) char sComboDoorFierceDeityZoraLeftAnim[] =
+    "__OTR__@mm:objects/gameplay_keep/gDoorFierceDeityZoraOpenLeftAnim";
+static const ALIGN_ASSET(2) char sComboDoorFierceDeityZoraRightAnim[] =
+    "__OTR__@mm:objects/gameplay_keep/gDoorFierceDeityZoraOpenRightAnim";
+#endif
 
-static u8 sDoorAnimOpenFrames[] = { 25, 25, 25, 25 };
+static AnimationHeader* D_809FCECC[] = {
+    &gDoorAdultOpeningLeftAnim,
+    &gDoorChildOpeningLeftAnim,
+    &gDoorAdultOpeningRightAnim,
+    &gDoorChildOpeningRightAnim,
+#ifdef COMBO_BUILD
+    // ENDOOR_COMBO_ANIM_STYLE(form, right): Deku, Goron, Zora, Fierce Deity; left, right.
+    (AnimationHeader*)sComboDoorDekuLeftAnim,
+    (AnimationHeader*)sComboDoorDekuRightAnim,
+    (AnimationHeader*)sComboDoorGoronLeftAnim,
+    (AnimationHeader*)sComboDoorGoronRightAnim,
+    (AnimationHeader*)sComboDoorFierceDeityZoraLeftAnim,
+    (AnimationHeader*)sComboDoorFierceDeityZoraRightAnim,
+    (AnimationHeader*)sComboDoorFierceDeityZoraLeftAnim,
+    (AnimationHeader*)sComboDoorFierceDeityZoraRightAnim,
+#endif
+};
 
-static u8 sDoorAnimCloseFrames[] = { 60, 70, 60, 70 };
+static u8 sDoorAnimOpenFrames[] = {
+    25, 25, 25, 25,
+#ifdef COMBO_BUILD
+    25, 25, 25, 25, 25, 25, 25, 25, // MM sAnimOpenFrames
+#endif
+};
+
+static u8 sDoorAnimCloseFrames[] = {
+    60, 70, 60, 70,
+#ifdef COMBO_BUILD
+    70, 60, 60, 60, 60, 60, 60, 60, // MM sAnimCloseFrames: Deku 70/60, Goron, Zora, Fierce Deity 60
+#endif
+};
 
 static Gfx* D_809FCEE4[5][2] = {
     { gDoorLeftDL, gDoorRightDL },
