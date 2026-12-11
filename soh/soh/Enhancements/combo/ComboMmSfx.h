@@ -15,6 +15,9 @@ extern "C" {
 // Returns 0 if MM's engine isn't available (the caller then plays OOT's own sound).
 int Combo_MmSfx_Play(uint16_t mmSfxId, int followPlayer, float footstepPitch);
 
+// Stops an MM sound effect that is playing (no-op if MM's engine isn't running in OOT).
+void Combo_MmSfx_StopById(uint16_t mmSfxId);
+
 // OOT's audio thread (OTRGlobals.cpp OTRAudio_Thread): mixes MM's next numSamples stereo samples into buf. A no-op
 // until a first MM sound has been played since OOT last came to the foreground.
 void Combo_MmSfx_Mix(int16_t* buf, uint32_t numSamples);

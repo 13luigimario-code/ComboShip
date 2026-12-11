@@ -52,6 +52,12 @@ COMBO_EXPORT void MM_ComboSfx_Play(u16 sfxId, Vec3f* pos, s32 kind, f32 param) {
     }
 }
 
+// A playing sound cut short (OOT's player stops his long voice lines, a fall's scream among them, when his action
+// changes).
+COMBO_EXPORT void MM_ComboSfx_StopById(u16 sfxId) {
+    AudioSfx_StopById(sfxId);
+}
+
 // The sound-effect steps of MM's Audio_Update (code_8019AF00.c), without its music, ocarina and scene parts.
 COMBO_EXPORT void MM_ComboSfx_Update(void) {
     if ((AudioSeq_UpdateAudioHeapReset() == 0) && !AudioSeq_ResetReverb()) {

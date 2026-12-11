@@ -42,6 +42,8 @@ void Combo_Transform_LegIK(struct Player* player, float* thigh, float* shin, flo
 // voice id (before the age's offset), floorId OOT's base floor sound (before the floor's and age's offsets);
 // footstepPitch < 0 for anything but a footstep. Return 1 if they played the sound (the caller then plays nothing).
 int Combo_Transform_PlayVoice(struct Player* player, unsigned short voiceId);
+// Stops the form's MM version of one of Link's voice lines (OOT's base voice id), as OOT stops its own.
+void Combo_Transform_StopVoice(struct Player* player, unsigned short voiceId);
 int Combo_Transform_PlayFloorSfx(struct Player* player, unsigned short floorId, float footstepPitch);
 // Any other MM sound, at Link (followPlayer 1) or centered.
 int Combo_Transform_PlayMmSfx(struct Player* player, unsigned short mmSfxId, int followPlayer);

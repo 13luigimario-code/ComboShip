@@ -3505,6 +3505,9 @@ into OOT's output:
   sound ids). Deku Link's water hops play MM's rising hop sounds and sinking MM's "hop failed" jingle. Iron Boots
   keep OOT's sounds. If MM's engine can't be found, OOT's own sounds play.
 - MM's sound effect volume setting applies to them (its port volume, set when MM's engine started).
+- **Stopping.** OOT cuts Link's long voice lines (sweat, sneeze, relax, a fall's scream) whenever his action changes
+  (`func_808326F0`, from `Player_SetupAction` / `Player_SetUpperActionFunc`); while transformed it also stops the
+  form's MM versions (`MM_ComboSfx_StopById`), so a scream from a high fall ends when Deku Link hops off the water.
 
 ## Transformation masks: forms open doors their own way (2026-12-11)
 
