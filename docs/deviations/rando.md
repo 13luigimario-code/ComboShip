@@ -3553,4 +3553,9 @@ Ported from MM's player (`Player_Action_95`, `func_80839A84`, `func_808373A4`) i
   for the player's matrix while Deku Link spins (`FrameInterpolation_InterpolateWiderAngles`, called from `Actor_Draw`);
   the same function is ported into SoH's `frame_interpolation.cpp`, and `Actor_Draw` calls it under `COMBO_BUILD` during
   the spin and the last hop's spin (`Combo_Player_IsDekuSpinning`).
+- **Camera.** OOT's camera follows the player's body facing (`playerPosRot.rot.y` from `shape.rot`), so with the body
+  turning ~110 degrees a frame it lurched, and because the stick steers relative to the camera, the spin veered off
+  course too. MM's normal camera follows the direction he moves instead (`NORMAL1_FLAG_1`, `unk_0F0`) and never sees
+  the spin. `Camera_Update` (under `COMBO_BUILD`) hands OOT's camera his movement facing (`player->yaw`) while
+  `Combo_Player_IsDekuSpinning`.
 - Not ported: the Deku Flower dive that MM's `func_80839A84` checks first (OOT has no Deku Flowers).

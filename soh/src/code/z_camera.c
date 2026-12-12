@@ -10,6 +10,9 @@
 #include "soh/Enhancements/controls/Mouse.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 #include "soh/Enhancements/savestate_serialize.h"
+#ifdef COMBO_BUILD
+#include "soh/Enhancements/combo/ComboTransform.h"
+#endif
 
 s16 Camera_ChangeSettingFlags(Camera* camera, s16 setting, s16 flags);
 s32 Camera_RequestModeImpl(Camera* camera, s16 requestedMode, u8 forceModeChange);
@@ -7545,6 +7548,14 @@ Vec3s Camera_Update(Camera* camera) {
 
     if (camera->player != NULL) {
         Actor_GetWorldPosShapeRot(&curPlayerPosRot, &camera->player->actor);
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): Deku Link's spin whips his body around ~110 degrees a frame, and OOT's
+        // camera follows the body's facing, so it lurched with every turn. MM's normal camera follows the direction he
+        // moves instead (NORMAL1_FLAG_1), so it never sees the spin; give OOT's camera his movement facing meanwhile.
+        if (Combo_Player_IsDekuSpinning(camera->player)) {
+            curPlayerPosRot.rot.y = camera->player->yaw;
+        }
+#endif
         camera->xzSpeed = playerXZSpeed = OLib_Vec3fDistXZ(&curPlayerPosRot.pos, &camera->playerPosRot.pos);
 
         camera->speedRatio = OLib_ClampMaxDist(playerXZSpeed / (func_8002DCE4(camera->player) * PCT(OREG(8))), 1.0f);
