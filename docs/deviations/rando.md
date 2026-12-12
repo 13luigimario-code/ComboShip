@@ -3561,3 +3561,21 @@ Ported from MM's player (`Player_Action_95`, `func_80839A84`, `func_808373A4`) i
 - **Ending.** As MM's `func_8083B2E4` does, a spin that ends while he is still moving goes straight into the run
   (`func_8083C858`, keeping his speed for the next spin); only a spin that ends standing goes to idle.
 - Not ported: the Deku Flower dive that MM's `func_80839A84` checks first (OOT has no Deku Flowers).
+
+## Transformation masks in Ocarina of Time, stage 2c: Deku Link's guard (2026-12-11)
+
+MM gives Deku Link no shield: R makes him crouch and cover himself (`gPlayerAnim_pn_gurd`, routed from MM's archive),
+and a hard cylinder around him blocks hits. Ported under `COMBO_BUILD` in `z_player.c`:
+
+- **R** (`Player_ActionHandler_11`): Deku Link always guards, whether or not a shield is equipped and whether or not
+  he is locked on (MM: `Player_IsGoronOrDeku`). pn_gurd plays from its first frame at MM's speed (2/3), with MM's
+  `NA_SE_PL_CHANGE_ARMS` (MM's engine); no shield models (`Player_SetModelsForHoldingShield` skipped). Letting go
+  plays pn_gurd back to its start with MM's `NA_SE_IT_SHIELD_REMOVE`. In `Player_Action_80843188` he takes OOT's
+  child-with-Hylian-Shield path (no wait loop, no upper-body update), which is how MM treats Goron/Deku.
+- **Blocking.** OOT's player has no `shieldCylinder`, so a static one (`sComboDekuGuardCylinder`, MM's `D_8085C318`
+  with OOT's shield bumper flags) is initialised and destroyed with the player. While guarding it is a 20x30 hard AC
+  cylinder at his feet and his body cylinder shrinks to it, as in MM. A hit it bounces counts as blocked: no damage, no
+  recoil animation, pushed back at -18 (MM pushes Goron/Deku back too). OOT's shield quad is not used for him
+  (`Player_UpdateShieldCollider` returns early).
+- Not reachable for him: OOT's raised-shield upper-body pose while Z-targeting (`func_80834758`) and the crouch stab
+  (`func_808428D8`), neither of which MM's Deku Link has.

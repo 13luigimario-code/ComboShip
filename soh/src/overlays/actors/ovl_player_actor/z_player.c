@@ -40,6 +40,12 @@
 // ComboShip (transformation masks): Deku Link's spin (defined with his other moves, near func_8083D53C).
 static void Combo_Deku_ResetSpinCylinder(Player* this);
 static s32 Combo_Deku_TrySpin(PlayState* play, Player* this);
+static s32 Combo_IsDeku(Player* this);
+// ComboShip (transformation masks): Deku Link's guard (MM's Deku R: pn_gurd and a hard cylinder in place of a shield).
+static ColliderCylinder sComboDekuGuardCylinder;
+static const ALIGN_ASSET(2) char sComboDekuGuardAnim[] = "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pn_gurd";
+#define COMBO_MM_SE_PL_CHANGE_ARMS 0x835
+#define COMBO_MM_SE_IT_SHIELD_REMOVE 0x1826
 void func_8083DF68(Player* this, f32 arg1, s16 arg2);
 #endif
 
@@ -2802,6 +2808,9 @@ s32 func_80834758(PlayState* play, Player* this) {
     if (!(this->stateFlags1 & (PLAYER_STATE1_SHIELDING | PLAYER_STATE1_ON_HORSE | PLAYER_STATE1_IN_CUTSCENE)) &&
         (play->shootingGalleryStatus == 0) && (this->heldItemAction == this->itemAction) &&
         (this->currentShield != PLAYER_SHIELD_NONE) && !Player_IsChildWithHylianShield(this) &&
+#ifdef COMBO_BUILD
+        !Combo_IsDeku(this) && // ComboShip: Deku Link guards with his whole body (handler 11), never this way
+#endif
         Player_IsZTargeting(this) && CHECK_BTN_ALL(sControlInput->cur.button, BTN_R)) {
 
         anim = func_808346C4(play, this);
@@ -4848,6 +4857,14 @@ s32 func_808382DC(Player* this, PlayState* play) {
                           this->knockbackYVelocity, this->knockbackRot, 20);
         } else {
             sp64 = (this->shieldQuad.base.acFlags & AC_BOUNCED) != 0;
+#ifdef COMBO_BUILD
+            s32 comboGuardBlocked = (sComboDekuGuardCylinder.base.acFlags & AC_BOUNCED) != 0;
+            if (comboGuardBlocked) {
+                sp64 = true;
+            }
+#else
+            s32 comboGuardBlocked = false;
+#endif
 
             //! @bug The second set of conditions here seems intended as a way for Link to "block" hits by rolling.
             // However, `Collider.atFlags` is a byte so the flag check at the end is incorrect and cannot work.
@@ -4858,7 +4875,18 @@ s32 func_808382DC(Player* this, PlayState* play) {
 
                 Player_RequestRumble(this, 180, 20, 100, 0);
 
-                if (!Player_IsChildWithHylianShield(this)) {
+#ifdef COMBO_BUILD
+                // ComboShip (transformation masks): Deku Link's guard takes the hit without a recoil animation but
+                // is still pushed back (MM: !Player_IsGoronOrDeku gates the animation only).
+                if (Combo_IsDeku(this)) {
+                    if (!(this->stateFlags1 & (PLAYER_STATE1_HANGING_OFF_LEDGE | PLAYER_STATE1_CLIMBING_LEDGE |
+                                               PLAYER_STATE1_CLIMBING_LADDER))) {
+                        this->linearVelocity = -18.0f;
+                        this->yaw = this->actor.shape.rot.y;
+                    }
+                } else
+#endif
+                    if (!Player_IsChildWithHylianShield(this)) {
                     if (this->invincibilityTimer >= 0) {
                         LinkAnimationHeader* anim;
                         s32 sp54 = Player_Action_80843188 == this->actionFunc;
@@ -4895,7 +4923,8 @@ s32 func_808382DC(Player* this, PlayState* play) {
                     }
                 }
 
-                if (sp64 && (this->shieldQuad.info.acHitInfo->toucher.effect == HIT_SPECIAL_EFFECT_FIRE)) {
+                if (sp64 && !comboGuardBlocked &&
+                    (this->shieldQuad.info.acHitInfo->toucher.effect == HIT_SPECIAL_EFFECT_FIRE)) {
                     func_8083819C(this, play);
                 }
 
@@ -6568,9 +6597,17 @@ s32 Player_ActionHandler_11(Player* this, PlayState* play) {
     LinkAnimationHeader* anim;
     f32 frame;
 
-    if ((play->shootingGalleryStatus == 0) && (this->currentShield != PLAYER_SHIELD_NONE) &&
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): Deku Link always guards, shield or not, locked on or not (MM
+    // Player_ActionHandler_11: Player_IsGoronOrDeku).
+    s32 comboDeku = Combo_IsDeku(this);
+#else
+    s32 comboDeku = false;
+#endif
+
+    if ((play->shootingGalleryStatus == 0) && ((this->currentShield != PLAYER_SHIELD_NONE) || comboDeku) &&
         CHECK_BTN_ALL(sControlInput->cur.button, BTN_R) &&
-        (Player_IsChildWithHylianShield(this) ||
+        (comboDeku || Player_IsChildWithHylianShield(this) ||
          (!Player_FriendlyLockOnOrParallel(this) && (this->focusActor == NULL)))) {
 
         func_80832318(this);
@@ -6581,7 +6618,9 @@ s32 Player_ActionHandler_11(Player* this, PlayState* play) {
 
             this->stateFlags1 |= PLAYER_STATE1_SHIELDING;
 
-            if (!Player_IsChildWithHylianShield(this)) {
+            if (comboDeku) {
+                anim = (LinkAnimationHeader*)sComboDekuGuardAnim;
+            } else if (!Player_IsChildWithHylianShield(this)) {
                 Player_SetModelsForHoldingShield(this);
                 anim = GET_PLAYER_ANIM(PLAYER_ANIMGROUP_defense, this->modelAnimType);
             } else {
@@ -6599,13 +6638,23 @@ s32 Player_ActionHandler_11(Player* this, PlayState* play) {
             }
 
             frame = Animation_GetLastFrame(anim);
-            LinkAnimation_Change(play, &this->skelAnime, anim, 1.0f, frame, frame, ANIMMODE_ONCE, 0.0f);
+            if (comboDeku) {
+#ifdef COMBO_BUILD
+                // MM: pn_gurd plays through from the start (the others jump to their last frame), and MM's
+                // func_80830AE8 sound for Deku.
+                LinkAnimation_Change(play, &this->skelAnime, anim, PLAYER_ANIM_ADJUSTED_SPEED, 0.0f, frame,
+                                     ANIMMODE_ONCE, 0.0f);
+                Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_CHANGE_ARMS, true);
+#endif
+            } else {
+                LinkAnimation_Change(play, &this->skelAnime, anim, 1.0f, frame, frame, ANIMMODE_ONCE, 0.0f);
 
-            if (Player_IsChildWithHylianShield(this)) {
-                Player_StartAnimMovement(play, this, 4);
+                if (Player_IsChildWithHylianShield(this)) {
+                    Player_StartAnimMovement(play, this, 4);
+                }
+
+                Player_PlaySfx(this, NA_SE_IT_SHIELD_POSTURE);
             }
-
-            Player_PlaySfx(this, NA_SE_IT_SHIELD_POSTURE);
         }
 
         return 1;
@@ -9383,6 +9432,11 @@ s32 func_808428D8(Player* this, PlayState* play) {
     if (Player_IsChildWithHylianShield(this) || !Player_GetMeleeWeaponHeld(this) || !sUseHeldItem) {
         return 0;
     }
+#ifdef COMBO_BUILD
+    if (Combo_IsDeku(this)) {
+        return 0; // ComboShip: no crouch stab from Deku Link's guard (MM func_8083FD80)
+    }
+#endif
 
     Player_AnimPlayOnce(play, this, &gPlayerAnim_link_normal_defense_kiru);
     this->av1.actionVar1 = 1;
@@ -9596,15 +9650,23 @@ s32 func_80842DF4(PlayState* play, Player* this) {
 }
 
 void Player_Action_80843188(Player* this, PlayState* play) {
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): Deku Link's guard goes the way of MM's Goron/Deku guard (no shield models,
+    // no upper body, no wait loop), which in OOT is the child-with-Hylian-Shield path.
+    s32 noShieldModel = Combo_IsDeku(this) || Player_IsChildWithHylianShield(this);
+#else
+    s32 noShieldModel = Player_IsChildWithHylianShield(this);
+#endif
+
     if (LinkAnimation_Update(play, &this->skelAnime)) {
-        if (!Player_IsChildWithHylianShield(this)) {
+        if (!noShieldModel) {
             Player_AnimPlayLoop(play, this, GET_PLAYER_ANIM(PLAYER_ANIMGROUP_defense_wait, this->modelAnimType));
         }
         this->av2.actionVar2 = 1;
         this->av1.actionVar1 = 0;
     }
 
-    if (!Player_IsChildWithHylianShield(this)) {
+    if (!noShieldModel) {
         this->stateFlags1 |= PLAYER_STATE1_SHIELDING;
         Player_UpdateUpperBody(this, play);
         this->stateFlags1 &= ~PLAYER_STATE1_SHIELDING;
@@ -9668,6 +9730,16 @@ void Player_Action_80843188(Player* this, PlayState* play) {
                 this->stateFlags1 &= ~PLAYER_STATE1_SHIELDING;
                 func_80832318(this);
 
+#ifdef COMBO_BUILD
+                if (Combo_IsDeku(this)) {
+                    // MM: pn_gurd plays back to its start (func_80836A5C), and MM's NA_SE_IT_SHIELD_REMOVE.
+                    func_8083A060(this, play);
+                    LinkAnimation_Change(play, &this->skelAnime, this->skelAnime.animation, 1.0f,
+                                         Animation_GetLastFrame(this->skelAnime.animation), 0.0f, ANIMMODE_ONCE, 0.0f);
+                    Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_IT_SHIELD_REMOVE, true);
+                    return;
+                }
+#endif
                 if (Player_IsChildWithHylianShield(this)) {
                     func_8083A060(this, play);
                     LinkAnimation_Change(play, &this->skelAnime, &gPlayerAnim_clink_normal_defense_ALL, 1.0f,
@@ -9690,7 +9762,10 @@ void Player_Action_80843188(Player* this, PlayState* play) {
     }
 
     this->stateFlags1 |= PLAYER_STATE1_SHIELDING;
-    Player_SetModelsForHoldingShield(this);
+#ifdef COMBO_BUILD
+    if (!Combo_IsDeku(this))
+#endif
+        Player_SetModelsForHoldingShield(this);
 
     this->unk_6AE_rotFlags |= UNK6AE_ROT_FOCUS_X | UNK6AE_ROT_UPPER_X | UNK6AE_ROT_UPPER_Y;
 }
@@ -10995,6 +11070,30 @@ static ColliderQuadInit D_808546A0 = {
     { { { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f } } },
 };
 
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks): MM's shieldCylinder (D_8085C318) as Deku Link's guard sets it, with OOT's shield
+// bumper flags (D_808546A0) in place of MM's.
+static ColliderCylinderInit sComboDekuGuardCylinderInit = {
+    {
+        COLTYPE_METAL,
+        AT_NONE,
+        AC_ON | AC_HARD | AC_TYPE_ENEMY,
+        OC1_NONE,
+        OC2_TYPE_PLAYER,
+        COLSHAPE_CYLINDER,
+    },
+    {
+        ELEMTYPE_UNK2,
+        { 0x00100000, 0x00, 0x00 },
+        { 0xDFCFFFFF, 0x00, 0x00 },
+        TOUCH_NONE | TOUCH_SFX_NORMAL,
+        BUMP_ON,
+        OCELEM_NONE,
+    },
+    { 20, 30, 0, { 0, 0, 0 } },
+};
+#endif
+
 void func_8084663C(Actor* thisx, PlayState* play) {
 }
 
@@ -11132,6 +11231,10 @@ void Player_InitCommon(Player* this, PlayState* play, FlexSkeletonHeader* skelHe
     Collider_SetQuad(play, &this->meleeWeaponQuads[1], &this->actor, &D_80854650);
     Collider_InitQuad(play, &this->shieldQuad);
     Collider_SetQuad(play, &this->shieldQuad, &this->actor, &D_808546A0);
+#ifdef COMBO_BUILD
+    Collider_InitCylinder(play, &sComboDekuGuardCylinder);
+    Collider_SetCylinder(play, &sComboDekuGuardCylinder, &this->actor, &sComboDekuGuardCylinderInit);
+#endif
 
     this->ivanDamageMultiplier = 1;
 }
@@ -12555,7 +12658,20 @@ void Player_UpdateCommon(Player* this, PlayState* play, Input* input) {
 
         this->cylinder.dim.yShift = phi_f12 - this->actor.world.pos.y;
 
-        if (this->stateFlags1 & PLAYER_STATE1_SHIELDING) {
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): Deku Link's guard is a hard 20x30 cylinder around him, and his body
+        // cylinder shrinks to it (MM Player_UpdateCommon, PLAYER_STATE1_400000 for Goron/Deku).
+        if ((this->stateFlags1 & PLAYER_STATE1_SHIELDING) && Combo_IsDeku(this)) {
+            sComboDekuGuardCylinder.dim.height = 30;
+            sComboDekuGuardCylinder.dim.radius = 20;
+            sComboDekuGuardCylinder.dim.yShift = 0;
+            Collider_UpdateCylinder(&this->actor, &sComboDekuGuardCylinder);
+            CollisionCheck_SetAC(play, &play->colChkCtx, &sComboDekuGuardCylinder.base);
+            this->cylinder.dim.yShift = 0;
+            this->cylinder.dim.height = sComboDekuGuardCylinder.dim.height;
+        } else
+#endif
+            if (this->stateFlags1 & PLAYER_STATE1_SHIELDING) {
             this->cylinder.dim.height = this->cylinder.dim.height * 0.8f;
         }
 
@@ -12605,6 +12721,9 @@ void Player_UpdateCommon(Player* this, PlayState* play, Input* input) {
 
     Collider_ResetQuadAC(play, &this->shieldQuad.base);
     Collider_ResetQuadAT(play, &this->shieldQuad.base);
+#ifdef COMBO_BUILD
+    Collider_ResetCylinderAC(play, &sComboDekuGuardCylinder.base);
+#endif
 }
 
 static Vec3f sDogSpawnOffset = { 0.0f, 0.0f, -30.0f };
@@ -13007,6 +13126,9 @@ void Player_Destroy(Actor* thisx, PlayState* play) {
     Collider_DestroyQuad(play, &this->meleeWeaponQuads[0]);
     Collider_DestroyQuad(play, &this->meleeWeaponQuads[1]);
     Collider_DestroyQuad(play, &this->shieldQuad);
+#ifdef COMBO_BUILD
+    Collider_DestroyCylinder(play, &sComboDekuGuardCylinder);
+#endif
 
     Magic_Reset(play);
 
