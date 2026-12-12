@@ -3643,3 +3643,21 @@ MM gives each form its own chest opening, and Deku Link his own way of holding u
 - **Sounds**: MM plays its chest-opening sounds by form (`D_8085D74C` for Deku Link, none for the other forms; OOT's
   child list is human Link's only).
 - Not changed: the item-get cutscene action (`PLAYER_CSACTION_28`'s table entry) keeps OOT's animation.
+
+## Transformation masks in Ocarina of Time: the forms' instruments, sound (2026-12-12)
+
+In MM, Deku, Goron and Zora Link play their own instruments where Link plays the ocarina (Deku pipes, Goron drums,
+Zora guitar: `sPlayerFormOcarinaInstruments`); Fierce Deity's is the ocarina. Those instruments are in MM's sound data
+only, so their notes are played by MM's sound engine (already running in OOT for the forms' sound effects):
+
+- OOT's ocarina logic runs as ever (input, pitch bend and vibrato from the stick, song recognition, the staff, song
+  playback). In `code_800EC960.c`, wherever OOT would sound a note with Link's own ocarina
+  (`OCARINA_INSTRUMENT_DEFAULT`) while he is a Deku, Goron or Zora, the note goes to MM's engine instead
+  (`Combo_MmOcarina_Note` → `MM_ComboOcarina_Note` in `mm/2s2h/ComboSfxForOot.c`, which plays it as MM's
+  `AudioOcarina_PlayControllerInput` does: the instrument, vibrato and pitch on MM's ocarina channel, then
+  `NA_SE_OC_OCARINA` with the bend and volume); the held note's bend, vibrato and volume follow every frame, and every
+  place OOT stops its note stops MM's too.
+- Other instruments stay OOT's: the teachers' (Saria, Malon, Sheik...), the frogs', the memory game's Skull Kid, and
+  human Link's and Fierce Deity's ocarina. If MM's engine isn't available, OOT plays its own ocarina.
+- Not yet: the forms' playing animations and instrument models (MM's `pn/pg/pz_gakki*` and the pipes, drums and
+  guitar), which come in a follow-up.

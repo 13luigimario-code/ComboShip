@@ -319,6 +319,18 @@ extern "C" int Combo_Transform_Form(void) {
     return sForm;
 }
 
+extern "C" int Combo_Transform_OcarinaInstrument(void) {
+    // MM's OCARINA_INSTRUMENT_* ids (z64ocarina.h), by COMBO_FORM_*.
+    static const int kInstruments[COMBO_FORM_MAX] = {
+        0, // human: OOT's ocarina
+        9, // Deku: OCARINA_INSTRUMENT_DEKU_PIPES
+        7, // Goron: OCARINA_INSTRUMENT_GORON_DRUMS
+        8, // Zora: OCARINA_INSTRUMENT_ZORA_GUITAR
+        0, // Fierce Deity: MM's OCARINA_INSTRUMENT_DEFAULT, so OOT's ocarina
+    };
+    return kInstruments[sForm];
+}
+
 extern "C" int Combo_Transform_IsTransformed(Player* player) {
     return (sForm != COMBO_FORM_HUMAN) && IsRealPlayer(player);
 }

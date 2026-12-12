@@ -131,6 +131,37 @@ extern "C" int Combo_MmSfx_PlayAt(uint16_t mmSfxId, const void* projectedPos) {
     return 1;
 }
 
+using OcarinaNoteFn = void (*)(uint8_t, uint8_t, int8_t, float, float);
+using OcarinaUpdateFn = void (*)(int8_t, float, float);
+using OcarinaStopFn = void (*)(void);
+
+extern "C" int Combo_MmOcarina_Note(uint8_t mmInstrumentId, uint8_t pitch, int8_t vibrato, float bend, float volume) {
+    static auto sNote = (OcarinaNoteFn)Combo_ResolveSym("2ship", "MM_ComboOcarina_Note");
+    if (!Resolve() || (sNote == nullptr)) {
+        return 0;
+    }
+    if (sNeedsBegin.exchange(false)) {
+        sBegin();
+        sRendering = true;
+    }
+    sNote(mmInstrumentId, pitch, vibrato, bend, volume);
+    return 1;
+}
+
+extern "C" void Combo_MmOcarina_Update(int8_t vibrato, float bend, float volume) {
+    static auto sUpdateNote = (OcarinaUpdateFn)Combo_ResolveSym("2ship", "MM_ComboOcarina_Update");
+    if (sRendering && (sUpdateNote != nullptr)) {
+        sUpdateNote(vibrato, bend, volume);
+    }
+}
+
+extern "C" void Combo_MmOcarina_Stop(void) {
+    static auto sStopNote = (OcarinaStopFn)Combo_ResolveSym("2ship", "MM_ComboOcarina_Stop");
+    if (sRendering && (sStopNote != nullptr)) {
+        sStopNote();
+    }
+}
+
 extern "C" void Combo_MmSfx_StopById(uint16_t mmSfxId) {
     // Only once MM's engine is running for this OOT stint (it was started by an MM sound, so sStop is resolved).
     if (sRendering && (sStop != nullptr)) {

@@ -52,6 +52,36 @@ COMBO_EXPORT void MM_ComboSfx_Play(u16 sfxId, Vec3f* pos, s32 kind, f32 param) {
     }
 }
 
+// The transformation masks' instruments in OOT (Deku pipes, Goron drums, Zora guitar): OOT's ocarina logic decides
+// the notes, and each note is played here as MM's AudioOcarina plays one (code_8019AF00.c), on MM's ocarina sound
+// channel with the instrument's id. bend and volume are kept here, as MM's sound keeps reading them while it plays.
+#define COMBO_SFX_CHANNEL_OCARINA 0xD // code_8019AF00.c's SFX_CHANNEL_OCARINA
+static f32 sComboOcarinaBend = 1.0f;
+static f32 sComboOcarinaVolume = 1.0f;
+
+COMBO_EXPORT void MM_ComboOcarina_Note(u8 instrumentId, u8 pitch, s8 vibrato, f32 bend, f32 volume) {
+    sComboOcarinaBend = bend;
+    sComboOcarinaVolume = volume;
+    // AudioOcarina_SetInstrument's port 1, then AudioOcarina_PlayControllerInput's ports and sound.
+    AUDIOCMD_CHANNEL_SET_IO(SEQ_PLAYER_SFX, COMBO_SFX_CHANNEL_OCARINA, 1, instrumentId);
+    AUDIOCMD_CHANNEL_SET_IO(SEQ_PLAYER_SFX, COMBO_SFX_CHANNEL_OCARINA, 6, vibrato);
+    AUDIOCMD_CHANNEL_SET_IO(SEQ_PLAYER_SFX, COMBO_SFX_CHANNEL_OCARINA, 7, instrumentId - 1);
+    AUDIOCMD_CHANNEL_SET_IO(SEQ_PLAYER_SFX, COMBO_SFX_CHANNEL_OCARINA, 5, pitch);
+    AudioSfx_PlaySfx(NA_SE_OC_OCARINA, &gSfxDefaultPos, 4, &sComboOcarinaBend, &sComboOcarinaVolume,
+                     &gSfxDefaultReverb);
+}
+
+// The held note's bend (stick up/down), vibrato (stick sideways) and volume.
+COMBO_EXPORT void MM_ComboOcarina_Update(s8 vibrato, f32 bend, f32 volume) {
+    sComboOcarinaBend = bend;
+    sComboOcarinaVolume = volume;
+    AUDIOCMD_CHANNEL_SET_IO(SEQ_PLAYER_SFX, COMBO_SFX_CHANNEL_OCARINA, 6, vibrato);
+}
+
+COMBO_EXPORT void MM_ComboOcarina_Stop(void) {
+    AudioSfx_StopById(NA_SE_OC_OCARINA);
+}
+
 // A playing sound cut short (OOT's player stops his long voice lines, a fall's scream among them, when his action
 // changes).
 COMBO_EXPORT void MM_ComboSfx_StopById(u16 sfxId) {
