@@ -3661,3 +3661,21 @@ MM's enemies have damage-table rows of their own for Deku Link's spin (`DMG_DEKU
 - Enemies that look at the attack's damage flags themselves, rather than through their damage table, still see the
   Kokiri slash (spin) and the Slingshot seed (bubble). The other forms' attacks will be matched the same way as they
   are ported.
+
+## Transformation masks in Ocarina of Time: the forms' instruments, sound (2026-12-12)
+
+In MM, Deku, Goron and Zora Link play their own instruments where Link plays the ocarina (Deku pipes, Goron drums,
+Zora guitar: `sPlayerFormOcarinaInstruments`); Fierce Deity's is the ocarina. Those instruments are in MM's sound data
+only, so their notes are played by MM's sound engine (already running in OOT for the forms' sound effects):
+
+- OOT's ocarina logic runs as ever (input, pitch bend and vibrato from the stick, song recognition, the staff, song
+  playback). In `code_800EC960.c`, wherever OOT would sound a note with Link's own ocarina
+  (`OCARINA_INSTRUMENT_DEFAULT`) while he is a Deku, Goron or Zora, the note goes to MM's engine instead
+  (`Combo_MmOcarina_Note` → `MM_ComboOcarina_Note` in `mm/2s2h/ComboSfxForOot.c`, which plays it as MM's
+  `AudioOcarina_PlayControllerInput` does: the instrument, vibrato and pitch on MM's ocarina channel, then
+  `NA_SE_OC_OCARINA` with the bend and volume); the held note's bend, vibrato and volume follow every frame, and every
+  place OOT stops its note stops MM's too.
+- Other instruments stay OOT's: the teachers' (Saria, Malon, Sheik...), the frogs', the memory game's Skull Kid, and
+  human Link's and Fierce Deity's ocarina. If MM's engine isn't available, OOT plays its own ocarina.
+- Not yet: the forms' playing animations and instrument models (MM's `pn/pg/pz_gakki*` and the pipes, drums and
+  guitar), which come in a follow-up.

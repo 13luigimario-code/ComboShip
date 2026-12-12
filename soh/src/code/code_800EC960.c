@@ -7,6 +7,10 @@
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 #include "soh/Enhancements/savestate_serialize.h"
 #include <libultraship/bridge/consolevariablebridge.h>
+#ifdef COMBO_BUILD
+#include "soh/Enhancements/combo/ComboTransform.h"
+#include "soh/Enhancements/combo/ComboMmSfx.h"
+#endif
 
 // TODO: can these macros be shared between files? code_800F9280 seems to use
 // versions without any casts...
@@ -1854,6 +1858,41 @@ void AudioOcarina_CheckSongsWithoutMusicStaff(void) {
 }
 
 // This unused argument is used in Majora's Mask as a u8
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks): Deku, Goron and Zora Link play their own instruments, as in MM (pipes, drums,
+// guitar: MM's sPlayerFormOcarinaInstruments). OOT's ocarina logic runs as ever (input, songs, the staff); where Link
+// would sound his own ocarina (OCARINA_INSTRUMENT_DEFAULT), each note is played by MM's engine with the form's MM
+// instrument instead. Other instruments (teachers, frogs, the memory game's Skull Kid) stay OOT's.
+static u8 sComboOcarinaOnMm = false;
+
+// A new note: returns true if MM's engine plays it (OOT then plays nothing).
+static s32 Combo_Ocarina_PlayNote(u8 pitch, s8 vibrato, f32 bend, f32 volume) {
+    u8 mmInstrument = (sOcarinaInstrumentId == OCARINA_INSTRUMENT_DEFAULT) ? Combo_Transform_OcarinaInstrument() : 0;
+
+    if ((mmInstrument == 0) || !Combo_MmOcarina_Note(mmInstrument, pitch, vibrato, bend, volume)) {
+        return false;
+    }
+    sComboOcarinaOnMm = true;
+    return true;
+}
+
+static void Combo_Ocarina_UpdateNote(s8 vibrato, f32 bend, f32 volume) {
+    if (sComboOcarinaOnMm) {
+        Combo_MmOcarina_Update(vibrato, bend, volume);
+    }
+}
+
+static void Combo_Ocarina_StopNote(void) {
+    if (sComboOcarinaOnMm) {
+        Combo_MmOcarina_Stop();
+        sComboOcarinaOnMm = false;
+    }
+}
+#define COMBO_OCARINA_STOP_NOTE() Combo_Ocarina_StopNote()
+#else
+#define COMBO_OCARINA_STOP_NOTE()
+#endif
+
 void AudioOcarina_PlayControllerInput(u8 unused) {
     u32 ocarinaBtnsHeld;
     bool customControls = CVarGetInteger(CVAR_SETTING("CustomOcarina.Enabled"), 0);
@@ -1954,18 +1993,31 @@ void AudioOcarina_PlayControllerInput(u8 unused) {
 
         // Processes new and valid notes
         if ((sCurOcarinaPitch != OCARINA_PITCH_NONE) && (sPrevOcarinaPitch != sCurOcarinaPitch)) {
-            // Sets ocarina instrument Id to channelIndex io port 7, which is used
-            // as an index in seq 0 to get the true instrument Id
-            Audio_QueueCmdS8(0x6 << 24 | SEQ_PLAYER_SFX << 16 | 0xD07, sOcarinaInstrumentId - 1);
-            // Sets pitch to io port 5
-            Audio_QueueCmdS8(0x6 << 24 | SEQ_PLAYER_SFX << 16 | 0xD05, sCurOcarinaPitch);
-            Audio_PlaySfxGeneral(NA_SE_OC_OCARINA, &gSfxDefaultPos, 4, &sCurOcarinaBendFreq, &sRelativeOcarinaVolume,
-                                 &gSfxDefaultReverb);
+#ifdef COMBO_BUILD
+            if (Combo_Ocarina_PlayNote(sCurOcarinaPitch, sCurOcarinaVibrato, sCurOcarinaBendFreq,
+                                       sRelativeOcarinaVolume)) {
+            } else
+#endif
+            {
+                // Sets ocarina instrument Id to channelIndex io port 7, which is used
+                // as an index in seq 0 to get the true instrument Id
+                Audio_QueueCmdS8(0x6 << 24 | SEQ_PLAYER_SFX << 16 | 0xD07, sOcarinaInstrumentId - 1);
+                // Sets pitch to io port 5
+                Audio_QueueCmdS8(0x6 << 24 | SEQ_PLAYER_SFX << 16 | 0xD05, sCurOcarinaPitch);
+                Audio_PlaySfxGeneral(NA_SE_OC_OCARINA, &gSfxDefaultPos, 4, &sCurOcarinaBendFreq,
+                                     &sRelativeOcarinaVolume, &gSfxDefaultReverb);
+            }
         } else if ((sPrevOcarinaPitch != OCARINA_PITCH_NONE) && (sCurOcarinaPitch == OCARINA_PITCH_NONE)) {
             // Stops ocarina sound when transitioning from playing to not playing a note
             Audio_StopSfxById(NA_SE_OC_OCARINA);
+            COMBO_OCARINA_STOP_NOTE();
         }
 
+#ifdef COMBO_BUILD
+        if (sCurOcarinaPitch != OCARINA_PITCH_NONE) {
+            Combo_Ocarina_UpdateNote(sCurOcarinaVibrato, sCurOcarinaBendFreq, sRelativeOcarinaVolume);
+        }
+#endif
         GameInteractor_ExecuteOnOcarinaNote(sCurOcarinaPitch, sCurOcarinaBendFreq, sOcarinaInstrumentId);
     }
 }
@@ -2008,6 +2060,7 @@ void AudioOcarina_SetInstrument(u8 ocarinaInstrumentId) {
 
         AudioOcarina_PlayControllerInput(false);
         Audio_StopSfxById(NA_SE_OC_OCARINA);
+        COMBO_OCARINA_STOP_NOTE();
         Audio_SetSfxBanksMute(0);
         sPlaybackState = 0;
         sPlaybackStaffPos = 0;
@@ -2029,6 +2082,7 @@ void AudioOcarina_SetPlaybackSong(s8 songIndexPlusOne, s8 playbackState) {
     if (songIndexPlusOne == 0) {
         sPlaybackState = 0;
         Audio_StopSfxById(NA_SE_OC_OCARINA);
+        COMBO_OCARINA_STOP_NOTE();
         return;
     }
 
@@ -2087,6 +2141,7 @@ void AudioOcarina_PlaybackSong(void) {
                     sPlaybackPitch = OCARINA_PITCH_NONE;
                 } else {
                     Audio_StopSfxById(NA_SE_OC_OCARINA);
+                    COMBO_OCARINA_STOP_NOTE();
                 }
                 return;
             } else {
@@ -2112,6 +2167,9 @@ void AudioOcarina_PlaybackSong(void) {
                 sRelativeNotePlaybackBend = AudioOcarina_BendPitchTwoSemitones(sNotePlaybackBend);
             }
 
+#ifdef COMBO_BUILD
+            Combo_Ocarina_UpdateNote(sNotePlaybackVibrato, sRelativeNotePlaybackBend, sRelativeNotePlaybackVolume);
+#endif
             // No changes in volume, vibrato, or bend between notes
             if ((sPlaybackSong[sPlaybackNotePos].volume == sPlaybackSong[sPlaybackNotePos - 1].volume &&
                  (sPlaybackSong[sPlaybackNotePos].vibrato == sPlaybackSong[sPlaybackNotePos - 1].vibrato) &&
@@ -2132,15 +2190,23 @@ void AudioOcarina_PlaybackSong(void) {
 
                 if (sPlaybackPitch != OCARINA_PITCH_NONE) {
                     sPlaybackStaffPos++;
-                    // Sets ocarina instrument Id to channelIndex io port 7, which is used
-                    // as an index in seq 0 to get the true instrument Id
-                    Audio_QueueCmdS8(0x6 << 24 | SEQ_PLAYER_SFX << 16 | 0xD07, sOcarinaInstrumentId - 1);
-                    // Sets sPlaybackPitch to channelIndex io port 5
-                    Audio_QueueCmdS8(0x6 << 24 | SEQ_PLAYER_SFX << 16 | 0xD05, sPlaybackPitch & 0x3F);
-                    Audio_PlaySfxGeneral(NA_SE_OC_OCARINA, &gSfxDefaultPos, 4, &sRelativeNotePlaybackBend,
-                                         &sRelativeNotePlaybackVolume, &gSfxDefaultReverb);
+#ifdef COMBO_BUILD
+                    if (Combo_Ocarina_PlayNote(sPlaybackPitch & 0x3F, sNotePlaybackVibrato, sRelativeNotePlaybackBend,
+                                               sRelativeNotePlaybackVolume)) {
+                    } else
+#endif
+                    {
+                        // Sets ocarina instrument Id to channelIndex io port 7, which is used
+                        // as an index in seq 0 to get the true instrument Id
+                        Audio_QueueCmdS8(0x6 << 24 | SEQ_PLAYER_SFX << 16 | 0xD07, sOcarinaInstrumentId - 1);
+                        // Sets sPlaybackPitch to channelIndex io port 5
+                        Audio_QueueCmdS8(0x6 << 24 | SEQ_PLAYER_SFX << 16 | 0xD05, sPlaybackPitch & 0x3F);
+                        Audio_PlaySfxGeneral(NA_SE_OC_OCARINA, &gSfxDefaultPos, 4, &sRelativeNotePlaybackBend,
+                                             &sRelativeNotePlaybackVolume, &gSfxDefaultReverb);
+                    }
                 } else {
                     Audio_StopSfxById(NA_SE_OC_OCARINA);
+                    COMBO_OCARINA_STOP_NOTE();
                 }
             }
             sPlaybackNotePos++;

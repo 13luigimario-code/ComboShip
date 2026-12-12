@@ -20,6 +20,13 @@ int Combo_MmSfx_Play(uint16_t mmSfxId, int followPlayer, float footstepPitch);
 // with the actor, and the actor may be gone by the time the sound finishes. Returns 0 as Combo_MmSfx_Play.
 int Combo_MmSfx_PlayAt(uint16_t mmSfxId, const void* projectedPos);
 
+// A transformation mask's instrument (MM's OCARINA_INSTRUMENT_* id): plays OOT's ocarina note (pitch, vibrato,
+// bend, volume) on MM's engine, keeps the held note's bend/vibrato/volume current, and stops it. Note returns 0 if
+// MM's engine isn't available (OOT then plays its own ocarina).
+int Combo_MmOcarina_Note(uint8_t mmInstrumentId, uint8_t pitch, int8_t vibrato, float bend, float volume);
+void Combo_MmOcarina_Update(int8_t vibrato, float bend, float volume);
+void Combo_MmOcarina_Stop(void);
+
 // Stops an MM sound effect that is playing (no-op if MM's engine isn't running in OOT).
 void Combo_MmSfx_StopById(uint16_t mmSfxId);
 
