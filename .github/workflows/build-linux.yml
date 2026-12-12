@@ -24,7 +24,8 @@ jobs:
       # Upstream 2ship's apt-deps.txt set, plus libzip + tools for the ZAPD/o2r pipeline.
       - name: Install dependencies
         run: |
-          sudo apt-get update
+          # Tolerate a failing third-party source on the runner image (see build-artifacts.yml's clang-format step).
+          sudo apt-get update || echo "::warning::apt-get update reported errors; installing from the indexes it got"
           sudo apt-get install -y \
             libusb-dev libusb-1.0-0-dev libsdl2-dev libsdl2-net-dev libpng-dev libglew-dev \
             nlohmann-json3-dev libtinyxml2-dev libspdlog-dev ninja-build \
