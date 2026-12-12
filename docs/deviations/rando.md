@@ -3560,6 +3560,9 @@ Ported from MM's player (`Player_Action_95`, `func_80839A84`, `func_808373A4`) i
   `Combo_Player_IsDekuSpinning`.
 - **Ending.** As MM's `func_8083B2E4` does, a spin that ends while he is still moving goes straight into the run
   (`func_8083C858`, keeping his speed for the next spin); only a spin that ends standing goes to idle.
+- **Landing.** MM's `func_80837134` gives Deku Link a landing branch of his own that skips the rest of the chain, so
+  he never rolls on landing from a height (OOT rolls when the stick is held forward) and always uses the plain landing
+  animation; `Player_Action_8084411C`'s landing does the same for him.
 - Not ported: the Deku Flower dive that MM's `func_80839A84` checks first (OOT has no Deku Flowers).
 
 ## Transformation masks in Ocarina of Time, stage 2c: Deku Link's guard (2026-12-11)

@@ -10158,7 +10158,14 @@ void Player_Action_8084411C(Player* this, PlayState* play) {
         LinkAnimationHeader* anim = GET_PLAYER_ANIM(PLAYER_ANIMGROUP_landing, this->modelAnimType);
         s32 sp3C;
 
-        if (this->stateFlags2 & PLAYER_STATE2_HOPPING) {
+#ifdef COMBO_BUILD
+        if (Combo_IsDeku(this)) {
+            // ComboShip (transformation masks): MM's func_80837134 gives Deku Link a landing branch of his own, which
+            // skips the whole chain below: always the plain landing animation, and never the landing roll (A spins him
+            // once he's down, as anywhere).
+        } else
+#endif
+            if (this->stateFlags2 & PLAYER_STATE2_HOPPING) {
             if (Player_CheckHostileLockOn(this)) {
                 anim = D_80853D4C[this->av1.actionVar1][2];
             } else {
