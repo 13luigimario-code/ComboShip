@@ -319,6 +319,82 @@ extern "C" int Combo_Transform_Form(void) {
     return sForm;
 }
 
+extern "C" ComboInstrumentState* Combo_Transform_InstrumentState(void) {
+    static ComboInstrumentState sState = {};
+    return &sState;
+}
+
+// Routed to MM's archive; even-sized slots keep each path even-aligned (an odd pointer reads as segmented).
+struct alignas(2) InstrumentPath {
+    char s[80];
+};
+
+extern "C" void* Combo_Transform_InstrumentAnim(int which) {
+    static const InstrumentPath kDeku[] = {
+        { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pn_gakkistart" },
+        { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pn_gakkiplay" },
+    };
+    static const InstrumentPath kZora[] = {
+        { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pz_gakkistart" },
+        { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pz_gakkiplay" },
+    };
+    static const InstrumentPath kGoron[] = {
+        { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pg_gakkistart" },
+        { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pg_gakkiplay" },
+        { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pg_gakkiwait" },
+        { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pg_gakkiplayA" }, // OCARINA_BTN_A
+        { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pg_gakkiplayL" }, // OCARINA_BTN_C_DOWN
+        { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pg_gakkiplayD" }, // OCARINA_BTN_C_RIGHT
+        { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pg_gakkiplayU" }, // OCARINA_BTN_C_LEFT
+        { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pg_gakkiplayR" }, // OCARINA_BTN_C_UP
+    };
+    switch (sForm) {
+        case COMBO_FORM_DEKU:
+            return ((which >= 0) && (which < 2)) ? (void*)kDeku[which].s : nullptr;
+        case COMBO_FORM_ZORA:
+            return ((which >= 0) && (which < 2)) ? (void*)kZora[which].s : nullptr;
+        case COMBO_FORM_GORON:
+            return ((which >= 0) && (which < 8)) ? (void*)kGoron[which].s : nullptr;
+        default:
+            return nullptr;
+    }
+}
+
+extern "C" void* Combo_Transform_InstrumentDL(int index) {
+    // MM z_player_lib.c: object_link_nuts_DL_007390 and D_801C0E2C; object_link_goron_DL_00FC18 and D_801C0DF0;
+    // object_link_zora_DL_00E2A0 (guitar) and DL_00E088 (strumming hand).
+    static const InstrumentPath kDeku[] = {
+        { "__OTR__@mm:objects/object_link_nuts/object_link_nuts_DL_007390" },
+        { "__OTR__@mm:objects/object_link_nuts/object_link_nuts_DL_007A28" },
+        { "__OTR__@mm:objects/object_link_nuts/object_link_nuts_DL_0077D0" },
+        { "__OTR__@mm:objects/object_link_nuts/object_link_nuts_DL_007548" },
+        { "__OTR__@mm:objects/object_link_nuts/object_link_nuts_DL_007900" },
+        { "__OTR__@mm:objects/object_link_nuts/object_link_nuts_DL_0076A0" },
+    };
+    static const InstrumentPath kGoron[] = {
+        { "__OTR__@mm:objects/object_link_goron/object_link_goron_DL_00FC18" },
+        { "__OTR__@mm:objects/object_link_goron/object_link_goron_DL_010590" },
+        { "__OTR__@mm:objects/object_link_goron/object_link_goron_DL_010368" },
+        { "__OTR__@mm:objects/object_link_goron/object_link_goron_DL_010140" },
+        { "__OTR__@mm:objects/object_link_goron/object_link_goron_DL_00FF18" },
+        { "__OTR__@mm:objects/object_link_goron/object_link_goron_DL_00FCF0" },
+    };
+    static const InstrumentPath kZora[] = {
+        { "__OTR__@mm:objects/object_link_zora/object_link_zora_DL_00E2A0" },
+        { "__OTR__@mm:objects/object_link_zora/object_link_zora_DL_00E088" },
+    };
+    switch (sForm) {
+        case COMBO_FORM_DEKU:
+            return ((index >= 0) && (index < 6)) ? (void*)kDeku[index].s : nullptr;
+        case COMBO_FORM_GORON:
+            return ((index >= 0) && (index < 6)) ? (void*)kGoron[index].s : nullptr;
+        case COMBO_FORM_ZORA:
+            return ((index >= 0) && (index < 2)) ? (void*)kZora[index].s : nullptr;
+        default:
+            return nullptr;
+    }
+}
+
 extern "C" int Combo_Transform_OcarinaInstrument(void) {
     // MM's OCARINA_INSTRUMENT_* ids (z64ocarina.h), by COMBO_FORM_*.
     static const int kInstruments[COMBO_FORM_MAX] = {

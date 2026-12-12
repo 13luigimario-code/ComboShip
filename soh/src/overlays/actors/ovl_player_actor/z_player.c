@@ -6345,7 +6345,18 @@ s32 Player_ActionHandler_13(Player* this, PlayState* play) {
                     }
                 } else {
                     Player_SetupActionPreserveItemAction(play, this, Player_Action_8084E3C4, 0);
-                    Player_AnimPlayOnceAdjusted(play, this, &gPlayerAnim_link_normal_okarina_start);
+#ifdef COMBO_BUILD
+                    // ComboShip (transformation masks): the form gets its own instrument out (MM D_8085D17C).
+                    if (Combo_Transform_IsTransformed(this) &&
+                        (Combo_Transform_InstrumentAnim(COMBO_INSTRUMENT_ANIM_START) != NULL)) {
+                        Player_AnimPlayOnceAdjusted(
+                            play, this,
+                            (LinkAnimationHeader*)Combo_Transform_InstrumentAnim(COMBO_INSTRUMENT_ANIM_START));
+                    } else
+#endif
+                    {
+                        Player_AnimPlayOnceAdjusted(play, this, &gPlayerAnim_link_normal_okarina_start);
+                    }
                     this->stateFlags2 |= PLAYER_STATE2_OCARINA_PLAYING;
                     Player_SetTurnAroundCamera(play, (this->unk_6A8 != NULL) ? CAM_ITEM_TYPE_91 : CAM_ITEM_TYPE_90);
                     if (this->unk_6A8 != NULL) {
@@ -14898,9 +14909,267 @@ static s16 sWarpSongEntrances[] = {
     ENTR_TEMPLE_OF_TIME_WARP_PAD,
 };
 
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks): Deku, Goron and Zora Link play their instruments as MM's do (MM Player_Action_63,
+// func_808525C4 and func_8085255C with its Deku, Goron and Zora parts): their own animations to get the instrument out,
+// play and put it away, and the pipes, drums and guitar answering each note (drawn in z_player_lib.c). The notes come
+// from OOT's playing staff (msgCtx.ocarinaStaff), whose note count moves on with each one.
+
+// MM D_8085D714: the arm (index into MM's unk_B86: 0 the left arm, 1 the right) that hits each ocarina button's drum.
+static const u8 sComboDrumArm[5] = { 1, 1, 1, 0, 0 };
+// MM D_8085BA08 / D_8085BA20: the limbs of each arm, which take the drum hit's frame.
+static u8 sComboArmLimbs[2][PLAYER_LIMB_MAX];
+static Vec3s sComboArmFrames[2][PLAYER_LIMB_BUF_COUNT];
+
+static LinkAnimationHeader* Combo_Player_InstrumentAnim(s32 which) {
+    return (LinkAnimationHeader*)Combo_Transform_InstrumentAnim(which);
+}
+
+// The form plays its own instrument (Deku, Goron, Zora); COMBO_FORM_HUMAN otherwise (human Link, Fierce Deity).
+static s32 Combo_Player_InstrumentForm(Player* this) {
+    return (Combo_Transform_IsTransformed(this) && (Combo_Player_InstrumentAnim(COMBO_INSTRUMENT_ANIM_START) != NULL))
+               ? Combo_Transform_Form()
+               : COMBO_FORM_HUMAN;
+}
+
+// MM func_80851C40: a played song is being shown (the instrument plays along with it).
+static s32 Combo_Player_InstrumentSongShown(PlayState* play) {
+    return (play->msgCtx.msgMode == MSGMODE_SONG_PLAYED) ||
+           (play->msgCtx.msgMode == MSGMODE_SETUP_DISPLAY_SONG_PLAYED) ||
+           (play->msgCtx.msgMode == MSGMODE_DISPLAY_SONG_PLAYED);
+}
+
+// MM msgCtx.ocarinaButtonIndex: the button of a note that started this frame, or -1.
+static s32 Combo_Player_InstrumentNewNote(PlayState* play) {
+    ComboInstrumentState* st = Combo_Transform_InstrumentState();
+    OcarinaStaff* staff = play->msgCtx.ocarinaStaff;
+    s32 button = -1;
+
+    if ((staff != NULL) && (staff->pos != st->lastStaffPos)) {
+        st->lastStaffPos = staff->pos;
+        if ((staff->pos != 0) && (play->msgCtx.ocarinaMode == OCARINA_MODE_01)) {
+            button = staff->buttonIndex & 0x3F;
+        }
+    }
+    return ((button >= OCARINA_BTN_A) && (button <= OCARINA_BTN_C_UP)) ? button : -1;
+}
+
+// MM func_808525C4: the instrument is out.
+static void Combo_Player_InstrumentReady(PlayState* play, Player* this, s32 form) {
+    ComboInstrumentState* st = Combo_Transform_InstrumentState();
+    s32 i;
+
+    for (i = 0; i < 5; i++) {
+        st->pipeScale[i] = 1.0f;
+        st->drumFrame[i] = 8.0f; // at rest
+    }
+    st->drumFrame[0] = 0.0f; // MM func_80851EAC
+    st->drumBase[0] = st->drumBase[1] = st->drumBase[2] = 1.0f;
+    st->drumArm[0] = st->drumArm[1] = -1;
+    st->strum[0] = st->strum[1] = 0;
+    st->strumTimer = 0;
+    st->lastStaffPos = (play->msgCtx.ocarinaStaff != NULL) ? play->msgCtx.ocarinaStaff->pos : 0;
+
+    if (form == COMBO_FORM_GORON) {
+        Player_AnimPlayLoopAdjusted(play, this, Combo_Player_InstrumentAnim(COMBO_INSTRUMENT_ANIM_WAIT));
+    } else {
+        // MM Player_Anim_PlayOnceFreeze: the playing animation's first frame, held until a note.
+        LinkAnimation_Change(play, &this->skelAnime, Combo_Player_InstrumentAnim(COMBO_INSTRUMENT_ANIM_PLAY), 1.0f,
+                             0.0f, 0.0f, ANIMMODE_ONCE, 0.0f);
+    }
+}
+
+// MM func_80851D30: Deku Link's pipes.
+static void Combo_Player_DekuPipes(PlayState* play, Player* this, s32 note) {
+    ComboInstrumentState* st = Combo_Transform_InstrumentState();
+    s32 i;
+
+    if (Combo_Player_InstrumentSongShown(play)) {
+        // MM D_801C03A0 (100 / 120 / 90 / 93% at frames 0 / 2 / 6 / 7), all pipes together.
+        static const f32 sKeys[][2] = { { 0, 1.0f }, { 2, 1.2f }, { 6, 0.9f }, { 7, 0.93f } };
+        f32 frame = this->skelAnime.curFrame;
+        f32 scale = sKeys[3][1];
+
+        if (this->skelAnime.mode != ANIMMODE_LOOP) {
+            Player_AnimPlayLoopAdjusted(play, this, Combo_Player_InstrumentAnim(COMBO_INSTRUMENT_ANIM_PLAY));
+        }
+        for (i = 1; i < 4; i++) {
+            if (frame <= sKeys[i][0]) {
+                scale = LERP(sKeys[i - 1][1], sKeys[i][1], (frame - sKeys[i - 1][0]) / (sKeys[i][0] - sKeys[i - 1][0]));
+                break;
+            }
+        }
+        for (i = 0; i < 5; i++) {
+            st->pipeScale[i] = scale;
+        }
+    } else if (play->msgCtx.ocarinaMode == OCARINA_MODE_01) {
+        if (note >= 0) {
+            st->pipeScale[note] = 1.2f;
+            Player_AnimPlayOnceAdjusted(play, this, Combo_Player_InstrumentAnim(COMBO_INSTRUMENT_ANIM_PLAY));
+        } else {
+            for (i = 0; i < 5; i++) {
+                Math_StepToF(&st->pipeScale[i], 1.0f, 0.04f);
+            }
+        }
+    }
+}
+
+// MM func_808521E0 with func_80851EC8 / func_80851F18: Goron Link's drums. Each hit plays the arm's hit animation on
+// that arm's limbs over the waiting pose, and swells its drum.
+static void Combo_Player_GoronDrums(PlayState* play, Player* this, s32 note) {
+    ComboInstrumentState* st = Combo_Transform_InstrumentState();
+    s32 arm;
+    s32 i;
+
+    if (Combo_Player_InstrumentSongShown(play)) {
+        // MM D_801C0490: the drums bounce along with the song.
+        static const s16 sKeys[][4] = {
+            { 0, 100, 100, 100 },  { 1, 100, 100, 100 },  { 2, 90, 100, 105 },  { 4, 110, 100, 100 },
+            { 5, 90, 100, 105 },   { 6, 100, 100, 100 },  { 7, 90, 100, 105 },  { 8, 100, 100, 100 },
+            { 9, 90, 100, 105 },   { 10, 100, 100, 100 }, { 11, 90, 100, 105 }, { 12, 110, 100, 100 },
+            { 13, 100, 100, 100 }, { 14, 90, 100, 105 },  { 15, 90, 100, 105 }, { 17, 100, 100, 100 },
+        };
+        f32 frame = this->skelAnime.curFrame;
+        s32 k = ARRAY_COUNT(sKeys) - 1;
+        f32 t = 1.0f;
+
+        if (this->skelAnime.animation != Combo_Player_InstrumentAnim(COMBO_INSTRUMENT_ANIM_PLAY)) {
+            Player_AnimPlayLoopAdjusted(play, this, Combo_Player_InstrumentAnim(COMBO_INSTRUMENT_ANIM_PLAY));
+        }
+        for (i = 1; i < ARRAY_COUNT(sKeys); i++) {
+            if (frame <= sKeys[i][0]) {
+                k = i;
+                t = (frame - sKeys[i - 1][0]) / (f32)(sKeys[i][0] - sKeys[i - 1][0]);
+                break;
+            }
+        }
+        for (i = 0; i < 3; i++) {
+            st->drumBase[i] = LERP((f32)sKeys[(k > 0) ? (k - 1) : 0][1 + i], (f32)sKeys[k][1 + i], t) * 0.01f;
+        }
+        return;
+    }
+    if (play->msgCtx.ocarinaMode != OCARINA_MODE_01) {
+        return;
+    }
+    if (note >= 0) {
+        st->drumArm[sComboDrumArm[note]] = note;
+        st->drumFrame[note] = 3.0f;
+    }
+    if (!sComboArmLimbs[0][PLAYER_LIMB_L_SHOULDER]) {
+        sComboArmLimbs[0][PLAYER_LIMB_L_SHOULDER] = sComboArmLimbs[0][PLAYER_LIMB_L_FOREARM] =
+            sComboArmLimbs[0][PLAYER_LIMB_L_HAND] = true;
+        sComboArmLimbs[1][PLAYER_LIMB_R_SHOULDER] = sComboArmLimbs[1][PLAYER_LIMB_R_FOREARM] =
+            sComboArmLimbs[1][PLAYER_LIMB_R_HAND] = true;
+    }
+    for (arm = 0; arm < 2; arm++) {
+        s32 drum = st->drumArm[arm];
+
+        if (drum >= 0) {
+            AnimationContext_SetLoadFrame(play, Combo_Player_InstrumentAnim(COMBO_INSTRUMENT_ANIM_HIT + drum),
+                                          (s32)st->drumFrame[drum], this->skelAnime.limbCount, sComboArmFrames[arm]);
+            AnimationContext_SetCopyTrue(play, this->skelAnime.limbCount, this->skelAnime.jointTable,
+                                         sComboArmFrames[arm], sComboArmLimbs[arm]);
+        }
+    }
+    for (i = 0; i < 5; i++) {
+        st->drumFrame[i] += 1.0f;
+        if (st->drumFrame[i] >= 9.0f) {
+            st->drumFrame[i] = 8.0f;
+            if (st->drumArm[0] == i) {
+                st->drumArm[0] = -1;
+            } else if (st->drumArm[1] == i) {
+                st->drumArm[1] = -1;
+            }
+        }
+    }
+}
+
+// MM func_80852290: Zora Link's guitar. The stick tilts him and the guitar; each note strums for 8 frames.
+static void Combo_Player_ZoraGuitar(PlayState* play, Player* this, s32 note) {
+    ComboInstrumentState* st = Combo_Transform_InstrumentState();
+
+    if (Combo_Player_InstrumentSongShown(play)) {
+        if (this->skelAnime.mode != ANIMMODE_LOOP) {
+            Player_AnimPlayLoopAdjusted(play, this, Combo_Player_InstrumentAnim(COMBO_INSTRUMENT_ANIM_PLAY));
+        }
+        st->strumTimer = 8;
+    } else {
+        Input* input = &play->state.input[0];
+        f32 stickX = input->rel.stick_x;
+        f32 stickY = input->rel.stick_y;
+        f32 magnitude = sqrtf(SQ(stickX) + SQ(stickY));
+        s16 angle = 0;
+        s16 rotX;
+
+        if ((play->msgCtx.ocarinaMode == OCARINA_MODE_01) && (note >= 0)) {
+            Player_AnimPlayOnceAdjusted(play, this, Combo_Player_InstrumentAnim(COMBO_INSTRUMENT_ANIM_PLAY));
+            st->strumTimer = 8;
+        }
+
+        // MM Lib_GetControlStickData.
+        magnitude = CLAMP_MAX(magnitude, 60.0f);
+        if (magnitude > 0.0f) {
+            angle = Math_Atan2S(stickY, -stickX);
+        }
+        if ((s16)(angle + 0x4000) < 0) {
+            angle -= 0x8000;
+            magnitude = -magnitude;
+        }
+        angle = CLAMP(angle, -0x1F40, 0x2EE0);
+
+        rotX = (s16)(magnitude * -100.0f);
+        rotX = CLAMP_MAX(rotX, 0xFA0);
+        Math_SmoothStepToS(&this->upperLimbRot.x, rotX, 4, 0x7D0, 0);
+        Math_SmoothStepToS(&this->upperLimbRot.y, angle, 4, 0x7D0, 0);
+        this->headLimbRot.x = -this->upperLimbRot.x;
+        this->unk_6AE_rotFlags |= UNK6AE_ROT_HEAD_X | UNK6AE_ROT_UPPER_X | UNK6AE_ROT_UPPER_Y;
+    }
+
+    if (DECR(st->strumTimer) != 0) {
+        st->strum[0] += (s16)(this->upperLimbRot.x * 2.5f);
+        st->strum[1] += (s16)(this->upperLimbRot.y * 3.0f);
+    } else {
+        st->strum[0] = 0;
+        st->strum[1] = 0;
+    }
+}
+
+// MM func_8085255C.
+static void Combo_Player_InstrumentUpdate(PlayState* play, Player* this, s32 form) {
+    s32 note = Combo_Player_InstrumentNewNote(play);
+
+    if (form == COMBO_FORM_DEKU) {
+        Combo_Player_DekuPipes(play, this, note);
+    } else if (form == COMBO_FORM_GORON) {
+        Combo_Player_GoronDrums(play, this, note);
+    } else if (form == COMBO_FORM_ZORA) {
+        Combo_Player_ZoraGuitar(play, this, note);
+    }
+}
+#endif
+
 void Player_Action_8084E3C4(Player* this, PlayState* play) {
-    if (LinkAnimation_Update(play, &this->skelAnime)) {
-        Player_AnimPlayLoopAdjusted(play, this, &gPlayerAnim_link_normal_okarina_swing);
+    s32 animDone = LinkAnimation_Update(play, &this->skelAnime);
+#ifdef COMBO_BUILD
+    s32 comboForm = Combo_Player_InstrumentForm(this);
+
+    if (comboForm != COMBO_FORM_HUMAN) {
+        // Only the getting-out animation's end readies the instrument (MM Player_Action_63): the notes' own
+        // animations end too.
+        animDone = animDone && (this->av2.actionVar2 == 0) &&
+                   (this->skelAnime.animation == Combo_Player_InstrumentAnim(COMBO_INSTRUMENT_ANIM_START));
+    }
+#endif
+
+    if (animDone) {
+#ifdef COMBO_BUILD
+        if (comboForm != COMBO_FORM_HUMAN) {
+            Combo_Player_InstrumentReady(play, this, comboForm);
+        } else
+#endif
+        {
+            Player_AnimPlayLoopAdjusted(play, this, &gPlayerAnim_link_normal_okarina_swing);
+        }
         this->av2.actionVar2 = 1;
         if (this->stateFlags2 & (PLAYER_STATE2_NEAR_OCARINA_ACTOR | PLAYER_STATE2_PLAY_FOR_ACTOR)) {
             this->stateFlags2 |= PLAYER_STATE2_ATTEMPT_PLAY_FOR_ACTOR;
@@ -14914,6 +15183,12 @@ void Player_Action_8084E3C4(Player* this, PlayState* play) {
         return;
     }
 
+#ifdef COMBO_BUILD
+    if (comboForm != COMBO_FORM_HUMAN) {
+        Combo_Player_InstrumentUpdate(play, this, comboForm);
+    }
+#endif
+
     if (play->msgCtx.ocarinaMode == OCARINA_MODE_04) {
         func_8005B1A4(Play_GetCamera(play, 0));
 
@@ -14924,7 +15199,19 @@ void Player_Action_8084E3C4(Player* this, PlayState* play) {
             this->naviActor->textId = -this->naviTextId;
             Player_StartTalking(play, this->talkActor);
         } else if (!Player_ActionHandler_13(this, play)) {
-            func_8083A098(this, &gPlayerAnim_link_normal_okarina_end, play);
+#ifdef COMBO_BUILD
+            if (comboForm != COMBO_FORM_HUMAN) {
+                // MM: the getting-out animation, backwards, puts the instrument away.
+                LinkAnimationHeader* comboStart = Combo_Player_InstrumentAnim(COMBO_INSTRUMENT_ANIM_START);
+
+                func_8083A060(this, play);
+                LinkAnimation_Change(play, &this->skelAnime, comboStart, -PLAYER_ANIM_ADJUSTED_SPEED,
+                                     Animation_GetLastFrame(comboStart), 0.0f, ANIMMODE_ONCE, 0.0f);
+            } else
+#endif
+            {
+                func_8083A098(this, &gPlayerAnim_link_normal_okarina_end, play);
+            }
         }
 
         this->stateFlags2 &=
