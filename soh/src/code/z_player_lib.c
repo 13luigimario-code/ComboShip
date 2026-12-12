@@ -1931,12 +1931,71 @@ Vec3f sLeftRightFootLimbModelFootPos[] = {
     { 200.0f, 200.0f, 0.0f },
 };
 
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks): MM's func_80124618, a scale keyed by animation frame (percent per axis), linear in
+// between; frames past the last key hold it.
+typedef struct {
+    s16 frame;
+    Vec3s scale;
+} ComboScaleKey;
+
+static void Combo_ScaleFromKeys(const ComboScaleKey* keys, s32 count, f32 frame, Vec3f* out) {
+    s32 i = 1;
+    f32 t;
+
+    if (frame >= keys[count - 1].frame) {
+        out->x = keys[count - 1].scale.x * 0.01f;
+        out->y = keys[count - 1].scale.y * 0.01f;
+        out->z = keys[count - 1].scale.z * 0.01f;
+        return;
+    }
+    while ((i < count - 1) && (keys[i].frame < frame)) {
+        i++;
+    }
+    t = (frame - keys[i - 1].frame) / (f32)(keys[i].frame - keys[i - 1].frame);
+    out->x = LERP((f32)keys[i - 1].scale.x, (f32)keys[i].scale.x, t) * 0.01f;
+    out->y = LERP((f32)keys[i - 1].scale.y, (f32)keys[i].scale.y, t) * 0.01f;
+    out->z = LERP((f32)keys[i - 1].scale.z, (f32)keys[i].scale.z, t) * 0.01f;
+}
+
+// ComboShip (transformation masks): Deku Link's guard closes leaves over his head as he crouches (MM
+// Player_PostLimbDrawGameplay, PLAYER_LIMB_HEAD: object_link_nuts_DL_00A348 scaled by D_801C0410 along pn_gurd).
+static void Combo_Player_DrawDekuGuardLeaves(PlayState* play, Player* this) {
+    static const ComboScaleKey sKeys[] = {
+        { 0, { 0, 0, 0 } },
+        { 2, { 80, 110, 80 } },
+        { 3, { 100, 100, 100 } },
+    };
+    static const ALIGN_ASSET(2) char sLeavesDL[] = "__OTR__@mm:objects/object_link_nuts/object_link_nuts_DL_00A348";
+    Vec3f scale;
+
+    Combo_ScaleFromKeys(sKeys, ARRAY_COUNT(sKeys), this->skelAnime.curFrame, &scale);
+
+    OPEN_DISPS(play->state.gfxCtx);
+
+    Matrix_Push();
+    Matrix_Scale(scale.x, scale.y, scale.z, MTXMODE_APPLY);
+    gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+    gSPDisplayList(POLY_OPA_DISP++, (Gfx*)sLeavesDL);
+    Matrix_Pop();
+
+    CLOSE_DISPS(play->state.gfxCtx);
+}
+#endif
+
 void Player_PostLimbDrawGameplay(PlayState* play, s32 limbIndex, Gfx** dList, Vec3s* rot, void* thisx) {
     Player* this = (Player*)thisx;
 
     if (*dList != NULL) {
         Matrix_MultVec3f(&sZeroVec, D_80160000);
     }
+
+#ifdef COMBO_BUILD
+    if ((limbIndex == PLAYER_LIMB_HEAD) && (this->actor.scale.y >= 0.0f) && (*dList != NULL) &&
+        Combo_Player_IsDekuGuarding(this)) {
+        Combo_Player_DrawDekuGuardLeaves(play, this);
+    }
+#endif
 
     if (limbIndex == PLAYER_LIMB_L_HAND) {
         MtxF sp14C;

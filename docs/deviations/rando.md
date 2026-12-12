@@ -3577,5 +3577,8 @@ and a hard cylinder around him blocks hits. Ported under `COMBO_BUILD` in `z_pla
   cylinder at his feet and his body cylinder shrinks to it, as in MM. A hit it bounces counts as blocked: no damage, no
   recoil animation, pushed back at -18 (MM pushes Goron/Deku back too). OOT's shield quad is not used for him
   (`Player_UpdateShieldCollider` returns early).
+- **Leaves.** As he crouches, leaves close over his head: MM draws `object_link_nuts_DL_00A348` at the head limb,
+  scaled by `D_801C0410` (0 at frame 0, 80/110/80% at frame 2, full from frame 3) along pn_gurd, both ways; so does
+  `Player_PostLimbDrawGameplay` here (`Combo_Player_IsDekuGuarding`; not in first person, where the head isn't drawn).
 - Not reachable for him: OOT's raised-shield upper-body pose while Z-targeting (`func_80834758`) and the crouch stab
   (`func_808428D8`), neither of which MM's Deku Link has.
