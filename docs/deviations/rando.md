@@ -3548,4 +3548,9 @@ Ported from MM's player (`Player_Action_95`, `func_80839A84`, `func_808373A4`) i
   only during the spin and put back to OOT's own (radius 12, no attack) when the action changes
   (`Player_SetupAction`), as MM's `Player_SetAction` resets it.
 - **Last hop.** The fifth water hop ends in the same spin, turning in the air (MM `func_808373F8` / `Player_Action_25`).
+- **Smooth turning above 20 fps.** SoH's frame interpolation snaps any turn wider than 90 degrees in one frame, and
+  the spin starts at about 110 degrees a frame, so it looked choppy. 2ship widens the cut-off to 0x5700 (~123 degrees)
+  for the player's matrix while Deku Link spins (`FrameInterpolation_InterpolateWiderAngles`, called from `Actor_Draw`);
+  the same function is ported into SoH's `frame_interpolation.cpp`, and `Actor_Draw` calls it under `COMBO_BUILD` during
+  the spin and the last hop's spin (`Combo_Player_IsDekuSpinning`).
 - Not ported: the Deku Flower dive that MM's `func_80839A84` checks first (OOT has no Deku Flowers).

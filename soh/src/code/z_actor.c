@@ -18,6 +18,9 @@
 #include "soh/ActorDB.h"
 #include "soh/OTRGlobals.h"
 #include "soh/ShipUtils.h"
+#ifdef COMBO_BUILD
+#include "soh/Enhancements/combo/ComboTransform.h"
+#endif
 
 #include <string.h>
 #include <stdlib.h>
@@ -2767,6 +2770,13 @@ void Actor_Draw(PlayState* play, Actor* actor) {
                    (actor->flags & ACTOR_FLAG_IGNORE_POINTLIGHTS) ? NULL : &actor->world.pos);
     Lights_Draw(lights, play->state.gfxCtx);
 
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks; 2ship's Actor_Draw): Deku Link's spin turns more than 90 degrees a frame, so
+    // let interpolation follow it instead of snapping.
+    if ((actor->id == ACTOR_PLAYER) && Combo_Player_IsDekuSpinning((Player*)actor)) {
+        FrameInterpolation_InterpolateWiderAngles();
+    }
+#endif
     FrameInterpolation_RecordActorPosRotMatrix();
     if (actor->flags & ACTOR_FLAG_IGNORE_QUAKE) {
         Matrix_SetTranslateRotateYXZ(

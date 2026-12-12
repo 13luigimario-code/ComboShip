@@ -55,6 +55,9 @@ void* Combo_Transform_DoorAnim(struct Player* player, int left, int* adultDoor);
 const short* Combo_Transform_BootData(struct Player* player);
 // Player_DrawImpl, after OOT's eye and mouth segments: the form's own (Goron and Zora faces are textures).
 void Combo_Transform_SetupDraw(struct PlayState* play, void* playerData, int eyeIndex, int mouthIndex);
+// Actor_Draw (defined in z_player.c): Deku Link is spinning (the spin action or the last water hop's spin), so frame
+// interpolation should follow turns wider than 90 degrees (2ship does the same).
+int Combo_Player_IsDekuSpinning(struct Player* player);
 
 #ifdef __cplusplus
 }
