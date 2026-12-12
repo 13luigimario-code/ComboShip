@@ -41,6 +41,22 @@
 static void Combo_Deku_ResetSpinCylinder(Player* this);
 static s32 Combo_Deku_TrySpin(PlayState* play, Player* this);
 static s32 Combo_IsDeku(Player* this);
+// ComboShip (transformation masks): the forms hold up what they get with MM's animations: Deku Link his own (pn_getA /
+// pn_getB), the others MM's link_demo_get_itemA / B (routed to MM's archive). Human Link keeps OOT's. Even-sized
+// slots keep each path even-aligned.
+static const ALIGN_ASSET(2) char sComboGetItemAnims[2][2][72] = {
+    { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_link_demo_get_itemA",
+      "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_link_demo_get_itemB" },
+    { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pn_getA", "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pn_getB" },
+};
+#define PLAYER_GET_ITEM_ANIM(this, b)                                                        \
+    (Combo_Transform_IsTransformed(this)                                                     \
+         ? (LinkAnimationHeader*)sComboGetItemAnims[Combo_IsDeku(this) ? 1 : 0][(b) ? 1 : 0] \
+         : ((b) ? &gPlayerAnim_link_demo_get_itemB : &gPlayerAnim_link_demo_get_itemA))
+#else
+#define PLAYER_GET_ITEM_ANIM(this, b) ((b) ? &gPlayerAnim_link_demo_get_itemB : &gPlayerAnim_link_demo_get_itemA)
+#endif
+#ifdef COMBO_BUILD
 // ComboShip (transformation masks): Deku Link's guard (MM's Deku R: pn_gurd and a hard cylinder in place of a shield).
 static ColliderCylinder sComboDekuGuardCylinder;
 static const ALIGN_ASSET(2) char sComboDekuGuardAnim[] = "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pn_gurd";
@@ -7850,7 +7866,7 @@ s32 Player_ActionHandler_2(Player* this, PlayState* play) {
 
                     if (!(this->stateFlags2 & PLAYER_STATE2_UNDERWATER) || (this->currentBoots == PLAYER_BOOTS_IRON)) {
                         Player_SetupWaitForPutAway(play, this, func_8083A434);
-                        Player_AnimPlayOnceAdjusted(play, this, &gPlayerAnim_link_demo_get_itemB);
+                        Player_AnimPlayOnceAdjusted(play, this, PLAYER_GET_ITEM_ANIM(this, true));
                         Player_SetTurnAroundCamera(play, CAM_ITEM_TYPE_9);
                     }
 
@@ -7892,10 +7908,19 @@ s32 Player_ActionHandler_2(Player* this, PlayState* play) {
                         PLAYER_STATE1_GETTING_ITEM | PLAYER_STATE1_CARRYING_ACTOR | PLAYER_STATE1_IN_CUTSCENE;
                     func_8083AE40(this, giEntry.objectId);
 
+                    f32 chestDist = 29.4343f;
+#ifdef COMBO_BUILD
+                    // ComboShip (transformation masks): each form stands where its own chest animation expects (MM
+                    // sPlayerAgeProperties unk_9C, by COMBO_FORM_*).
+                    static const f32 sComboChestDist[COMBO_FORM_MAX] = { 29.4343f, 33.0f, 42.0f, 36.0f, 44.15145f };
+                    if (Combo_Transform_IsTransformed(this)) {
+                        chestDist = sComboChestDist[Combo_Transform_Form()];
+                    }
+#endif
                     this->actor.world.pos.x =
-                        chest->dyna.actor.world.pos.x - (Math_SinS(chest->dyna.actor.shape.rot.y) * 29.4343f);
+                        chest->dyna.actor.world.pos.x - (Math_SinS(chest->dyna.actor.shape.rot.y) * chestDist);
                     this->actor.world.pos.z =
-                        chest->dyna.actor.world.pos.z - (Math_CosS(chest->dyna.actor.shape.rot.y) * 29.4343f);
+                        chest->dyna.actor.world.pos.z - (Math_CosS(chest->dyna.actor.shape.rot.y) * chestDist);
                     this->yaw = this->actor.shape.rot.y = chest->dyna.actor.shape.rot.y;
                     func_80832224(this);
 
@@ -14978,9 +15003,9 @@ void Player_Action_8084E6D4(Player* this, PlayState* play) {
             }
 
             if (this->skelAnime.animation == &gPlayerAnim_link_normal_box_kick) {
-                Player_AnimPlayOnceAdjusted(play, this, &gPlayerAnim_link_demo_get_itemB);
+                Player_AnimPlayOnceAdjusted(play, this, PLAYER_GET_ITEM_ANIM(this, true));
             } else {
-                Player_AnimPlayOnceAdjusted(play, this, &gPlayerAnim_link_demo_get_itemA);
+                Player_AnimPlayOnceAdjusted(play, this, PLAYER_GET_ITEM_ANIM(this, false));
             }
 
             this->av2.actionVar2 = 2;
@@ -14988,15 +15013,37 @@ void Player_Action_8084E6D4(Player* this, PlayState* play) {
         }
     } else {
         if (this->av2.actionVar2 == 0) {
+#ifdef COMBO_BUILD
+            // ComboShip (transformation masks): MM's chest sounds go by form: Deku Link has his own (D_8085D74C), the
+            // other forms none (MM plays D_8085D73C for human Link only).
+            if (Combo_Transform_IsTransformed(this)) {
+                static AnimSfxEntry sComboDekuChestSfx[] = {
+                    { NA_SE_VO_LI_AUTO_JUMP, ANIMSFX_DATA(ANIMSFX_TYPE_VOICE, 13) },
+                    { 0, ANIMSFX_DATA(ANIMSFX_TYPE_JUMPING, 13) },
+                    { 0, ANIMSFX_DATA(ANIMSFX_TYPE_LANDING, 73) },
+                    { 0, -ANIMSFX_DATA(ANIMSFX_TYPE_LANDING, 120) },
+                };
+                if (Combo_IsDeku(this)) {
+                    Player_ProcessAnimSfxList(this, sComboDekuChestSfx);
+                }
+                return;
+            }
+#endif
             if (!LINK_IS_ADULT) {
                 Player_ProcessAnimSfxList(this, D_808549E0);
             }
             return;
         }
 
-        if (this->skelAnime.animation == &gPlayerAnim_link_demo_get_itemB) {
+        if (this->skelAnime.animation == PLAYER_GET_ITEM_ANIM(this, true)) {
             Math_ScaledStepToS(&this->actor.shape.rot.y, Camera_GetCamDirYaw(GET_ACTIVE_CAM(play)) + 0x8000, 4000);
         }
+#ifdef COMBO_BUILD
+        else if (Combo_IsDeku(this) && (this->skelAnime.animation == PLAYER_GET_ITEM_ANIM(this, false)) &&
+                 LinkAnimation_OnFrame(&this->skelAnime, 10.0f)) {
+            Player_PlayLandingSfx(this); // MM: pn_getA lands on frame 10
+        }
+#endif
 
         if (LinkAnimation_OnFrame(&this->skelAnime, 21.0f)) {
             func_808332F4(this, play);

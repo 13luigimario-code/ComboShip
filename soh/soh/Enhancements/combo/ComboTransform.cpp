@@ -343,6 +343,19 @@ extern "C" PlayerAgeProperties* Combo_Transform_AgeProperties(Player* player, Pl
     static_assert(offsetof(PlayerAgeProperties, unk_92) - offsetof(PlayerAgeProperties, unk_44) == 39 * sizeof(s16),
                   "13 vectors before the sound offsets");
     memcpy(&sFormProperties.unk_44, kSizes[sForm].v, sizeof(kSizes[sForm].v));
+    // The form's own chest-opening animation (MM sPlayerAgeProperties openChestAnim, routed to MM's archive; an
+    // even-aligned path, as the other paths here).
+    struct alignas(2) AnimPath {
+        char s[72];
+    };
+    static const AnimPath kChestAnims[COMBO_FORM_MAX] = {
+        {},
+        { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pn_Tbox_open" },
+        { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pg_Tbox_open" },
+        { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pz_Tbox_open" },
+        { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_link_demo_Tbox_open" },
+    };
+    sFormProperties.unk_98 = (LinkAnimationHeader*)kChestAnims[sForm].s;
     return &sFormProperties;
 }
 
