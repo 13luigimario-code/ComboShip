@@ -3589,3 +3589,32 @@ and a hard cylinder around him blocks hits. Ported under `COMBO_BUILD` in `z_pla
   `Player_PostLimbDrawGameplay` here (`Combo_Player_IsDekuGuarding`; not in first person, where the head isn't drawn).
 - Not reachable for him: OOT's raised-shield upper-body pose while Z-targeting (`func_80834758`) and the crouch stab
   (`func_808428D8`), neither of which MM's Deku Link has.
+
+## Transformation masks in Ocarina of Time, stage 2d: Deku Link's bubble (2026-12-12)
+
+MM's Deku Link blows bubbles with B: his Deku Nut item action runs the bow's aim / hold / fire flow, and EnArrow's
+`ARROW_TYPE_DEKU_BUBBLE` is the bubble. Ported under `COMBO_BUILD`:
+
+- **B** (`Player_ProcessItemButtons`): for Deku Link, B is OOT's Slingshot item action (`ITEM_SLINGSHOT`), whose
+  upper-body flow is the one MM changes for him. It is taken in hand at once, without OOT's arm animations, and the
+  press that does it starts blowing (`Player_UseItem`); it holds nothing in his hands (`Player_ActionToModelGroup`:
+  `PLAYER_MODELGROUP_DEFAULT`, as MM's `PLAYER_IA_DEKU_NUT`), and OOT's "item not on any button" put-away leaves it
+  alone. Any held item is put away across a change of form, both ways (`Player_ComboRebuildModel`).
+- **Aim / hold / fire**, MM's Deku changes in each step (`func_80834380` = MM `func_808305BC`, `func_8083442C` =
+  `func_808306F8`, `func_808351D4` = `Player_UpperAction_7`, `func_808353D8` = `Player_UpperAction_8`,
+  `func_808350A4` = `func_80831194`): each bubble takes 2 magic as it starts (`Magic_RequestChange`, no ammo), there is
+  no draw sound, his own `pn_tamahakidf` / `pn_tamahaki` animations (routed from MM's archive) stand in for the bow's
+  and no upper-body tilt, the next bubble waits for the blow to finish, and without magic letting go fizzles (MM's
+  `NA_SE_PL_DEKUNUTS_MISS_FIRE`). Aiming is OOT's (first person unless Z-targeting), as MM's.
+- **Drawing him**: the bubble sits at his mouth (head limb, MM's offset) and he leans back as it grows (upper limb,
+  bubble size x -470), as MM's `z_player_lib`.
+- **The bubble** (`ARROW_COMBO_DEKU_BUBBLE` = 11 in OOT's EnArrow, handled in functions of its own so OOT's
+  `ARROW_SEED`/`ARROW_NUT` range checks never see it; fields added to `EnArrow` under `COMBO_BUILD`): it grows to full
+  size while held and gives out on its own after 20 frames at full size; let go, it flies slower the bigger it is,
+  wobbling and shrinking, and pops when it shrinks away, hits something or touches a wall; something hard (but not a
+  torch) bounces it back harmlessly. It hits as OOT's Slingshot seed (`DMG_SLINGSHOT`, MM's damage 2: OOT has no
+  bubble damage; OoTMM pairs the two the other way round). MM's models (gameplay_keep DLs `06F380`, `06F9F0`,
+  `06FAE0`), refracting a copy of the frame as 2Ship does (`FB_WriteFramebufferSliceToCPU`, segment 0x0F), and MM's
+  sounds (breath, blow, flight, pop) through MM's engine, placed at the bubble with the new `Combo_MmSfx_PlayAt`.
+- Not ported: MM's water splash for a bubble entering water (`func_8088AA98`, which OOT's EnArrow has no counterpart
+  for) and its splash on walls (`EffectSsSbn`, no OOT effect). B still shows his sword's icon.

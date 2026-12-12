@@ -46,6 +46,13 @@ static ColliderCylinder sComboDekuGuardCylinder;
 static const ALIGN_ASSET(2) char sComboDekuGuardAnim[] = "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pn_gurd";
 #define COMBO_MM_SE_PL_CHANGE_ARMS 0x835
 #define COMBO_MM_SE_IT_SHIELD_REMOVE 0x1826
+// ComboShip (transformation masks): Deku Link's bubble. B uses OOT's Slingshot item action (its aim / hold / fire
+// upper-body flow is MM's for Deku Link's bubble), with MM's Deku changes in each step.
+static const ALIGN_ASSET(2) char sComboDekuBlowAnim[] = "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pn_tamahaki";
+static const ALIGN_ASSET(2) char sComboDekuBlowReadyAnim[] =
+    "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pn_tamahakidf";
+#define COMBO_MM_SE_PL_DEKUNUTS_MISS_FIRE 0x9BF
+#define COMBO_DEKU_BUBBLE_MAGIC 2 // MM sMagicArrowCosts[ARROW_MAGIC_DEKU_BUBBLE]
 void func_8083DF68(Player* this, f32 arg1, s16 arg2);
 #endif
 
@@ -2584,6 +2591,10 @@ void Player_ProcessItemButtons(Player* this, PlayState* play) {
                     hasOnDpad |= Player_ItemIsInUse(this, DPAD_ITEM(buttonIndex));
                 }
             }
+#ifdef COMBO_BUILD
+            // ComboShip (transformation masks): Deku Link's bubble is on B though B shows his sword.
+            hasOnDpad |= Combo_IsDeku(this) && (this->itemAction == PLAYER_IA_SLINGSHOT);
+#endif
             if (!Player_ItemIsInUse(this, B_BTN_ITEM) && !Player_ItemIsInUse(this, C_BTN_ITEM(0)) &&
                 !Player_ItemIsInUse(this, C_BTN_ITEM(1)) && !Player_ItemIsInUse(this, C_BTN_ITEM(2)) && !hasOnDpad) {
                 if (GameInteractor_Should(VB_PUTAWAY_BECAUSE_DISABLED_ITEM_BUTTONS, true)) {
@@ -2601,6 +2612,13 @@ void Player_ProcessItemButtons(Player* this, PlayState* play) {
 
         item = Player_GetItemOnButton(play, i);
         GameInteractor_Should(VB_OVERRIDE_BUTTON_ITEM_USED, true, &i, this, &item);
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): Deku Link's B blows bubbles (MM: B is his Deku Nut item action, which is
+        // the bow's flow with a bubble); OOT's Slingshot item action carries it.
+        if ((i == 0) && Combo_IsDeku(this)) {
+            item = ITEM_SLINGSHOT;
+        }
+#endif
 
         if (item >= ITEM_NONE_FE) {
             for (i = 0; i < ARRAY_COUNT(sItemButtons); i++) {
@@ -2610,6 +2628,11 @@ void Player_ProcessItemButtons(Player* this, PlayState* play) {
             }
 
             item = Player_GetItemOnButton(play, i);
+#ifdef COMBO_BUILD
+            if ((i == 0) && Combo_IsDeku(this)) {
+                item = ITEM_SLINGSHOT; // B held: still blowing
+            }
+#endif
 
             if ((item < ITEM_NONE_FE) && (Player_ItemToItemAction(item) == this->heldItemAction)) {
                 sHeldItemButtonIsHeldDown = true;
@@ -2689,6 +2712,14 @@ void Player_UpdateItems(Player* this, PlayState* play) {
 
 // Determine projectile type for bow or slingshot
 s32 func_80834380(PlayState* play, Player* this, s32* itemPtr, s32* typePtr) {
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): Deku Link's bubble costs magic, not ammo (MM func_808305BC).
+    if (Combo_IsDeku(this)) {
+        *itemPtr = ITEM_SLINGSHOT;
+        *typePtr = ARROW_COMBO_DEKU_BUBBLE;
+        return (gSaveContext.isMagicAcquired && (gSaveContext.magic >= COMBO_DEKU_BUBBLE_MAGIC)) ? 1 : 0;
+    }
+#endif
     bool useBow = LINK_IS_ADULT;
     if (CVarGetInteger(CVAR_ENHANCEMENT("BowSlingshotAmmoFix"), 0)) {
         useBow = this->heldItemAction != PLAYER_IA_SLINGSHOT;
@@ -2730,7 +2761,10 @@ s32 func_8083442C(Player* this, PlayState* play) {
         this->unk_834 = 14;
 
         if (this->unk_860 >= 0) {
-            Player_PlaySfx(this, D_80854398[ABS(this->unk_860) - 1]);
+#ifdef COMBO_BUILD
+            if (!Combo_IsDeku(this)) // MM: no draw sound for the bubble (D_8085CFB0's NA_SE_NONE)
+#endif
+                Player_PlaySfx(this, D_80854398[ABS(this->unk_860) - 1]);
 
             if (!Player_HoldsHookshot(this) && (func_80834380(play, this, &item, &arrowType) > 0)) {
                 magicArrowType = arrowType - ARROW_FIRE;
@@ -2748,6 +2782,12 @@ s32 func_8083442C(Player* this, PlayState* play) {
                     this->heldActor = Actor_SpawnAsChild(
                         &play->actorCtx, &this->actor, play, ACTOR_EN_ARROW, this->actor.world.pos.x,
                         this->actor.world.pos.y, this->actor.world.pos.z, 0, this->actor.shape.rot.y, 0, arrowType);
+#ifdef COMBO_BUILD
+                    // MM: each bubble takes 2 magic as it starts (the bubble gives the meter back to idle).
+                    if ((this->heldActor != NULL) && (arrowType == ARROW_COMBO_DEKU_BUBBLE)) {
+                        Magic_RequestChange(play, COMBO_DEKU_BUBBLE_MAGIC, MAGIC_CONSUME_NOW);
+                    }
+#endif
                 }
             }
         }
@@ -3053,7 +3093,13 @@ s32 func_808350A4(PlayState* play, Player* this) {
         if (!Player_HoldsHookshot(this)) {
             func_80834380(play, this, &item, &arrowType);
 
-            if (gSaveContext.minigameState == 1) {
+#ifdef COMBO_BUILD
+            s32 comboBubble = (arrowType == ARROW_COMBO_DEKU_BUBBLE); // its magic was taken when it started
+#else
+            s32 comboBubble = false;
+#endif
+            if (comboBubble) {
+            } else if (gSaveContext.minigameState == 1) {
                 if (!CVarGetInteger(CVAR_CHEAT("InfiniteAmmo"), 0)) {
                     play->interfaceCtx.hbaAmmo--;
                 }
@@ -3096,15 +3142,27 @@ s32 func_808351D4(Player* this, PlayState* play) {
         sp2C = 1;
     }
 
-    Math_ScaledStepToS(&this->upperLimbRot.z, 1200, 400);
-    this->unk_6AE_rotFlags |= UNK6AE_ROT_UPPER_Z;
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): Deku Link's bubble (MM Player_UpperAction_7): his own "ready" animation, and
+    // no tilt of the upper body.
+    s32 comboDeku = Combo_IsDeku(this) && !sp2C;
+#else
+    s32 comboDeku = false;
+#endif
+    LinkAnimationHeader* readyAnim = comboDeku ? (LinkAnimationHeader*)sComboDekuBlowReadyAnim : D_808543CC[sp2C];
+    LinkAnimationHeader* waitAnim = comboDeku ? (LinkAnimationHeader*)sComboDekuBlowReadyAnim : D_808543D4[sp2C];
+
+    if (!comboDeku) {
+        Math_ScaledStepToS(&this->upperLimbRot.z, 1200, 400);
+        this->unk_6AE_rotFlags |= UNK6AE_ROT_UPPER_Z;
+    }
 
     if ((this->unk_836 == 0) && (Player_CheckForIdleAnim(this) == IDLE_ANIM_NONE) &&
         (this->skelAnime.animation == &gPlayerAnim_link_bow_side_walk)) {
-        LinkAnimation_PlayOnce(play, &this->upperSkelAnime, D_808543CC[sp2C]);
+        LinkAnimation_PlayOnce(play, &this->upperSkelAnime, readyAnim);
         this->unk_836 = -1;
     } else if (LinkAnimation_Update(play, &this->upperSkelAnime)) {
-        LinkAnimation_PlayLoop(play, &this->upperSkelAnime, D_808543D4[sp2C]);
+        LinkAnimation_PlayLoop(play, &this->upperSkelAnime, waitAnim);
         this->unk_836 = 1;
     } else if (this->unk_836 == 1) {
         this->unk_836 = 2;
@@ -3121,8 +3179,24 @@ s32 func_808351D4(Player* this, PlayState* play) {
         if (this->unk_860 >= 0) {
             if (sp2C == 0) {
                 if (!func_808350A4(play, this)) {
-                    Player_PlaySfx(this, D_808543DC[ABS(this->unk_860) - 1]);
+#ifdef COMBO_BUILD
+                    if (comboDeku) {
+                        // MM: nothing to blow (no magic): a fizzle.
+                        Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_DEKUNUTS_MISS_FIRE, true);
+                    } else
+#endif
+                    {
+                        Player_PlaySfx(this, D_808543DC[ABS(this->unk_860) - 1]);
+                    }
                 }
+#ifdef COMBO_BUILD
+                if (comboDeku) {
+                    // MM: he blows (the bubble flies off, or the fizzle).
+                    LinkAnimation_PlayOnceSetSpeed(play, &this->upperSkelAnime,
+                                                   (LinkAnimationHeader*)sComboDekuBlowAnim,
+                                                   PLAYER_ANIM_ADJUSTED_SPEED);
+                }
+#endif
             } else if (this->actor.bgCheckFlags & BGCHECKFLAG_GROUND) {
                 func_808350A4(play, this);
             }
@@ -3137,21 +3211,30 @@ s32 func_808351D4(Player* this, PlayState* play) {
 }
 
 s32 func_808353D8(Player* this, PlayState* play) {
-    LinkAnimation_Update(play, &this->upperSkelAnime);
+    s32 animFinished = LinkAnimation_Update(play, &this->upperSkelAnime);
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): Deku Link's bubble (MM Player_UpperAction_8): the next bubble waits for the
+    // blow to finish, and his own animations stand in for the bow's.
+    s32 comboDeku = Combo_IsDeku(this) && !Player_HoldsHookshot(this);
+#else
+    s32 comboDeku = false;
+#endif
 
     if (Player_HoldsHookshot(this) && !func_80834FBC(this)) {
         return true;
     }
 
-    if (!func_80834758(play, this) &&
-        (sUseHeldItem || ((this->unk_860 < 0) && sHeldItemButtonIsHeldDown) || func_80834E44(play))) {
+    if (!func_80834758(play, this) && ((sUseHeldItem && (animFinished || !comboDeku)) ||
+                                       ((this->unk_860 < 0) && sHeldItemButtonIsHeldDown) || func_80834E44(play))) {
         this->unk_860 = ABS(this->unk_860);
 
         if (func_8083442C(this, play)) {
             if (Player_HoldsHookshot(this)) {
                 this->unk_836 = 1;
             } else {
-                LinkAnimation_PlayOnce(play, &this->upperSkelAnime, &gPlayerAnim_link_bow_bow_shoot_next);
+                LinkAnimation_PlayOnce(play, &this->upperSkelAnime,
+                                       comboDeku ? (LinkAnimationHeader*)sComboDekuBlowReadyAnim
+                                                 : &gPlayerAnim_link_bow_bow_shoot_next);
             }
         }
     } else {
@@ -3171,7 +3254,9 @@ s32 func_808353D8(Player* this, PlayState* play) {
             Player_SetUpperActionFunc(this, func_8083501C);
         } else {
             Player_SetUpperActionFunc(this, func_80835588);
-            LinkAnimation_PlayOnce(play, &this->upperSkelAnime, &gPlayerAnim_link_bow_bow_shoot_end);
+            LinkAnimation_PlayOnce(play, &this->upperSkelAnime,
+                                   comboDeku ? (LinkAnimationHeader*)sComboDekuBlowReadyAnim
+                                             : &gPlayerAnim_link_bow_bow_shoot_end);
         }
 
         this->unk_834 = 0;
@@ -3563,7 +3648,14 @@ void Player_UseItem(PlayState* play, Player* this, s32 item) {
                 this->nextModelGroup = Player_ActionToModelGroup(this, itemAction);
                 nextAnimType = gPlayerModelTypes[this->nextModelGroup][PLAYER_MODELGROUPENTRY_ANIM];
 
-                if ((this->heldItemAction >= 0) && (Player_ActionToMagicSpell(this, itemAction) < 0) &&
+#ifdef COMBO_BUILD
+                // ComboShip (transformation masks): Deku Link changes what's in hand without OOT's arm animations,
+                // and the press that got the bubble out already starts blowing it.
+                s32 comboInstant = Combo_IsDeku(this) && (itemAction == PLAYER_IA_SLINGSHOT);
+#else
+                s32 comboInstant = false;
+#endif
+                if (!comboInstant && (this->heldItemAction >= 0) && (Player_ActionToMagicSpell(this, itemAction) < 0) &&
                     (item != this->heldItemId) &&
                     (sItemChangeTypes[gPlayerModelTypes[this->modelGroup][PLAYER_MODELGROUPENTRY_ANIM]][nextAnimType] !=
                      PLAYER_ITEM_CHG_0) &&
@@ -3578,6 +3670,10 @@ void Player_UseItem(PlayState* play, Player* this, s32 item) {
                     Player_DestroyHookshot(this);
                     Player_DetachHeldActor(play, this);
                     Player_InitItemActionWithAnim(play, this, itemAction);
+                    if (comboInstant) {
+                        this->heldItemId = item;
+                        sUseHeldItem = sHeldItemButtonIsHeldDown = true;
+                    }
                 }
             } else {
                 // Handle using the held item already in hand
@@ -11286,9 +11382,11 @@ void Player_ComboRebuildModel(Player* this, PlayState* play) {
     Player_SetBootData(play, this); // the form's movement values, or the age's again
     if (transformed) {
         this->currentMask = PLAYER_MASK_NONE;
-        if (this->heldItemAction != PLAYER_IA_NONE) {
-            Player_UseItem(play, this, ITEM_NONE);
-        }
+    }
+    // Hands empty across a change either way (a form's item actions, Deku Link's bubble among them, aren't human
+    // Link's).
+    if (this->heldItemAction != PLAYER_IA_NONE) {
+        Player_UseItem(play, this, ITEM_NONE);
     }
 }
 #endif

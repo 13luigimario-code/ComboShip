@@ -10,6 +10,10 @@
 
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 #include <libultraship/bridge/consolevariablebridge.h>
+#ifdef COMBO_BUILD
+#include "soh/Enhancements/combo/ComboMmSfx.h"
+#include "soh/framebuffer_effects.h"
+#endif
 
 #define FLAGS (ACTOR_FLAG_UPDATE_CULLING_DISABLED | ACTOR_FLAG_DRAW_CULLING_DISABLED)
 
@@ -22,6 +26,10 @@ void EnArrow_Shoot(EnArrow* this, PlayState* play);
 void EnArrow_Fly(EnArrow* this, PlayState* play);
 void func_809B45E0(EnArrow* this, PlayState* play);
 void func_809B4640(EnArrow* this, PlayState* play);
+#ifdef COMBO_BUILD
+static void Combo_EnArrow_BubbleInit(EnArrow* this, PlayState* play);
+static void Combo_EnArrow_BubbleDraw(EnArrow* this, PlayState* play);
+#endif
 
 const ActorInit En_Arrow_InitVars = {
     ACTOR_EN_ARROW,
@@ -139,6 +147,13 @@ void EnArrow_Init(Actor* thisx, PlayState* play) {
     }
 
     Actor_ProcessInitChain(&this->actor, sInitChain);
+
+#ifdef COMBO_BUILD
+    if (this->actor.params == ARROW_COMBO_DEKU_BUBBLE) {
+        Combo_EnArrow_BubbleInit(this, play);
+        return;
+    }
+#endif
 
     if (this->actor.params == ARROW_CS_NUT) {
         this->isCsNut = true;
@@ -446,6 +461,9 @@ void EnArrow_Update(Actor* thisx, PlayState* play) {
     Player* player = GET_PLAYER(play);
 
     if (this->isCsNut || ((this->actor.params >= ARROW_NORMAL_LIT) && (player->unk_A73 != 0)) ||
+#ifdef COMBO_BUILD
+        (this->actor.params == ARROW_COMBO_DEKU_BUBBLE) || // MM: the bubble always updates
+#endif
         !Player_InBlockingCsMode(play, player)) {
         this->actionFunc(this, play);
     }
@@ -510,6 +528,13 @@ void EnArrow_Draw(Actor* thisx, PlayState* play) {
     u8 alpha;
     f32 scale;
 
+#ifdef COMBO_BUILD
+    if (this->actor.params == ARROW_COMBO_DEKU_BUBBLE) {
+        Combo_EnArrow_BubbleDraw(this, play);
+        return;
+    }
+#endif
+
     if (this->actor.params <= ARROW_0E) {
         Gfx_SetupDL_25Opa(play->state.gfxCtx);
         SkelAnime_DrawLod(play, this->skelAnime.skeleton, this->skelAnime.jointTable, NULL, NULL, this,
@@ -546,3 +571,235 @@ void EnArrow_Draw(Actor* thisx, PlayState* play) {
 
     func_809B4800(this, play);
 }
+
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks, stage 2d): Deku Link's bubble, ported from MM's EnArrow (ARROW_TYPE_DEKU_BUBBLE in
+// EnArrow_Init, func_8088A514, func_8088A594, func_8088ACE0, func_8088B88C and EnArrow_Draw). Its sounds are MM's,
+// played through MM's engine; its models are MM's gameplay_keep display lists, routed from MM's archive.
+#define COMBO_MM_SFX_FLAG 0x800
+#define COMBO_MM_SE_PL_DEKUNUTS_FIRE 0x8E0
+#define COMBO_MM_SE_PL_DEKUNUTS_BUBLE_BREATH 0x9A1
+#define COMBO_MM_SE_IT_DEKUNUTS_BUBLE_VANISH 0x1854
+#define COMBO_MM_SE_IT_DEKUNUTS_BUBLE_SHOT_LEVEL 0x185A
+
+static const ALIGN_ASSET(2) char sComboBubbleFbDL[] = "__OTR__@mm:objects/gameplay_keep/gameplay_keep_DL_06F380";
+static const ALIGN_ASSET(2) char sComboBubbleHeldDL[] = "__OTR__@mm:objects/gameplay_keep/gameplay_keep_DL_06F9F0";
+static const ALIGN_ASSET(2) char sComboBubbleFlyDL[] = "__OTR__@mm:objects/gameplay_keep/gameplay_keep_DL_06FAE0";
+
+static void Combo_EnArrow_BubbleHeld(EnArrow* this, PlayState* play);
+static void Combo_EnArrow_BubbleFly(EnArrow* this, PlayState* play);
+
+static void Combo_EnArrow_BubbleInit(EnArrow* this, PlayState* play) {
+    Collider_InitQuad(play, &this->collider);
+    Collider_SetQuad(play, &this->collider, &this->actor, &sColliderInit);
+    // MM: DMG_DEKU_BUBBLE, damage 2 (its quad's default). OOT has no bubble damage; it hits as the Slingshot's seed,
+    // the pairing OoTMM uses the other way round.
+    this->collider.info.toucher.dmgFlags = DMG_SLINGSHOT;
+    this->collider.info.toucher.damage = 2;
+    Actor_SetScale(&this->actor, 1.0f);
+    EnArrow_SetupAction(this, Combo_EnArrow_BubbleHeld);
+}
+
+// MM func_8088A514: the bigger the bubble, the slower it goes.
+static void Combo_EnArrow_BubbleSetSpeed(EnArrow* this) {
+    f32 speed = 16.0f - this->comboBubbleSize;
+
+    Actor_SetProjectileSpeed(&this->actor, CLAMP(speed, 1.0f, 80.0f));
+}
+
+// MM func_8088A594 (the bubble's part of EnArrow's "held" action).
+static void Combo_EnArrow_BubbleHeld(EnArrow* this, PlayState* play) {
+    Player* player = GET_PLAYER(play);
+
+    if (this->actor.parent != NULL) {
+        if (Math_SmoothStepToF(&this->comboBubbleSize, 16.0f, 0.07f, 1.8f, 0.0f) > 0.5f) {
+            Combo_MmSfx_PlayAt(COMBO_MM_SE_PL_DEKUNUTS_BUBLE_BREATH - COMBO_MM_SFX_FLAG, &this->actor.projectedPos);
+            return;
+        }
+        // Held at full size for 20 frames, it gives out on its own.
+        this->comboBubbleFullTimer++;
+        if (this->comboBubbleFullTimer > 20) {
+            EnArrow_SetupAction(this, Combo_EnArrow_BubbleFly);
+            Magic_Reset(play);
+        }
+        return;
+    }
+
+    if (player->unk_A73 == 0) {
+        Magic_Reset(play);
+        Actor_Kill(&this->actor);
+        return;
+    }
+
+    Combo_MmSfx_Play(COMBO_MM_SE_PL_DEKUNUTS_FIRE, true, -1.0f);
+    EnArrow_SetupAction(this, Combo_EnArrow_BubbleFly);
+    Math_Vec3f_Copy(&this->unk_210, &this->actor.world.pos);
+    this->comboBubbleSize = CLAMP_MIN(this->comboBubbleSize, 3.5f);
+    Combo_EnArrow_BubbleSetSpeed(this);
+    this->timer = 99;
+    Magic_Reset(play);
+}
+
+// MM func_8088ACE0 (the bubble's parts; MM's water splash, func_8088AA98, has no OOT counterpart in EnArrow and its
+// EffectSsSbn wall splash no OOT effect, so both are left out).
+static void Combo_EnArrow_BubbleFly(EnArrow* this, PlayState* play) {
+    s32 expired = (DECR(this->timer) == 0);
+    s32 atHit = !expired && !this->touchedPoly && ((this->collider.base.atFlags & AT_HIT) != 0);
+    Vec3f hitPoint;
+    s32 bgId;
+
+    if (expired || this->touchedPoly || atHit) {
+        // Bounced off something hard (but not a torch): it turns around and stops hitting.
+        if (atHit && (this->collider.info.atHitInfo != NULL) &&
+            (this->collider.info.atHitInfo->elemType != ELEMTYPE_UNK4) && (this->collider.base.atFlags & AT_BOUNCED) &&
+            (this->collider.base.at != NULL) && (this->collider.base.at->id != ACTOR_OBJ_SYOKUDAI)) {
+            Math_Vec3f_Copy(&this->actor.world.pos, &this->actor.prevPos);
+            this->actor.world.rot.y += (s16)(0x8000 + (s16)Rand_CenteredFloat(0x1F40));
+            this->actor.velocity.y = -this->actor.velocity.y;
+            this->comboBubbleState = -1;
+            return;
+        }
+
+        if (this->touchedPoly || atHit) {
+            EffectSsStone1_Spawn(play, &this->actor.world.pos, 0);
+        }
+        Combo_MmSfx_PlayAt(COMBO_MM_SE_IT_DEKUNUTS_BUBLE_VANISH, &this->actor.projectedPos);
+        Actor_Kill(&this->actor);
+        return;
+    }
+
+    if (this->comboBubbleState == 0) {
+        // First frame in flight: its previous position 10 units back along its path, for the wall test.
+        f32 speed = sqrtf(SQ(this->actor.speedXZ) + SQ(this->actor.velocity.y));
+
+        if (speed > 0.0f) {
+            this->actor.prevPos.x =
+                this->actor.world.pos.x - (Math_SinS(this->actor.world.rot.y) * this->actor.speedXZ * (10.0f / speed));
+            this->actor.prevPos.y = this->actor.world.pos.y - (this->actor.velocity.y * (10.0f / speed));
+            this->actor.prevPos.z =
+                this->actor.world.pos.z - (Math_CosS(this->actor.world.rot.y) * this->actor.speedXZ * (10.0f / speed));
+        }
+        this->comboBubbleState = 1;
+    }
+
+    if (Math_StepToF(&this->comboBubbleSize, 1.0f, 0.4f)) {
+        this->timer = 0; // shrunk away: it pops next frame
+    } else {
+        this->comboBubbleWobbleX += (s16)(this->comboBubbleSize * (500.0f + Rand_ZeroFloat(1400.0f)));
+        this->actor.world.rot.x += (s16)(500.0f * Math_SinS(this->comboBubbleWobbleX));
+        this->actor.shape.rot.x = this->actor.world.rot.x;
+
+        this->comboBubbleWobbleY += (s16)(this->comboBubbleSize * (500.0f + Rand_ZeroFloat(1400.0f)));
+        this->actor.world.rot.y += (s16)(500.0f * Math_SinS(this->comboBubbleWobbleY));
+        this->actor.shape.rot.y = this->actor.world.rot.y;
+
+        Combo_EnArrow_BubbleSetSpeed(this);
+    }
+    Combo_MmSfx_PlayAt(COMBO_MM_SE_IT_DEKUNUTS_BUBLE_SHOT_LEVEL - COMBO_MM_SFX_FLAG, &this->actor.projectedPos);
+
+    Math_Vec3f_Copy(&this->unk_210, &this->actor.world.pos);
+
+    if (this->actor.speedXZ == 0.0f) {
+        this->actor.velocity.y -= 1.0f;
+        if (this->actor.velocity.y < this->actor.minVelocityY) {
+            this->actor.velocity.y = this->actor.minVelocityY;
+        }
+        Actor_UpdatePos(&this->actor);
+    } else {
+        Actor_MoveXZGravity(&this->actor);
+    }
+
+    if ((this->touchedPoly =
+             BgCheck_ProjectileLineTest(&play->colCtx, &this->actor.prevPos, &this->actor.world.pos, &hitPoint,
+                                        &this->actor.wallPoly, true, true, true, true, &bgId))) {
+        func_8002F9EC(play, &this->actor, this->actor.wallPoly, bgId, &hitPoint);
+        Math_Vec3f_Copy(&this->actor.world.pos, &hitPoint);
+        this->actor.wallBgId = bgId;
+    }
+}
+
+// MM func_8088B88C with its bubble quad (D_8088C2EC[1]): the attack quad follows the bubble.
+static void Combo_EnArrow_BubbleUpdateQuad(EnArrow* this, PlayState* play) {
+    static Vec3f sTipBase[2] = { { 20.0f, -20.0f, 20.0f }, { 20.0f, -20.0f, 20.0f } };
+    static Vec3f sTipBaseActive[2][2] = {
+        { { 20.0f, -20.0f, 20.0f }, { -20.0f, 20.0f, 20.0f } },
+        { { -20.0f, -20.0f, 20.0f }, { 20.0f, 20.0f, 20.0f } },
+    };
+    static Vec3f sCenter = { 0.0f, 0.0f, 20.0f };
+    Vec3f* verts;
+    Vec3f tip;
+    Vec3f base;
+
+    Matrix_MultVec3f(&sCenter, &this->unk_21C);
+    if (Combo_EnArrow_BubbleFly == this->actionFunc) {
+        verts = !this->weaponInfo.active ? sTipBase : sTipBaseActive[play->gameplayFrames % 2];
+        Matrix_MultVec3f(&verts[0], &tip);
+        Matrix_MultVec3f(&verts[1], &base);
+        func_80090480(play, &this->collider, &this->weaponInfo, &tip, &base);
+    }
+}
+
+// MM EnArrow_Draw's bubble: MM's bubble models, refracting a copy of the frame (segment 0x0F, read back to the CPU as
+// 2Ship does) through a shell that is squashed sideways and stretched along its path the faster it goes.
+static void Combo_EnArrow_BubbleDraw(EnArrow* this, PlayState* play) {
+    s32 alpha = 255 - (s32)(this->comboBubbleSize * 4.0f);
+    f32 stretch = (this->actor.speedXZ * 0.1f) + 1.0f;
+    f32 squash = 1.0f / stretch;
+    Gfx* gfx;
+
+    OPEN_DISPS(play->state.gfxCtx);
+
+    if (this->comboBubbleState >= 0) {
+        Combo_EnArrow_BubbleUpdateQuad(this, play);
+    } else {
+        Collider_ResetQuadAT(play, &this->collider.base);
+    }
+
+    squash *= 0.002f;
+    stretch *= 0.002f;
+
+    Matrix_Scale(this->comboBubbleSize * squash, this->comboBubbleSize * squash, this->comboBubbleSize * stretch,
+                 MTXMODE_APPLY);
+    Matrix_Translate(0.0f, 0.0f, 460.0f, MTXMODE_APPLY);
+
+    if (this->actor.speedXZ == 0.0f) {
+        func_8002ED80(&this->actor, play, 0);
+
+        gfx = POLY_XLU_DISP;
+        FB_WriteFramebufferSliceToCPU(&gfx, play->state.gfxCtx->curFrameBuffer, true);
+        POLY_XLU_DISP = gfx;
+        // Only part of the frame is read as a texture (MM's DL: ult 104, uls 144).
+        gSPInvalidateTexCache(POLY_XLU_DISP++,
+                              (uintptr_t)(play->state.gfxCtx->curFrameBuffer) + ((104 * 320 + 144) * 2));
+
+        gSPDisplayList(POLY_XLU_DISP++, (Gfx*)sComboBubbleFbDL);
+        gDPSetRenderMode(POLY_XLU_DISP++, G_RM_FOG_SHADE_A, G_RM_AA_ZB_XLU_SURF2);
+        gDPSetCombineLERP(POLY_XLU_DISP++, TEXEL1, 0, PRIM_LOD_FRAC, TEXEL0, TEXEL1, TEXEL0, PRIM_LOD_FRAC, TEXEL0,
+                          COMBINED, 0, ENVIRONMENT, 0, COMBINED, 0, ENVIRONMENT, 0);
+        gDPSetEnvColor(POLY_XLU_DISP++, 230, 225, 150, alpha);
+
+        Matrix_ReplaceRotation(&gMtxFClear);
+
+        gSPMatrix(POLY_XLU_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+        gSPMatrix(POLY_XLU_DISP++, SEG_ADDR(1, 0), G_MTX_NOPUSH | G_MTX_MUL | G_MTX_MODELVIEW);
+        gSPDisplayList(POLY_XLU_DISP++, (Gfx*)sComboBubbleHeldDL);
+    } else {
+        func_8002EBCC(&this->actor, play, 0);
+
+        gfx = POLY_OPA_DISP;
+        FB_WriteFramebufferSliceToCPU(&gfx, play->state.gfxCtx->curFrameBuffer, true);
+        POLY_OPA_DISP = gfx;
+        gSPInvalidateTexCache(POLY_OPA_DISP++,
+                              (uintptr_t)(play->state.gfxCtx->curFrameBuffer) + ((104 * 320 + 144) * 2));
+
+        gSPDisplayList(POLY_OPA_DISP++, (Gfx*)sComboBubbleFbDL);
+        gDPSetCombineLERP(POLY_OPA_DISP++, TEXEL1, 0, PRIM_LOD_FRAC, TEXEL0, TEXEL1, TEXEL0, PRIM_LOD_FRAC, TEXEL0,
+                          COMBINED, 0, PRIMITIVE, 0, 0, 0, 0, COMBINED);
+        gDPSetPrimColor(POLY_OPA_DISP++, 0, 0x7F, 230, 225, 150, 255);
+        gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+        gSPDisplayList(POLY_OPA_DISP++, (Gfx*)sComboBubbleFlyDL);
+    }
+
+    CLOSE_DISPS(play->state.gfxCtx);
+}
+#endif

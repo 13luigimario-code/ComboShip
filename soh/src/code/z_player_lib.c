@@ -12,6 +12,7 @@
 #include "soh/ResourceManagerHelpers.h"
 #ifdef COMBO_BUILD
 #include "soh/Enhancements/combo/ComboTransform.h"
+#include "overlays/actors/ovl_En_Arrow/z_en_arrow.h" // Deku Link's bubble (ARROW_COMBO_DEKU_BUBBLE)
 #endif
 
 #include <stdlib.h>
@@ -569,8 +570,31 @@ s32 Player_IsChildWithHylianShield(Player* this) {
     return gSaveContext.linkAge != 0 && (this->currentShield == PLAYER_SHIELD_HYLIAN);
 }
 
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks): the bubble Deku Link is blowing, if he is (aiming, with one in hand).
+static EnArrow* Combo_Player_HeldDekuBubble(Player* this) {
+    Actor* held = this->heldActor;
+
+    if ((held != NULL) && (this->stateFlags1 & PLAYER_STATE1_READY_TO_FIRE) && (held->id == ACTOR_EN_ARROW) &&
+        (held->params == ARROW_COMBO_DEKU_BUBBLE) && Combo_Transform_IsTransformed(this) &&
+        (Combo_Transform_Form() == COMBO_FORM_DEKU)) {
+        return (EnArrow*)held;
+    }
+    return NULL;
+}
+#endif
+
 s32 Player_ActionToModelGroup(Player* this, s32 itemAction) {
     s32 modelGroup = sActionModelGroups[itemAction];
+
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): Deku Link's bubble (OOT's Slingshot item action) holds nothing in his hands
+    // (MM: PLAYER_IA_DEKU_NUT -> PLAYER_MODELGROUP_DEFAULT).
+    if ((itemAction == PLAYER_IA_SLINGSHOT) && Combo_Transform_IsTransformed(this) &&
+        (Combo_Transform_Form() == COMBO_FORM_DEKU)) {
+        return PLAYER_MODELGROUP_DEFAULT;
+    }
+#endif
 
     if ((modelGroup == PLAYER_MODELGROUP_SWORD_AND_SHIELD) && Player_IsChildWithHylianShield(this)) {
         // child, using kokiri sword with hylian shield equipped
@@ -1491,9 +1515,22 @@ s32 Player_OverrideLimbDrawGameplayCommon(PlayState* play, s32 limbIndex, Gfx** 
             if (this->upperLimbRot.y != 0) {
                 Matrix_RotateY(this->upperLimbRot.y * (M_PI / 0x8000), MTXMODE_APPLY);
             }
+#ifdef COMBO_BUILD
+            // ComboShip (transformation masks): Deku Link leans back as his bubble grows (MM
+            // Player_OverrideLimbDrawGameplayCommon).
+            s16 comboRotX = this->upperLimbRot.x;
+            EnArrow* comboBubble = Combo_Player_HeldDekuBubble(this);
+            if (comboBubble != NULL) {
+                comboRotX += (s16)(comboBubble->comboBubbleSize * -470.0f);
+            }
+            if (comboRotX != 0) {
+                Matrix_RotateX(comboRotX * (M_PI / 0x8000), MTXMODE_APPLY);
+            }
+#else
             if (this->upperLimbRot.x != 0) {
                 Matrix_RotateX(this->upperLimbRot.x * (M_PI / 0x8000), MTXMODE_APPLY);
             }
+#endif
             if (this->upperLimbRot.z != 0) {
                 Matrix_RotateZ(this->upperLimbRot.z * (M_PI / 0x8000), MTXMODE_APPLY);
             }
@@ -2091,7 +2128,12 @@ void Player_PostLimbDrawGameplay(PlayState* play, s32 limbIndex, Gfx** dList, Ve
 
         if (this->actor.scale.y >= 0.0f) {
             if (!Player_HoldsHookshot(this) && ((hookedActor = this->heldActor) != NULL)) {
-                if (this->stateFlags1 & PLAYER_STATE1_READY_TO_FIRE) {
+#ifdef COMBO_BUILD
+                if (Combo_Player_HeldDekuBubble(this) != NULL) {
+                    // ComboShip: Deku Link's bubble is at his mouth (head limb), not in his hand
+                } else
+#endif
+                    if (this->stateFlags1 & PLAYER_STATE1_READY_TO_FIRE) {
                     Matrix_MultVec3f(&sLeftHandArrowVec3, &hookedActor->world.pos);
                     Matrix_RotateZYX(0x69E8, -0x5708, 0x458E, MTXMODE_APPLY);
                     Matrix_Get(&sp14C);
@@ -2225,6 +2267,23 @@ void Player_PostLimbDrawGameplay(PlayState* play, s32 limbIndex, Gfx** dList, Ve
             }
         } else if (limbIndex == PLAYER_LIMB_HEAD) {
             Matrix_MultVec3f(&sPlayerFocusOffsetFromHead, &this->actor.focus.pos);
+#ifdef COMBO_BUILD
+            // ComboShip (transformation masks): Deku Link holds his bubble at his mouth (MM
+            // Player_PostLimbDrawGameplay, PLAYER_LIMB_HEAD, D_801C0EA0).
+            EnArrow* comboBubble = Combo_Player_HeldDekuBubble(this);
+            if (comboBubble != NULL) {
+                static Vec3f sComboBubbleMouthPos = { 1300.0f, -400.0f, 0.0f };
+                MtxF comboMf;
+
+                Matrix_Push();
+                Matrix_MultVec3f(&sComboBubbleMouthPos, &comboBubble->actor.world.pos);
+                Matrix_RotateZYX(0, 0x4000, 0, MTXMODE_APPLY);
+                Matrix_Get(&comboMf);
+                Matrix_MtxFToYXZRotS(&comboMf, &comboBubble->actor.world.rot, 0);
+                comboBubble->actor.shape.rot = comboBubble->actor.world.rot;
+                Matrix_Pop();
+            }
+#endif
         } else {
             Vec3f* vec = &sLeftRightFootLimbModelFootPos[(gSaveContext.linkAge)];
 

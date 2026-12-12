@@ -23,7 +23,15 @@ typedef struct EnArrow {
     /* 0x024C */ Actor* hitActor;
     /* 0x0250 */ Vec3f unk_250;
     /* 0x025C */ EnArrowActionFunc actionFunc;
-} EnArrow; // size = 0x0260
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): Deku Link's bubble (ARROW_COMBO_DEKU_BUBBLE), MM's EnArrowBubble.
+    f32 comboBubbleSize;     // MM bubble.unk_144: grows to 16 while held, shrinks back to 1 in flight
+    u8 comboBubbleFullTimer; // MM bubble.unk_148: frames held at full size
+    s8 comboBubbleState;     // MM bubble.unk_149: 0 held, 1 flying, -1 bounced (no longer hits)
+    s16 comboBubbleWobbleX;  // MM bubble.unk_14A
+    s16 comboBubbleWobbleY;  // MM bubble.unk_14C
+#endif
+} EnArrow; // size = 0x0260 (more under COMBO_BUILD)
 
 typedef enum {
     /* -10 */ ARROW_CS_NUT = -10, // cutscene deku nuts are allowed to update in blocking mode
@@ -40,5 +48,11 @@ typedef enum {
     /*  9  */ ARROW_SEED,
     /*  10 */ ARROW_NUT
 } ArrowType;
+
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks): Deku Link's bubble, MM's ARROW_TYPE_DEKU_BUBBLE (EnArrow handles it in functions
+// of its own, so OOT's ARROW_SEED/ARROW_NUT range checks never see it).
+#define ARROW_COMBO_DEKU_BUBBLE 11
+#endif
 
 #endif

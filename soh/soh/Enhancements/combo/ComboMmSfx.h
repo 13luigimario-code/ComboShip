@@ -15,6 +15,11 @@ extern "C" {
 // Returns 0 if MM's engine isn't available (the caller then plays OOT's own sound).
 int Combo_MmSfx_Play(uint16_t mmSfxId, int followPlayer, float footstepPitch);
 
+// An MM sound effect heard at an OOT actor: projectedPos is the actor's projected position (Actor.projectedPos), copied
+// into a slot kept per sound id, so playing the same id again every frame (MM's flagged, continuous sounds) moves it
+// with the actor, and the actor may be gone by the time the sound finishes. Returns 0 as Combo_MmSfx_Play.
+int Combo_MmSfx_PlayAt(uint16_t mmSfxId, const void* projectedPos);
+
 // Stops an MM sound effect that is playing (no-op if MM's engine isn't running in OOT).
 void Combo_MmSfx_StopById(uint16_t mmSfxId);
 

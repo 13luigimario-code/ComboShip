@@ -93,6 +93,44 @@ extern "C" int Combo_MmSfx_Play(uint16_t mmSfxId, int followPlayer, float footst
     return 1;
 }
 
+extern "C" int Combo_MmSfx_PlayAt(uint16_t mmSfxId, const void* projectedPos) {
+    // MM's engine keeps reading the position it was given while the sound plays, so each sound gets a slot of its own
+    // that outlives the caller; the same id reuses its slot (a continuous sound follows its actor), and a new id takes
+    // the oldest slot.
+    struct Slot {
+        uint16_t id;
+        Vec3f pos;
+    };
+    static Slot sSlots[16] = {};
+    static uint32_t sNext = 0;
+
+    if (projectedPos == nullptr) {
+        return Combo_MmSfx_Play(mmSfxId, 0, -1.0f);
+    }
+    if (!Resolve()) {
+        return 0;
+    }
+    if (sNeedsBegin.exchange(false)) {
+        sBegin();
+        sRendering = true;
+    }
+    Slot* slot = nullptr;
+    for (Slot& s : sSlots) {
+        if (s.id == mmSfxId) {
+            slot = &s;
+            break;
+        }
+    }
+    if (slot == nullptr) {
+        slot = &sSlots[sNext];
+        sNext = (sNext + 1) % (sizeof(sSlots) / sizeof(sSlots[0]));
+        slot->id = mmSfxId;
+    }
+    slot->pos = *(const Vec3f*)projectedPos;
+    sPlay(mmSfxId, &slot->pos, 0, 0.0f);
+    return 1;
+}
+
 extern "C" void Combo_MmSfx_StopById(uint16_t mmSfxId) {
     // Only once MM's engine is running for this OOT stint (it was started by an MM sound, so sStop is resolved).
     if (sRendering && (sStop != nullptr)) {
