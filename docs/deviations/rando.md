@@ -3643,3 +3643,21 @@ MM gives each form its own chest opening, and Deku Link his own way of holding u
 - **Sounds**: MM plays its chest-opening sounds by form (`D_8085D74C` for Deku Link, none for the other forms; OOT's
   child list is human Link's only).
 - Not changed: the item-get cutscene action (`PLAYER_CSACTION_28`'s table entry) keeps OOT's animation.
+
+## Transformation masks in Ocarina of Time: Deku Link's attack damage (2026-12-12)
+
+MM's enemies have damage-table rows of their own for Deku Link's spin (`DMG_DEKU_SPIN`) and bubble
+(`DMG_DEKU_BUBBLE`); OOT's enemies don't, so each attack reads the OOT row that matches what MM's does, in
+`CollisionCheck_ApplyDamage` (`Combo_FormAttackDamageIndex`, `z_collision_check.c`, under `COMBO_BUILD`):
+
+- **Bubble**: MM's bubble row equals the arrow row on nearly every enemy, so OOT's arrow row (`DMG_ARROW_NORMAL`) is
+  read. For the collision itself it stays a Slingshot seed (which colliders it can touch).
+- **Spin**: in MM it hits like the sword on smaller enemies, and on tougher ones stuns without damage (as a Deku Nut)
+  or does nothing. OOT enemies with an MM counterpart follow it: Wolfos, Tektite, Stalchild, ReDead/Gibdo, Like Like,
+  Wallmaster, Floormaster, Dodongo, Leever (MM's Neo Reeba) and Lizalfos/Dinolfos (MM's Dinofos) read the Deku Nut
+  row (stunned where OOT's nut stuns); Iron Knuckle, Freezard, Skulltula and Shell Blade take nothing; everything else
+  keeps the sword's (Kokiri slash) row, as MM's smaller enemies do (Deku Babas, Keese, Octoroks, Skullwalltulas,
+  Peahats, Poes, Bubbles, Guays, Mad Scrubs, Armos...).
+- Enemies that look at the attack's damage flags themselves, rather than through their damage table, still see the
+  Kokiri slash (spin) and the Slingshot seed (bubble). The other forms' attacks will be matched the same way as they
+  are ported.
