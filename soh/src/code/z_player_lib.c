@@ -600,6 +600,181 @@ static void Combo_ScaleFromKeys(const ComboScaleKey* keys, s32 count, f32 frame,
 // ComboShip (transformation masks): the head limb's matrix was pushed by its override (Deku Link blowing); popped at
 // the end of its post-limb draw, as MM's func_80125340 / func_8012536C.
 static s32 sComboHeadPushed = false;
+
+// ComboShip (transformation masks): the instrument a form is playing (MM Player_OverrideLimbDrawGameplayCommon /
+// Player_PostLimbDrawGameplay): Deku Link's pipes over his head, Goron Link's drums at his torso, Zora Link's guitar
+// in his left hand with his strumming hand. Their state comes from z_player.c's ocarina action
+// (ComboInstrumentState). The torso's matrix is pushed by its override while the drums come out and popped before they
+// are drawn (MM func_80125340 / func_8012536C).
+static s32 sComboTorsoPushed = false;
+
+static s32 Combo_Player_IsInstrumentAnim(Player* this, s32 which) {
+    void* anim = Combo_Transform_InstrumentAnim(which);
+
+    return Combo_Transform_IsTransformed(this) && (anim != NULL) && (this->skelAnime.animation == anim);
+}
+
+static void Combo_Player_DrawScaledDL(PlayState* play, void* dl, Vec3f* scale) {
+    OPEN_DISPS(play->state.gfxCtx);
+    Matrix_Push();
+    Matrix_Scale(scale->x, scale->y, scale->z, MTXMODE_APPLY);
+    gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+    gSPDisplayList(POLY_OPA_DISP++, (Gfx*)dl);
+    Matrix_Pop();
+    CLOSE_DISPS(play->state.gfxCtx);
+}
+
+// After the form's own limb models are in (VB_PLAYER_OVERRIDE_LIMB_DRAW): the guitar in Zora Link's left hand once
+// it's out (MM: pz_gakkistart from frame 6, pz_gakkiplay; D_801C0538 / D_801C0560), Goron Link's torso while the
+// drums come out (pg_gakkistart: D_801C0460).
+static void Combo_Player_InstrumentOverride(Player* this, s32 limbIndex, Gfx** dList, Vec3f* pos, Vec3s* rot) {
+    static const ComboScaleKey sGuitarOut[] = {
+        { 0, { 100, 100, 100 } }, { 5, { 100, 100, 100 } },  { 6, { 0, 0, 0 } },
+        { 8, { 100, 100, 100 } }, { 14, { 100, 100, 100 } },
+    };
+    // MM D_801C0560 with 2Ship's two extra keys (MM read past its end on frame 6).
+    static const ComboScaleKey sGuitarPlay[] = {
+        { 0, { 100, 100, 100 } }, { 2, { 95, 95, 100 } },   { 3, { 105, 105, 100 } },
+        { 5, { 102, 102, 102 } }, { 0, { 100, 100, 100 } }, { 9, { 100, 100, 100 } },
+    };
+    static const ComboScaleKey sTorsoOut[] = {
+        { 0, { 100, 100, 100 } }, { 5, { 100, 100, 100 } }, { 7, { 100, 74, 80 } },
+        { 8, { 100, 180, 130 } }, { 10, { 100, 80, 80 } },  { 13, { 100, 100, 100 } },
+    };
+    Vec3f scale;
+
+    if (limbIndex == PLAYER_LIMB_L_HAND) {
+        s32 out =
+            Combo_Player_IsInstrumentAnim(this, COMBO_INSTRUMENT_ANIM_START) && (this->skelAnime.curFrame >= 6.0f);
+
+        if ((Combo_Transform_Form() == COMBO_FORM_ZORA) &&
+            (out || Combo_Player_IsInstrumentAnim(this, COMBO_INSTRUMENT_ANIM_PLAY))) {
+            *dList = (Gfx*)Combo_Transform_InstrumentDL(0);
+            Matrix_TranslateRotateZYX(pos, rot);
+            pos->x = pos->y = pos->z = 0.0f;
+            rot->x = rot->y = rot->z = 0;
+            if (out) {
+                Combo_ScaleFromKeys(sGuitarOut, ARRAY_COUNT(sGuitarOut), this->skelAnime.curFrame, &scale);
+            } else {
+                Combo_ScaleFromKeys(sGuitarPlay, ARRAY_COUNT(sGuitarPlay), this->skelAnime.curFrame, &scale);
+            }
+            Matrix_Scale(scale.x, scale.y, scale.z, MTXMODE_APPLY);
+        }
+    } else if (limbIndex == PLAYER_LIMB_TORSO) {
+        if ((Combo_Transform_Form() == COMBO_FORM_GORON) &&
+            Combo_Player_IsInstrumentAnim(this, COMBO_INSTRUMENT_ANIM_START)) {
+            Matrix_TranslateRotateZYX(pos, rot);
+            Matrix_Push();
+            sComboTorsoPushed = true;
+            pos->x = pos->y = pos->z = 0.0f;
+            rot->x = rot->y = rot->z = 0;
+            Combo_ScaleFromKeys(sTorsoOut, ARRAY_COUNT(sTorsoOut), this->skelAnime.curFrame, &scale);
+            Matrix_Scale(scale.x, scale.y, scale.z, MTXMODE_APPLY);
+        }
+    }
+}
+
+// In the limb's post-draw.
+static void Combo_Player_InstrumentPostDraw(PlayState* play, Player* this, s32 limbIndex, Gfx** dList) {
+    ComboInstrumentState* st = Combo_Transform_InstrumentState();
+    s32 form = Combo_Transform_Form();
+    s32 starting = Combo_Player_IsInstrumentAnim(this, COMBO_INSTRUMENT_ANIM_START);
+    Vec3f scale;
+    s32 i;
+
+    if (limbIndex == PLAYER_LIMB_TORSO) {
+        if (sComboTorsoPushed) {
+            Matrix_Pop();
+            sComboTorsoPushed = false;
+        }
+    }
+    if (!Combo_Transform_IsTransformed(this) || (this->actor.scale.y < 0.0f)) {
+        return;
+    }
+
+    if ((limbIndex == PLAYER_LIMB_HEAD) && (form == COMBO_FORM_DEKU) && (*dList != NULL) &&
+        (starting || Combo_Player_IsInstrumentAnim(this, COMBO_INSTRUMENT_ANIM_PLAY))) {
+        // MM: object_link_nuts_DL_007390 and the five pipes; while they come out, D_801C0340 and D_801C0368.
+        static const ComboScaleKey sMouthpieceOut[] = {
+            { 0, { 0, 0, 0 } },       { 5, { 0, 0, 0 } },        { 7, { 100, 100, 100 } },
+            { 9, { 110, 110, 110 } }, { 11, { 100, 100, 100 } },
+        };
+        static const ComboScaleKey sPipesOut[] = {
+            { 0, { 0, 0, 0 } },       { 4, { 0, 0, 0 } },      { 6, { 120, 150, 60 } },   { 8, { 130, 80, 160 } },
+            { 9, { 100, 100, 100 } }, { 10, { 90, 100, 90 } }, { 11, { 100, 100, 100 } },
+        };
+        Vec3f mouthpiece = { 1.0f, 1.0f, 1.0f };
+        Vec3f pipes[5];
+
+        if (starting) {
+            Combo_ScaleFromKeys(sMouthpieceOut, ARRAY_COUNT(sMouthpieceOut), this->skelAnime.curFrame, &mouthpiece);
+            Combo_ScaleFromKeys(sPipesOut, ARRAY_COUNT(sPipesOut), this->skelAnime.curFrame, &pipes[0]);
+            for (i = 0; i < 5; i++) {
+                pipes[i] = pipes[0];
+                st->pipeScale[i] = pipes[0].x;
+            }
+        } else {
+            for (i = 0; i < 5; i++) {
+                pipes[i].x = pipes[i].y = pipes[i].z = st->pipeScale[i];
+            }
+        }
+        Combo_Player_DrawScaledDL(play, Combo_Transform_InstrumentDL(0), &mouthpiece);
+        for (i = 0; i < 5; i++) {
+            Combo_Player_DrawScaledDL(play, Combo_Transform_InstrumentDL(1 + i), &pipes[i]);
+        }
+    } else if ((limbIndex == PLAYER_LIMB_TORSO) && (form == COMBO_FORM_GORON)) {
+        s32 waiting = Combo_Player_IsInstrumentAnim(this, COMBO_INSTRUMENT_ANIM_WAIT);
+
+        if (starting || waiting || Combo_Player_IsInstrumentAnim(this, COMBO_INSTRUMENT_ANIM_PLAY)) {
+            // MM: object_link_goron_DL_00FC18 and the five drums; coming out D_801C0428, a hit D_801C0510.
+            static const ComboScaleKey sDrumsOut[] = {
+                { 0, { 0, 0, 0 } },      { 6, { 0, 0, 0 } },        { 7, { 60, 60, 50 } },     { 8, { 120, 130, 100 } },
+                { 9, { 100, 120, 80 } }, { 11, { 100, 100, 100 } }, { 13, { 100, 100, 100 } },
+            };
+            static const ComboScaleKey sDrumHit[] = {
+                { 0, { 100, 100, 100 } }, { 4, { 100, 100, 100 } }, { 5, { 90, 110, 100 } },
+                { 6, { 110, 105, 100 } }, { 8, { 100, 100, 100 } },
+            };
+            Vec3f base;
+            Vec3f drums[5];
+
+            if (starting) {
+                Combo_ScaleFromKeys(sDrumsOut, ARRAY_COUNT(sDrumsOut), this->skelAnime.curFrame, &base);
+                st->drumBase[0] = base.x;
+                st->drumBase[1] = base.y;
+                st->drumBase[2] = base.z;
+            }
+            base.x = st->drumBase[0];
+            base.y = st->drumBase[1];
+            base.z = st->drumBase[2];
+            for (i = 0; i < 5; i++) {
+                if (waiting) {
+                    Combo_ScaleFromKeys(sDrumHit, ARRAY_COUNT(sDrumHit), st->drumFrame[i], &drums[i]);
+                } else {
+                    drums[i] = base;
+                }
+            }
+            Combo_Player_DrawScaledDL(play, Combo_Transform_InstrumentDL(0), &base);
+            for (i = 0; i < 5; i++) {
+                Combo_Player_DrawScaledDL(play, Combo_Transform_InstrumentDL(1 + i), &drums[i]);
+            }
+        }
+    } else if ((limbIndex == PLAYER_LIMB_L_HAND) && (form == COMBO_FORM_ZORA) && (*dList != NULL) &&
+               (*dList == (Gfx*)Combo_Transform_InstrumentDL(0))) {
+        // MM: the strumming hand (object_link_zora_DL_00E088), swinging with the stick while a note strums.
+        s16 swingX = Math_SinS(st->strum[0]) * (ABS(this->upperLimbRot.x) * 20.0f / 100.0f);
+        s16 swingY = Math_SinS(st->strum[1]) * (ABS(this->upperLimbRot.y) * 15.0f / 100.0f);
+
+        OPEN_DISPS(play->state.gfxCtx);
+        Matrix_Push();
+        Matrix_RotateX(swingX * (M_PI / 0x8000), MTXMODE_APPLY);
+        Matrix_RotateY(swingY * (M_PI / 0x8000), MTXMODE_APPLY);
+        gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+        gSPDisplayList(POLY_OPA_DISP++, (Gfx*)Combo_Transform_InstrumentDL(1));
+        Matrix_Pop();
+        CLOSE_DISPS(play->state.gfxCtx);
+    }
+}
 #endif
 
 #ifdef COMBO_BUILD
@@ -1685,6 +1860,9 @@ s32 Player_OverrideLimbDrawGameplayDefault(PlayState* play, s32 limbIndex, Gfx**
     }
 
     GameInteractor_Should(VB_PLAYER_OVERRIDE_LIMB_DRAW, true, limbIndex, dList, thisx, play);
+#ifdef COMBO_BUILD
+    Combo_Player_InstrumentOverride(this, limbIndex, dList, pos, rot);
+#endif
 
     if (GameInteractor_InvisibleLinkActive()) {
         this->actor.shape.shadowDraw = NULL;
@@ -2105,6 +2283,7 @@ void Player_PostLimbDrawGameplay(PlayState* play, s32 limbIndex, Gfx** dList, Ve
         Combo_Player_IsDekuGuarding(this)) {
         Combo_Player_DrawDekuGuardLeaves(play, this);
     }
+    Combo_Player_InstrumentPostDraw(play, this, limbIndex, dList);
 #endif
 
     if (limbIndex == PLAYER_LIMB_L_HAND) {

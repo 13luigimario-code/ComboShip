@@ -23,6 +23,31 @@ typedef enum ComboForm {
     COMBO_FORM_MAX
 } ComboForm;
 
+// Playing a transformation mask's instrument (z_player.c's ocarina action and z_player_lib.c's drawing): MM keeps
+// these in Player fields OOT's Player doesn't have (unk_AF0, unk_B10, unk_B86, unk_B8A).
+typedef struct ComboInstrumentState {
+    float pipeScale[5]; // Deku: each pipe's size, swelling when its note plays (MM arr_AF0[1..5])
+    float drumBase[3];  // Goron: the drums' size while they come out and during a played song (MM unk_AF0[1])
+    float drumFrame[5]; // Goron: each drum's hit, as a frame of its swell and of the arm's hit animation (unk_B10)
+    short drumArm[2];   // Goron: the drum each arm is hitting, or -1 (MM unk_B86)
+    short strum[2];     // Zora: the strumming hand's swing (MM unk_B86)
+    short strumTimer;   // Zora: frames left of strumming (MM unk_B8A)
+    short lastStaffPos; // the playing staff's note count, to spot each new note
+} ComboInstrumentState;
+ComboInstrumentState* Combo_Transform_InstrumentState(void);
+
+enum {
+    COMBO_INSTRUMENT_ANIM_START, // MM D_8085D17C: getting the instrument out (played backwards to put it away)
+    COMBO_INSTRUMENT_ANIM_PLAY,  // MM D_8085D190: playing
+    COMBO_INSTRUMENT_ANIM_WAIT,  // Goron: pg_gakkiwait, between drum hits
+    COMBO_INSTRUMENT_ANIM_HIT,   // Goron: the arm's hit for each ocarina button (+ OCARINA_BTN_*, MM D_8085D714)
+};
+// MM's animation for the current form's instrument, or NULL when Link plays OOT's ocarina (human, Fierce Deity).
+void* Combo_Transform_InstrumentAnim(int which);
+// MM's display list for the current form's instrument: Deku pipes (0: the mouthpiece, 1-5 the pipes), Goron drums (0:
+// the frame, 1-5 the drums), Zora (0: the guitar in his left hand, 1: the strumming hand). NULL past the end.
+void* Combo_Transform_InstrumentDL(int index);
+
 // Link's form (COMBO_FORM_*). Kept across scenes; back to human on file load.
 int Combo_Transform_Form(void);
 // The actor is OOT's Link (not Dark Link, which shares the player code) and he is transformed.

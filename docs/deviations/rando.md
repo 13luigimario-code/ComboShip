@@ -3679,3 +3679,21 @@ only, so their notes are played by MM's sound engine (already running in OOT for
   human Link's and Fierce Deity's ocarina. If MM's engine isn't available, OOT plays its own ocarina.
 - Not yet: the forms' playing animations and instrument models (MM's `pn/pg/pz_gakki*` and the pipes, drums and
   guitar), which come in a follow-up.
+
+## Transformation masks in Ocarina of Time: the forms' instruments, animations and models (2026-12-12)
+
+Deku, Goron and Zora Link also play their instruments the way MM shows them (MM `Player_Action_63`, `func_808525C4`,
+`func_8085255C`, and the drawing in `Player_OverrideLimbDrawGameplayCommon` / `Player_PostLimbDrawGameplay`), with
+MM's animations and models (routed from MM's archive):
+
+- Taking the ocarina out plays the form's own animation (`pn_`/`pg_`/`pz_gakkistart`), and putting it away plays that
+  animation backwards, as in MM. The ocarina cutscenes (the Song of Time's door, the ocarina-getting scenes) stay OOT's.
+- **Deku**: the pipes come out over his head (`object_link_nuts` mouthpiece and five pipes, with MM's scale keys); each
+  note swells its pipe and plays `pn_gakkiplay`; a played song bounces all of them.
+- **Goron**: the drums come out from his belly (with MM's torso squash); he waits with `pg_gakkiwait` and each note hits
+  its drum with the left or right arm (MM's five hit animations, played on that arm's limbs only, as MM does), swelling
+  the drum; a played song loops `pg_gakkiplay` with the drums bouncing.
+- **Zora**: the guitar appears in his left hand and the strumming hand over it; the control stick tilts him and the
+  guitar (as MM's does, the stick also bends the note), and each note strums for 8 frames.
+- The notes come from OOT's playing staff (`msgCtx.ocarinaStaff`): a note counts when its position moves on. OOT's
+  ocarina logic is untouched.
