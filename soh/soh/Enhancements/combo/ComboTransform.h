@@ -61,6 +61,9 @@ int Combo_Player_IsDekuSpinning(struct Player* player);
 // Player_PostLimbDrawGameplay (defined in z_player.c): Deku Link is guarding (playing pn_gurd, either way), so his
 // guard's leaves are drawn over his head.
 int Combo_Player_IsDekuGuarding(struct Player* player);
+// Player_PostLimbDrawGameplay (defined in z_player.c): Deku Link's A spin is under way (MM's PLAYER_STATE3_100000: the
+// spin action, its animation still playing), so his hat leaves a trail.
+int Combo_Player_IsDekuSpinTrailing(struct Player* player);
 
 #ifdef __cplusplus
 }
