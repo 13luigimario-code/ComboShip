@@ -6,6 +6,66 @@
 #include <libultraship/bridge/consolevariablebridge.h>
 #ifdef COMBO_BUILD
 f32 Combo_ChildSwordDamage(u32 dmgFlags, f32 damage); // ComboChildSwords.cpp
+#include "soh/Enhancements/combo/ComboTransform.h"
+#include "overlays/actors/ovl_En_Arrow/z_en_arrow.h"
+
+// ComboShip (transformation masks): Deku Link's attacks against OOT's enemies, as against MM's. MM's enemies have
+// damage-table entries of their own for his spin and bubble, which OOT's don't; each attack reads the OOT entry that
+// matches what MM's does instead (MM's DMG_DEKU_SPIN / DMG_DEKU_BUBBLE rows across its enemies):
+// - the bubble hits like an arrow nearly everywhere in MM, so it reads the arrow entry (it is a Slingshot seed for the
+//   collision itself);
+// - the spin hits like the sword on smaller enemies, and on tougher ones it stuns without damage, as a Deku Nut does,
+//   or does nothing. Enemies with an MM counterpart that MM's spin stuns read the Deku Nut entry; those it can't hurt
+//   take nothing; everything else keeps the sword's (Kokiri slash) entry.
+// Returns the damage-table index to read, or -1 for no damage and no effect.
+static s32 Combo_FormAttackDamageIndex(Collider* collider, ColliderInfo* info, s32 index) {
+    enum { SPIN_SWORD, SPIN_STUN, SPIN_NONE };
+    static const struct {
+        s16 actorId;
+        s8 spin;
+    } sSpin[] = {
+        { ACTOR_EN_WF, SPIN_STUN },       // Wolfos (MM En_Wf)
+        { ACTOR_EN_TITE, SPIN_STUN },     // Tektite (En_Tite)
+        { ACTOR_EN_SKB, SPIN_STUN },      // Stalchild (En_Skb)
+        { ACTOR_EN_RD, SPIN_STUN },       // ReDead / Gibdo (En_Rd)
+        { ACTOR_EN_RR, SPIN_STUN },       // Like Like (En_Rr)
+        { ACTOR_EN_WALLMAS, SPIN_STUN },  // Wallmaster (En_Wallmas)
+        { ACTOR_EN_FLOORMAS, SPIN_STUN }, // Floormaster (En_Floormas)
+        { ACTOR_EN_DODONGO, SPIN_STUN },  // Dodongo (En_Dodongo)
+        { ACTOR_EN_REEBA, SPIN_STUN },    // Leever (En_Neo_Reeba)
+        { ACTOR_EN_ZF, SPIN_STUN },       // Lizalfos / Dinolfos (En_Dinofos)
+        { ACTOR_EN_IK, SPIN_NONE },       // Iron Knuckle (En_Ik: immune)
+        { ACTOR_EN_FZ, SPIN_NONE },       // Freezard (En_Fz)
+        { ACTOR_EN_ST, SPIN_NONE },       // Skulltula (En_St)
+        { ACTOR_EN_SB, SPIN_NONE },       // Shell Blade (En_Sb)
+    };
+    Actor* attacker = collider->ac;
+    Player* player;
+    u32 i;
+
+    if (attacker == NULL) {
+        return index;
+    }
+    if ((attacker->id == ACTOR_EN_ARROW) && (attacker->params == ARROW_COMBO_DEKU_BUBBLE)) {
+        return 5; // DMG_ARROW_NORMAL
+    }
+    if (attacker->id != ACTOR_PLAYER) {
+        return index;
+    }
+    player = (Player*)attacker;
+    if ((info->acHitInfo != &player->cylinder.info) || !Combo_Player_IsDekuSpinning(player)) {
+        return index;
+    }
+    for (i = 0; i < ARRAY_COUNT(sSpin); i++) {
+        if (sSpin[i].actorId == collider->actor->id) {
+            if (sSpin[i].spin == SPIN_STUN) {
+                return 0; // DMG_DEKU_NUT
+            }
+            return (sSpin[i].spin == SPIN_NONE) ? -1 : index;
+        }
+    }
+    return index;
+}
 #endif
 
 typedef s32 (*ColChkResetFunc)(PlayState*, Collider*);
@@ -3024,8 +3084,17 @@ void CollisionCheck_ApplyDamage(PlayState* play, CollisionCheckContext* colChkCt
             }
         }
 
-        damage = tbl->table[i] & 0xF;
-        collider->actor->colChkInfo.damageEffect = tbl->table[i] >> 4 & 0xF;
+#ifdef COMBO_BUILD
+        i = (i < 0x20) ? Combo_FormAttackDamageIndex(collider, info, i) : i;
+        if (i < 0) {
+            damage = 0;
+            collider->actor->colChkInfo.damageEffect = 0;
+        } else
+#endif
+        {
+            damage = tbl->table[i] & 0xF;
+            collider->actor->colChkInfo.damageEffect = tbl->table[i] >> 4 & 0xF;
+        }
     }
 #ifdef COMBO_BUILD
     // ComboShip (cross-game items): Razor/Gilded Sword upgrades of the Kokiri Sword (ComboChildSwords.cpp).
