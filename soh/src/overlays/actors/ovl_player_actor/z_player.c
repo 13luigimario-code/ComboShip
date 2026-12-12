@@ -7161,7 +7161,13 @@ void Combo_Player_Action_DekuSpin(Player* this, PlayState* play) {
         if (Combo_Deku_StepSpin(this, prevYaw)) {
             this->actor.shape.rot.y = this->yaw;
             Combo_Deku_ResetSpinCylinder(this);
-            func_80839F90(this, play);
+            // MM func_8083B2E4: still moving -> straight into the run (keeping his speed for the next spin),
+            // otherwise idle.
+            if (this->linearVelocity != 0.0f) {
+                func_8083C858(this, play);
+            } else {
+                func_80839F90(this, play);
+            }
             return;
         } else if (Combo_Deku_IsSpinAnim(this) && (sComboDekuSpinLeft < 0.0f)) {
             Player_AnimChangeOnceMorph(play, this, Player_GetIdleAnim(this));
