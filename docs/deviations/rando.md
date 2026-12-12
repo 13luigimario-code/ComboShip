@@ -3596,8 +3596,8 @@ MM's Deku Link blows bubbles with B: his Deku Nut item action runs the bow's aim
 `ARROW_TYPE_DEKU_BUBBLE` is the bubble. Ported under `COMBO_BUILD`:
 
 - **B** (`Player_ProcessItemButtons`): for Deku Link, B is OOT's Slingshot item action (`ITEM_SLINGSHOT`), whose
-  upper-body flow is the one MM changes for him. It is taken in hand at once, without OOT's arm animations, and the
-  press that does it starts blowing (`Player_UseItem`); it holds nothing in his hands (`Player_ActionToModelGroup`:
+  upper-body flow is the one MM changes for him. It is taken in hand at once, without OOT's arm animations (its upper-body action set
+  then, as the change animation's end would), and the press that does it starts blowing (`Player_UseItem`); it holds nothing in his hands (`Player_ActionToModelGroup`:
   `PLAYER_MODELGROUP_DEFAULT`, as MM's `PLAYER_IA_DEKU_NUT`), and OOT's "item not on any button" put-away leaves it
   alone. Any held item is put away across a change of form, both ways (`Player_ComboRebuildModel`).
 - **Aim / hold / fire**, MM's Deku changes in each step (`func_80834380` = MM `func_808305BC`, `func_8083442C` =
@@ -3606,6 +3606,9 @@ MM's Deku Link blows bubbles with B: his Deku Nut item action runs the bow's aim
   no draw sound, his own `pn_tamahakidf` / `pn_tamahaki` animations (routed from MM's archive) stand in for the bow's
   and no upper-body tilt, the next bubble waits for the blow to finish, and without magic letting go fizzles (MM's
   `NA_SE_PL_DEKUNUTS_MISS_FIRE`). Aiming is OOT's (first person unless Z-targeting), as MM's.
+- **Camera**: MM aims the bubble with its own camera mode, `CAM_MODE_DEKUSHOOT` (first person, `Camera_Subject1`, with
+  the eye 5 up and 6.5 back from his focus point). OOT's slingshot (or adult bow) camera would put the eye inside the
+  bubble, so `Camera_Subj3` (OOT's counterpart) takes MM's Deku values while he aims it.
 - **Drawing him**: the bubble sits at his mouth (head limb, MM's offset) and he leans back as it grows (upper limb,
   bubble size x -470), as MM's `z_player_lib`.
 - **The bubble** (`ARROW_COMBO_DEKU_BUBBLE` = 11 in OOT's EnArrow, handled in functions of its own so OOT's
