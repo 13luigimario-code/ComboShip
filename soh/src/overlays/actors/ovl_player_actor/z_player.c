@@ -3671,7 +3671,11 @@ void Player_UseItem(PlayState* play, Player* this, s32 item) {
                     Player_DetachHeldActor(play, this);
                     Player_InitItemActionWithAnim(play, this, itemAction);
                     if (comboInstant) {
+                        // What the change animation's end does (Player_UpperAction_ChangeHeldItem): the new item's
+                        // upper-body action, which this path otherwise leaves to the next change of action.
                         this->heldItemId = item;
+                        Player_SetUpperActionFunc(this, sItemActionUpdateFuncs[this->heldItemAction]);
+                        this->unk_834 = 0;
                         sUseHeldItem = sHeldItemButtonIsHeldDown = true;
                     }
                 }

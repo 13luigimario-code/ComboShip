@@ -4373,6 +4373,23 @@ s32 Camera_Subj3(Camera* camera) {
     subj3->atOffset.z = NEXTSETTING * 0.1f;
     subj3->fovTarget = NEXTSETTING;
     subj3->interfaceFlags = NEXTSETTING;
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): Deku Link aims his bubble from MM's CAM_MODE_DEKUSHOOT point of view
+    // (sSetNormal0ModeDekuShootData, SUBJ1(0, 5, 50, 10, 0, 50, 65, 45): Camera_Subject1 is this function's MM
+    // counterpart), above and behind his mouth. The slingshot's (or adult bow's) values put the eye inside the bubble.
+    if (((camera->mode == CAM_MODE_AIM_CHILD) || (camera->mode == CAM_MODE_AIM_ADULT)) &&
+        (camera->player->heldItemAction == PLAYER_IA_SLINGSHOT) && Combo_Transform_IsTransformed(camera->player) &&
+        (Combo_Transform_Form() == COMBO_FORM_DEKU)) {
+        subj3->eyeNextYOffset = 0.0f;
+        subj3->eyeDist = 5.0f;
+        subj3->eyeNextDist = 50.0f;
+        subj3->unk_0C = 10.0f;
+        subj3->atOffset.x = 0.0f;
+        subj3->atOffset.y = 5.0f;
+        subj3->atOffset.z = 6.5f;
+        subj3->fovTarget = 45.0f;
+    }
+#endif
     sp84.r = subj3->eyeNextDist;
     sp84.yaw = BINANG_ROT180(sp60.rot.y);
     sp84.pitch = sp60.rot.x;
