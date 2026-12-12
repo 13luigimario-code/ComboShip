@@ -3627,3 +3627,19 @@ MM's Deku Link blows bubbles with B: his Deku Nut item action runs the bow's aim
   as MM's `func_80125340` / `func_8012536C`. A released bubble gets MM's 20-frame window (`unk_A73`, OOT's 4).
 - Not ported: MM's water splash for a bubble entering water (`func_8088AA98`, which OOT's EnArrow has no counterpart
   for) and its splash on walls (`EffectSsSbn`, no OOT effect). B still shows his sword's icon.
+
+## Transformation masks in Ocarina of Time: opening chests and holding items up (2026-12-12)
+
+MM gives each form its own chest opening, and Deku Link his own way of holding up what he gets. Ported under
+`COMBO_BUILD`:
+
+- **Chest animation**: the form's `openChestAnim` from MM's `sPlayerAgeProperties` (Deku `pn_Tbox_open`, Goron
+  `pg_Tbox_open`, Zora `pz_Tbox_open`, Fierce Deity `link_demo_Tbox_open`, routed from MM's archive) as OOT's
+  `ageProperties->unk_98` (`Combo_Transform_AgeProperties`), and the form stands where it expects, MM's per-form
+  distance from the chest (`unk_9C`: 33, 42, 36 and 44.15 against OOT's 29.43).
+- **Holding it up**: Deku Link uses `pn_getA` / `pn_getB`, the other forms MM's `link_demo_get_itemA` / `B` (MM data,
+  routed), in place of OOT's (`PLAYER_GET_ITEM_ANIM` in `z_player.c`: the chest, picking things up, and the turn to
+  the camera); `pn_getA` lands on frame 10 as in MM.
+- **Sounds**: MM plays its chest-opening sounds by form (`D_8085D74C` for Deku Link, none for the other forms; OOT's
+  child list is human Link's only).
+- Not changed: the item-get cutscene action (`PLAYER_CSACTION_28`'s table entry) keeps OOT's animation.
