@@ -3531,3 +3531,26 @@ step that OOT hard-codes as 1.2: the two run-animation steps in `z_player.c` use
 is 0.6). Fierce Deity also turns slower (`REG(27)` 1200), as in MM. `Player_ComboRebuildModel` re-applies the boot data
 on every change of form. Deku Link's run animation, for instance, now steps 2.5x faster than child Link's (MM's
 `REG(38)` 1000 against OOT's 400), as in MM.
+
+## Transformation masks in Ocarina of Time, stage 2b: Deku Link's spin attack (2026-12-12)
+
+Ported from MM's player (`Player_Action_95`, `func_80839A84`, `func_808373A4`) into OOT's `z_player.c` under
+`COMBO_BUILD` (`Combo_Player_Action_DekuSpin`):
+
+- **A spins** instead of rolling (`Player_ActionHandler_Roll`), and while Z-targeting, A with the stick forward or
+  centered spins instead of the jump slash/roll (`Player_ActionHandler_10`), as MM's handlers 6 and 10 do. He turns
+  0x30000 in total, starting at 20000 a frame and slowing by 800, can be steered (more slowly as the spin winds
+  down), and can still use C items mid-spin (`Player_ActionHandler_13`). MM's animation (`gPlayerAnim_pn_attack`,
+  routed from MM's archive), its "Deku attack" and sliding sounds (MM's engine), sparkles and dust.
+- **Hitting.** MM turns his body cylinder into a 30-unit attack collider with `DMG_DEKU_SPIN`. OOT has no such damage
+  type (MM's bit is OOT's `DMG_ARROW_UNK2`), so the spin deals `DMG_SLASH_KOKIRI`, damage 1: enemies take it like a
+  Kokiri Sword slash, and it cuts grass (MM's grass takes the Deku spin too). The cylinder is registered as an attack
+  only during the spin and put back to OOT's own (radius 12, no attack) when the action changes
+  (`Player_SetupAction`), as MM's `Player_SetAction` resets it.
+- **Last hop.** The fifth water hop ends in the same spin, turning in the air (MM `func_808373F8` / `Player_Action_25`).
+- **Smooth turning above 20 fps.** SoH's frame interpolation snaps any turn wider than 90 degrees in one frame, and
+  the spin starts at about 110 degrees a frame, so it looked choppy. 2ship widens the cut-off to 0x5700 (~123 degrees)
+  for the player's matrix while Deku Link spins (`FrameInterpolation_InterpolateWiderAngles`, called from `Actor_Draw`);
+  the same function is ported into SoH's `frame_interpolation.cpp`, and `Actor_Draw` calls it under `COMBO_BUILD` during
+  the spin and the last hop's spin (`Combo_Player_IsDekuSpinning`).
+- Not ported: the Deku Flower dive that MM's `func_80839A84` checks first (OOT has no Deku Flowers).

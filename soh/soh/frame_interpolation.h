@@ -26,6 +26,9 @@ int FrameInterpolation_GetCameraEpoch(void);
 
 void FrameInterpolation_RecordActorPosRotMatrix(void);
 
+// ComboShip (from 2ship): the next actor matrix may interpolate turns of up to ~123 degrees a frame (Deku spin).
+void FrameInterpolation_InterpolateWiderAngles(void);
+
 void FrameInterpolation_RecordMatrixPush(void);
 
 void FrameInterpolation_RecordMatrixPop(void);
