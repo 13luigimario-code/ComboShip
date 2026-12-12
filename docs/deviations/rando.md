@@ -3558,4 +3558,6 @@ Ported from MM's player (`Player_Action_95`, `func_80839A84`, `func_808373A4`) i
   course too. MM's normal camera follows the direction he moves instead (`NORMAL1_FLAG_1`, `unk_0F0`) and never sees
   the spin. `Camera_Update` (under `COMBO_BUILD`) hands OOT's camera his movement facing (`player->yaw`) while
   `Combo_Player_IsDekuSpinning`.
+- **Ending.** As MM's `func_8083B2E4` does, a spin that ends while he is still moving goes straight into the run
+  (`func_8083C858`, keeping his speed for the next spin); only a spin that ends standing goes to idle.
 - Not ported: the Deku Flower dive that MM's `func_80839A84` checks first (OOT has no Deku Flowers).
