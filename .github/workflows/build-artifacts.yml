@@ -104,7 +104,10 @@ jobs:
 
       - name: clang-format (clang-format-14)
         run: |
-          sudo apt-get update && sudo apt-get install -y clang-format-14
+          # A third-party source on the runner image (e.g. packages.microsoft.com) can fail to refresh; that must not
+          # skip the install. The install itself still fails the step if clang-format-14 can't be had.
+          sudo apt-get update || echo "::warning::apt-get update reported errors; installing from the indexes it got"
+          sudo apt-get install -y clang-format-14
           ./run-clang-format.sh
           git diff --exit-code
 
