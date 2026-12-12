@@ -7101,6 +7101,10 @@ static s32 Combo_Deku_IsSpinAnim(Player* this) {
     return this->skelAnime.animation == (void*)sComboDekuSpinAnim;
 }
 
+int Combo_Player_IsDekuSpinTrailing(Player* this) {
+    return (this->actionFunc == Combo_Player_Action_DekuSpin) && Combo_Deku_IsSpinAnim(this);
+}
+
 int Combo_Player_IsDekuSpinning(Player* this) {
     return (this->actionFunc == Combo_Player_Action_DekuSpin) ||
            (Combo_IsDeku(this) && (this->actionFunc == Player_Action_8084411C) && Combo_Deku_IsSpinAnim(this));

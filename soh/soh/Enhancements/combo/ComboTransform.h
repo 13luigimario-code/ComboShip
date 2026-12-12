@@ -58,6 +58,9 @@ void Combo_Transform_SetupDraw(struct PlayState* play, void* playerData, int eye
 // Actor_Draw (defined in z_player.c): Deku Link is spinning (the spin action or the last water hop's spin), so frame
 // interpolation should follow turns wider than 90 degrees (2ship does the same).
 int Combo_Player_IsDekuSpinning(struct Player* player);
+// Player_PostLimbDrawGameplay (defined in z_player.c): Deku Link's A spin is under way (MM's PLAYER_STATE3_100000: the
+// spin action, its animation still playing), so his hat leaves a trail.
+int Combo_Player_IsDekuSpinTrailing(struct Player* player);
 
 #ifdef __cplusplus
 }
