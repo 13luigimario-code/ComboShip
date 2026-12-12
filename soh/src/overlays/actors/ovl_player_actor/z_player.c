@@ -3121,6 +3121,11 @@ s32 func_808350A4(PlayState* play, Player* this) {
         }
 
         this->unk_A73 = 4;
+#ifdef COMBO_BUILD
+        if (Combo_IsDeku(this)) {
+            this->unk_A73 = 20; // MM func_80831194: Deku Link's bubble gets 20 frames
+        }
+#endif
         this->heldActor->parent = NULL;
         this->actor.child = NULL;
         this->heldActor = NULL;
@@ -7203,6 +7208,10 @@ void Combo_Player_Action_DekuSpin(Player* this, PlayState* play);
 
 static s32 Combo_Deku_IsSpinAnim(Player* this) {
     return this->skelAnime.animation == (void*)sComboDekuSpinAnim;
+}
+
+int Combo_Player_IsDekuBlowing(Player* this) {
+    return Combo_IsDeku(this) && (this->upperSkelAnime.animation == (void*)sComboDekuBlowAnim);
 }
 
 int Combo_Player_IsDekuSpinTrailing(Player* this) {
@@ -13481,10 +13490,18 @@ void Player_Action_8084B1D8(Player* this, PlayState* play) {
     if (CVarGetInteger(CVAR_ENHANCEMENT("DpadEquips"), 0) != 0) {
         buttonsToCheck |= BTN_DUP | BTN_DDOWN | BTN_DLEFT | BTN_DRIGHT;
     }
+    u16 aimExitButtons = BTN_A | BTN_B | BTN_R;
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): B only leaves aiming when B's item isn't the one aimed with (MM
+    // Player_Action_43); Deku Link's B is his bubble, so B blows the next one instead.
+    if (Combo_IsDeku(this) && (this->heldItemAction == PLAYER_IA_SLINGSHOT)) {
+        aimExitButtons &= ~BTN_B;
+    }
+#endif
     if ((this->csAction != 0) || (this->unk_6AD == 0) || (this->unk_6AD >= 4) || Player_UpdateHostileLockOn(this) ||
         (this->focusActor != NULL) || !func_8083AD4C(play, this) ||
         (((this->unk_6AD == 2) &&
-          (CHECK_BTN_ANY(sControlInput->press.button, BTN_A | BTN_B | BTN_R) || Player_FriendlyLockOnOrParallel(this) ||
+          (CHECK_BTN_ANY(sControlInput->press.button, aimExitButtons) || Player_FriendlyLockOnOrParallel(this) ||
            (!func_8002DD78(this) && !func_808334B4(this)))) ||
          ((this->unk_6AD == 1) && CHECK_BTN_ANY(sControlInput->press.button, buttonsToCheck)))) {
         func_8083C148(this, play);

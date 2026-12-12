@@ -3619,5 +3619,11 @@ MM's Deku Link blows bubbles with B: his Deku Nut item action runs the bow's aim
   bubble damage; OoTMM pairs the two the other way round). MM's models (gameplay_keep DLs `06F380`, `06F9F0`,
   `06FAE0`), refracting a copy of the frame as 2Ship does (`FB_WriteFramebufferSliceToCPU`, segment 0x0F), and MM's
   sounds (breath, blow, flight, pop) through MM's engine, placed at the bubble with the new `Combo_MmSfx_PlayAt`.
+- **Aiming fixes** (after testing): B blows the next bubble instead of leaving first person (MM's `Player_Action_43`
+  leaves only when B's item isn't the one aimed with; OOT's `Player_Action_8084B1D8` always left on B). His head while
+  he blows follows MM's `Player_OverrideLimbDrawGameplayCommon`: with a bubble his cheeks fill and his head tips
+  forward by its size x 320, balancing the upper body's lean (without it the bubble left pointing up), and during the
+  blow his head squashes (`D_801C03C0`); the head's matrix is pushed there and popped at the end of its post-limb draw,
+  as MM's `func_80125340` / `func_8012536C`. A released bubble gets MM's 20-frame window (`unk_A73`, OOT's 4).
 - Not ported: MM's water splash for a bubble entering water (`func_8088AA98`, which OOT's EnArrow has no counterpart
   for) and its splash on walls (`EffectSsSbn`, no OOT effect). B still shows his sword's icon.

@@ -571,6 +571,38 @@ s32 Player_IsChildWithHylianShield(Player* this) {
 }
 
 #ifdef COMBO_BUILD
+// ComboShip (transformation masks): MM's func_80124618, a scale keyed by animation frame (percent per axis), linear in
+// between; frames past the last key hold it.
+typedef struct {
+    s16 frame;
+    Vec3s scale;
+} ComboScaleKey;
+
+static void Combo_ScaleFromKeys(const ComboScaleKey* keys, s32 count, f32 frame, Vec3f* out) {
+    s32 i = 1;
+    f32 t;
+
+    if (frame >= keys[count - 1].frame) {
+        out->x = keys[count - 1].scale.x * 0.01f;
+        out->y = keys[count - 1].scale.y * 0.01f;
+        out->z = keys[count - 1].scale.z * 0.01f;
+        return;
+    }
+    while ((i < count - 1) && (keys[i].frame < frame)) {
+        i++;
+    }
+    t = (frame - keys[i - 1].frame) / (f32)(keys[i].frame - keys[i - 1].frame);
+    out->x = LERP((f32)keys[i - 1].scale.x, (f32)keys[i].scale.x, t) * 0.01f;
+    out->y = LERP((f32)keys[i - 1].scale.y, (f32)keys[i].scale.y, t) * 0.01f;
+    out->z = LERP((f32)keys[i - 1].scale.z, (f32)keys[i].scale.z, t) * 0.01f;
+}
+
+// ComboShip (transformation masks): the head limb's matrix was pushed by its override (Deku Link blowing); popped at
+// the end of its post-limb draw, as MM's func_80125340 / func_8012536C.
+static s32 sComboHeadPushed = false;
+#endif
+
+#ifdef COMBO_BUILD
 // ComboShip (transformation masks): the bubble Deku Link is blowing, if he is (aiming, with one in hand).
 static EnArrow* Combo_Player_HeldDekuBubble(Player* this) {
     Actor* held = this->heldActor;
@@ -1499,6 +1531,38 @@ s32 Player_OverrideLimbDrawGameplayCommon(PlayState* play, s32 limbIndex, Gfx** 
             rot->x += this->headLimbRot.z;
             rot->y -= this->headLimbRot.y;
             rot->z += this->headLimbRot.x;
+#ifdef COMBO_BUILD
+            // ComboShip (transformation masks): Deku Link's head while he blows (MM
+            // Player_OverrideLimbDrawGameplayCommon, PLAYER_LIMB_HEAD, Deku). With a bubble, his cheeks fill as it
+            // grows and his head tips forward by its size x 320, balancing the upper body's lean back so the bubble
+            // leaves where he faces; during the blow, his head squashes (D_801C03C0). Only the head: the matrix is
+            // pushed here and popped at the end of its post-limb draw (MM func_80125340 / func_8012536C).
+            EnArrow* comboBubble = Combo_Player_HeldDekuBubble(this);
+            if ((comboBubble != NULL) || Combo_Player_IsDekuBlowing(this)) {
+                static const ComboScaleKey sBlowKeys[] = {
+                    { 0, { 200, 100, 110 } },
+                    { 2, { 90, 100, 100 } },
+                    { 3, { 100, 100, 100 } },
+                    { 7, { 100, 100, 100 } },
+                };
+                Vec3f headScale;
+
+                Matrix_TranslateRotateZYX(pos, rot);
+                Matrix_Push();
+                sComboHeadPushed = true;
+                pos->x = pos->y = pos->z = 0.0f;
+                rot->x = rot->y = rot->z = 0;
+                if (comboBubble != NULL) {
+                    headScale.x = 1.0f - (comboBubble->comboBubbleSize * 0.03f);
+                    headScale.y = 1.0f - (comboBubble->comboBubbleSize * 0.01f);
+                    headScale.z = 1.0f - (comboBubble->comboBubbleSize * 0.04f);
+                    rot->z = (s16)(comboBubble->comboBubbleSize * 320.0f);
+                } else {
+                    Combo_ScaleFromKeys(sBlowKeys, ARRAY_COUNT(sBlowKeys), this->upperSkelAnime.curFrame, &headScale);
+                }
+                Matrix_Scale(headScale.x, headScale.y, headScale.z, MTXMODE_APPLY);
+            }
+#endif
         } else if (limbIndex == PLAYER_LIMB_L_HAND) {
             if (CVarGetInteger(CVAR_COSMETIC("Link.SwordScale.Changed"), 0)) {
                 f32 scale = CVarGetFloat(CVAR_COSMETIC("Link.SwordScale.Value"), 1.0f);
@@ -1969,32 +2033,6 @@ Vec3f sLeftRightFootLimbModelFootPos[] = {
 };
 
 #ifdef COMBO_BUILD
-// ComboShip (transformation masks): MM's func_80124618, a scale keyed by animation frame (percent per axis), linear in
-// between; frames past the last key hold it.
-typedef struct {
-    s16 frame;
-    Vec3s scale;
-} ComboScaleKey;
-
-static void Combo_ScaleFromKeys(const ComboScaleKey* keys, s32 count, f32 frame, Vec3f* out) {
-    s32 i = 1;
-    f32 t;
-
-    if (frame >= keys[count - 1].frame) {
-        out->x = keys[count - 1].scale.x * 0.01f;
-        out->y = keys[count - 1].scale.y * 0.01f;
-        out->z = keys[count - 1].scale.z * 0.01f;
-        return;
-    }
-    while ((i < count - 1) && (keys[i].frame < frame)) {
-        i++;
-    }
-    t = (frame - keys[i - 1].frame) / (f32)(keys[i].frame - keys[i - 1].frame);
-    out->x = LERP((f32)keys[i - 1].scale.x, (f32)keys[i].scale.x, t) * 0.01f;
-    out->y = LERP((f32)keys[i - 1].scale.y, (f32)keys[i].scale.y, t) * 0.01f;
-    out->z = LERP((f32)keys[i - 1].scale.z, (f32)keys[i].scale.z, t) * 0.01f;
-}
-
 // ComboShip (transformation masks): Deku Link's guard closes leaves over his head as he crouches (MM
 // Player_PostLimbDrawGameplay, PLAYER_LIMB_HEAD: object_link_nuts_DL_00A348 scaled by D_801C0410 along pn_gurd).
 static void Combo_Player_DrawDekuGuardLeaves(PlayState* play, Player* this) {
@@ -2292,6 +2330,10 @@ void Player_PostLimbDrawGameplay(PlayState* play, s32 limbIndex, Gfx** dList, Ve
     }
 #ifdef COMBO_BUILD
     Combo_Player_DekuSpinTrail(play, this, limbIndex);
+    if (sComboHeadPushed) {
+        Matrix_Pop();
+        sComboHeadPushed = false;
+    }
 #endif
 }
 
