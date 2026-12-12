@@ -5465,8 +5465,16 @@ s32 Player_ActionHandler_1(Player* this, PlayState* play) {
 
                     if (formAnim != NULL) {
                         sp5C = formAnim;
-                        door->animStyle = (doorDirection < 0.0f) ? (adultDoor ? KNOB_ANIM_ADULT_L : KNOB_ANIM_CHILD_L)
-                                                                 : (adultDoor ? KNOB_ANIM_ADULT_R : KNOB_ANIM_CHILD_R);
+                        if (doorActor->id == ACTOR_EN_DOOR) {
+                            // The door swings with MM's animation for the form, in step with his.
+                            door->animStyle =
+                                ENDOOR_COMBO_ANIM_STYLE(Combo_Transform_Form(), (doorDirection < 0.0f) ? 0 : 1);
+                        } else {
+                            // DoorKiller has only OOT's four: the age animation closest to the form's size.
+                            door->animStyle = (doorDirection < 0.0f)
+                                                  ? (adultDoor ? KNOB_ANIM_ADULT_L : KNOB_ANIM_CHILD_L)
+                                                  : (adultDoor ? KNOB_ANIM_ADULT_R : KNOB_ANIM_CHILD_R);
+                        }
                     }
                 }
 #endif

@@ -41,6 +41,13 @@ typedef enum {
 
 struct EnDoor;
 
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks): animStyle values past OOT's four (adult/child, left/right) for a knob door opened
+// by one of MM's forms: MM's door animation for that form (z_en_door.c). form is COMBO_FORM_* (1 Deku .. 4 Fierce
+// Deity), right 1 when Link pushes (OOT's *_R). EnDoor only: DoorKiller shares animStyle but has only OOT's four.
+#define ENDOOR_COMBO_ANIM_STYLE(form, right) (4 + (((form) - 1) * 2) + (right))
+#endif
+
 typedef void (*EnDoorActionFunc)(struct EnDoor*, PlayState*);
 
 typedef struct EnDoor {

@@ -3514,9 +3514,12 @@ into OOT's output:
 Knob doors (`z_player.c`, the `EnDoor` branch of the door handler) play the form's own MM door animation
 (`gPlayerAnim_pn_/pg_/pz_doorA_open` pulling, `doorB_open` pushing, MM `Player_Door_Knob`), loaded from MM's archive
 through a routed `__OTR__@mm:` path: OOT's `ResourceMgr_LoadAnimByName` now routes animations the way it routes
-skeletons. Fierce Deity uses adult Link's door animations at either age, as in MM. The door itself swings with
-OOT's child animation for Deku Link and adult animation for the other forms (OOT's doors have only those two; MM's
-have one per form).
+skeletons. Fierce Deity uses adult Link's door animations at either age, as in MM. The door itself (`EnDoor`) swings
+with MM's door animation for the form (MM `z_en_door.c` `sAnimations`: Deku, Goron, and one shared by Zora and Fierce
+Deity), in step with Link's, with MM's open/close sound frames: `animStyle` values 4..11
+(`ENDOOR_COMBO_ANIM_STYLE`) past OOT's four, routed to MM's archive (MM's door skeleton is OOT's). `DoorKiller` (the
+fake doors), which shares `animStyle` but has only OOT's four animations, swings with OOT's child animation for Deku
+Link and adult animation for the other forms.
 
 ## Transformation masks: forms move with MM's values (2026-12-11)
 
