@@ -7086,6 +7086,10 @@ static s32 Combo_IsDeku(Player* this) {
     return Combo_Transform_IsTransformed(this) && (Combo_Transform_Form() == COMBO_FORM_DEKU);
 }
 
+int Combo_Player_IsDekuGuarding(Player* this) {
+    return Combo_IsDeku(this) && (this->skelAnime.animation == (void*)sComboDekuGuardAnim);
+}
+
 // ComboShip (transformation masks, stage 2b): Deku Link's spin attack (MM Player_Action_95, func_80839A84,
 // func_808373A4). A spins him in place, faster at first and slowing down, hitting what's around him with a 30-unit
 // cylinder: it cuts grass and damages enemies like a Kokiri Sword slash (MM's own Deku spin damage type has no OOT
