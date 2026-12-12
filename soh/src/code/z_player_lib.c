@@ -1681,6 +1681,12 @@ void Player_UpdateShieldCollider(PlayState* play, Player* this, ColliderQuad* co
         COLTYPE_METAL,
     };
 
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): Deku Link has no shield; his guard is a cylinder (z_player.c).
+    if (Combo_Transform_IsTransformed(this) && (Combo_Transform_Form() == COMBO_FORM_DEKU)) {
+        return;
+    }
+#endif
     if (this->stateFlags1 & PLAYER_STATE1_SHIELDING) {
         Vec3f quadDest[4];
 
