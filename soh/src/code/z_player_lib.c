@@ -1981,6 +1981,41 @@ static void Combo_Player_DrawDekuGuardLeaves(PlayState* play, Player* this) {
 
     CLOSE_DISPS(play->state.gfxCtx);
 }
+
+// ComboShip (transformation masks): Deku Link's hat leaves a trail while he spins (MM Player_PostLimbDrawGameplay,
+// PLAYER_LIMB_HAT with PLAYER_STATE3_100000: the sword-trail effect fed with two points along the hat). The trail's
+// start is let go when the spin ends, so a later sword swing doesn't join on to it.
+static void Combo_Player_DekuSpinTrail(PlayState* play, Player* this, s32 limbIndex) {
+    // MM's Matrix_MultVecX(3000) / (2300): points along the hat's X axis.
+    static Vec3f sTipOffset = { 3000.0f, 0.0f, 0.0f };
+    static Vec3f sBaseOffset = { 2300.0f, 0.0f, 0.0f };
+    static s32 sTrailing = false;
+    Vec3f tip;
+    Vec3f base;
+
+    if (limbIndex != PLAYER_LIMB_HAT) {
+        return;
+    }
+    if (!Combo_Player_IsDekuSpinTrailing(this) || (this->actor.scale.y < 0.0f)) {
+        if (sTrailing) {
+            sTrailing = false;
+            this->meleeWeaponInfo[0].active = false;
+        }
+        return;
+    }
+    Matrix_MultVec3f(&sTipOffset, &tip);
+    Matrix_MultVec3f(&sBaseOffset, &base);
+    if (!sTrailing) {
+        sTrailing = true;
+        this->meleeWeaponInfo[0].active = false; // start a fresh strip
+        // A white trail as MM's (the stick's trail type: white unless recolored in SoH's cosmetics).
+        EffectBlureShip_ChangeType(Effect_GetByIndex(this->meleeWeaponEffectIndex), TRAIL_TYPE_STICK);
+    }
+    if (func_80090480(play, NULL, &this->meleeWeaponInfo[0], &tip, &base)) {
+        EffectBlure_AddVertex(Effect_GetByIndex(this->meleeWeaponEffectIndex), &this->meleeWeaponInfo[0].tip,
+                              &this->meleeWeaponInfo[0].base);
+    }
+}
 #endif
 
 void Player_PostLimbDrawGameplay(PlayState* play, s32 limbIndex, Gfx** dList, Vec3s* rot, void* thisx) {
@@ -2196,6 +2231,9 @@ void Player_PostLimbDrawGameplay(PlayState* play, s32 limbIndex, Gfx** dList, Ve
             Actor_SetFeetPos(&this->actor, limbIndex, PLAYER_LIMB_L_FOOT, vec, PLAYER_LIMB_R_FOOT, vec);
         }
     }
+#ifdef COMBO_BUILD
+    Combo_Player_DekuSpinTrail(play, this, limbIndex);
+#endif
 }
 
 u32 func_80091738(PlayState* play, u8* segment, SkelAnime* skelAnime) {
