@@ -36,6 +36,12 @@
 #include "soh/Enhancements/combo/ComboTransform.h"
 #include "soh/ResourceManagerHelpers.h" // Player_ComboRebuildModel's skeleton loads
 #endif
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks): Deku Link's spin (defined with his other moves, near func_8083D53C).
+static void Combo_Deku_ResetSpinCylinder(Player* this);
+static s32 Combo_Deku_TrySpin(PlayState* play, Player* this);
+void func_8083DF68(Player* this, f32 arg1, s16 arg2);
+#endif
 
 #include <string.h>
 #include <stdlib.h>
@@ -3356,6 +3362,10 @@ s32 Player_SetupAction(PlayState* play, Player* this, PlayerActionFunc actionFun
         return 0;
     }
 
+#ifdef COMBO_BUILD
+    Combo_Deku_ResetSpinCylinder(this); // ComboShip (transformation masks): the spin's hitbox ends with it
+#endif
+
     if (Player_Action_8084E3C4 == this->actionFunc) {
         AudioOcarina_SetInstrument(OCARINA_INSTRUMENT_OFF);
         this->stateFlags2 &= ~(PLAYER_STATE2_ATTEMPT_PLAY_FOR_ACTOR | PLAYER_STATE2_PLAY_FOR_ACTOR);
@@ -6437,6 +6447,10 @@ s32 Player_ActionHandler_10(Player* this, PlayState* play) {
                 } else {
                     if ((Player_GetMeleeWeaponHeld(this) != 0) && Player_CanUpdateItems(this)) {
                         func_8083BA90(play, this, PLAYER_MWA_JUMPSLASH_START, 5.0f, 5.0f);
+#ifdef COMBO_BUILD
+                    } else if (Combo_Deku_TrySpin(play, this)) {
+                        // ComboShip (transformation masks): Deku Link spins (MM Player_ActionHandler_10).
+#endif
                     } else {
                         Player_SetupRoll(this, play);
                     }
@@ -6532,6 +6546,12 @@ void func_8083C148(Player* this, PlayState* play) {
 s32 Player_ActionHandler_Roll(Player* this, PlayState* play) {
     if (!Player_UpdateHostileLockOn(this) && !sUpperBodyIsBusy && !(this->stateFlags1 & PLAYER_STATE1_ON_HORSE) &&
         CHECK_BTN_ALL(sControlInput->press.button, BTN_A)) {
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): Deku Link spins on A instead of rolling (MM Player_ActionHandler_6).
+        if (Combo_Deku_TrySpin(play, this)) {
+            return true;
+        }
+#endif
         if (Player_TryRoll(this, play)) {
             return true;
         } else if ((this->putAwayCooldownTimer == 0) && (this->heldItemAction >= PLAYER_IA_SWORD_MASTER)) {
@@ -7011,9 +7031,144 @@ static s8 sComboDekuHops = 5;
 // MM's sound ids (mm/include/sfx.h), played through MM's engine (ComboMmSfx.cpp).
 #define COMBO_MM_SE_PL_DEKUNUTS_JUMP 0x9B0
 #define COMBO_MM_SE_SY_DEKUNUTS_JUMP_FAILED 0x484D
+#define COMBO_MM_SE_PL_DEKUNUTS_ATTACK 0x9A9
 
 static s32 Combo_IsDeku(Player* this) {
     return Combo_Transform_IsTransformed(this) && (Combo_Transform_Form() == COMBO_FORM_DEKU);
+}
+
+// ComboShip (transformation masks, stage 2b): Deku Link's spin attack (MM Player_Action_95, func_80839A84,
+// func_808373A4). A spins him in place, faster at first and slowing down, hitting what's around him with a 30-unit
+// cylinder: it cuts grass and damages enemies like a Kokiri Sword slash (MM's own Deku spin damage type has no OOT
+// counterpart). His last hop on water ends in the same spin, in the air.
+static const ALIGN_ASSET(2) char sComboDekuSpinAnim[] = "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pn_attack";
+static f32 sComboDekuSpinRate;             // MM unk_B10[0]: this frame's turn, slowing by 800 a frame
+static f32 sComboDekuSpinLeft;             // MM unk_B10[1]: how much turning is left
+static s32 sComboDekuSpinCylinder = false; // the cylinder is set up for the spin (Combo_Deku_ResetSpinCylinder)
+
+void Combo_Player_Action_DekuSpin(Player* this, PlayState* play);
+
+static s32 Combo_Deku_IsSpinAnim(Player* this) {
+    return this->skelAnime.animation == (void*)sComboDekuSpinAnim;
+}
+
+// MM func_808373A4
+static void Combo_Deku_StartSpinAnim(PlayState* play, Player* this) {
+    Player_AnimChangeOnceMorph(play, this, (LinkAnimationHeader*)sComboDekuSpinAnim);
+    sComboDekuSpinRate = 20000.0f;
+    sComboDekuSpinLeft = 0x30000;
+    Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_DEKUNUTS_ATTACK, true);
+}
+
+// MM Player_SetCylinderForAttack(this, DMG_DEKU_SPIN, 1, 30)
+static void Combo_Deku_SetSpinCylinder(Player* this) {
+    this->cylinder.base.atFlags = AT_ON | AT_TYPE_PLAYER;
+    this->cylinder.base.ocFlags1 = OC1_ON | OC1_TYPE_ALL;
+    this->cylinder.base.colType = COLTYPE_NONE;
+    this->cylinder.info.elemType = ELEMTYPE_UNK2;
+    this->cylinder.info.toucherFlags = TOUCH_ON | TOUCH_NEAREST | TOUCH_SFX_NORMAL;
+    this->cylinder.info.toucher.dmgFlags = DMG_SLASH_KOKIRI;
+    this->cylinder.info.toucher.damage = 1;
+    this->cylinder.dim.radius = 30;
+    sComboDekuSpinCylinder = true;
+}
+
+// MM Player_ResetCylinder (Player_SetAction): back to OOT's own cylinder (D_80854624) once the spin is over.
+static void Combo_Deku_ResetSpinCylinder(Player* this) {
+    if (!sComboDekuSpinCylinder) {
+        return;
+    }
+    sComboDekuSpinCylinder = false;
+    this->cylinder.base.atFlags = AT_NONE;
+    this->cylinder.base.colType = COLTYPE_HIT5;
+    this->cylinder.info.elemType = ELEMTYPE_UNK1;
+    this->cylinder.info.toucherFlags = TOUCH_NONE;
+    this->cylinder.info.toucher.dmgFlags = 0;
+    this->cylinder.info.toucher.damage = 0;
+    this->cylinder.dim.radius = 12;
+}
+
+// MM func_80839A84: A starts the spin (in place of a roll).
+static s32 Combo_Deku_TrySpin(PlayState* play, Player* this) {
+    if (!Combo_IsDeku(this)) {
+        return false;
+    }
+    Player_SetupAction(play, this, Combo_Player_Action_DekuSpin, 0);
+    this->stateFlags1 &= ~(PLAYER_STATE1_PARALLEL | PLAYER_STATE1_LOCK_ON_FORCED_TO_RELEASE);
+    Combo_Deku_StartSpinAnim(play, this);
+    return true;
+}
+
+// MM func_808566C0: the sparkles thrown off his leaves.
+static void Combo_Deku_SpinSparkles(PlayState* play, Player* this) {
+    static Color_RGBA8 sPrim = { 255, 200, 200, 0 };
+    static Color_RGBA8 sEnv = { 255, 255, 0, 0 };
+    Vec3f velocity = { 0.0f, 0.3f, 0.0f };
+    Vec3f accel = { 0.0f, -0.025f, 0.0f };
+    Vec3f pos = this->bodyPartsPos[PLAYER_BODYPART_WAIST];
+    f32 sign = (Rand_ZeroOne() < 0.5f) ? -1.0f : 1.0f;
+
+    velocity.x = (Rand_ZeroFloat(0.5f) + 1.0f) * sign;
+    sign = (Rand_ZeroOne() < 0.5f) ? -1.0f : 1.0f;
+    velocity.z = (Rand_ZeroFloat(0.5f) + 1.0f) * sign;
+    EffectSsKiraKira_SpawnDispersed(play, &pos, &velocity, &accel, &sPrim, &sEnv, (Rand_ZeroOne() < 0.5f) ? 2000 : -150,
+                                    32);
+}
+
+// The spin's turning, shared with the last hop's spin in the air (MM Player_Action_95 / Player_Action_25).
+static s32 Combo_Deku_StepSpin(Player* this, s16 prevYaw) {
+    sComboDekuSpinRate -= 800.0f;
+    this->actor.shape.rot.y += (s16)((s16)(s32)sComboDekuSpinRate + (s16)(this->yaw - prevYaw));
+    return Math_StepToF(&sComboDekuSpinLeft, 0.0f, sComboDekuSpinRate);
+}
+
+void Combo_Player_Action_DekuSpin(Player* this, PlayState* play) {
+    this->stateFlags2 |= PLAYER_STATE2_DISABLE_ROTATION_Z_TARGET | PLAYER_STATE2_DISABLE_ROTATION_ALWAYS;
+
+    LinkAnimation_Update(play, &this->skelAnime);
+    Combo_Deku_SetSpinCylinder(this);
+
+    if (!Player_ActionHandler_13(this, play)) {
+        s16 prevYaw = this->yaw;
+        f32 speedTarget;
+        s16 yawTarget;
+        s16 yawDiff;
+        s32 braking;
+
+        Player_GetMovementSpeedAndYaw(this, &speedTarget, &yawTarget, SPEED_MODE_CURVED, play);
+        speedTarget *= 1.0f - (0.9f * ((11100.0f - sComboDekuSpinRate) / 11100.0f));
+
+        // MM func_8083A4A4: stick pulled back, he brakes first.
+        yawDiff = this->yaw - yawTarget;
+        braking = false;
+        if (ABS(yawDiff) > 0x6000) {
+            if (Math_StepToF(&this->linearVelocity, 0.0f, REG(43) / 100.0f)) {
+                speedTarget = 0.0f;
+                yawTarget = this->yaw;
+            } else {
+                braking = true;
+            }
+        }
+        if (!braking) {
+            func_8083DF68(this, speedTarget, yawTarget);
+        }
+
+        if (Combo_Deku_StepSpin(this, prevYaw)) {
+            this->actor.shape.rot.y = this->yaw;
+            Combo_Deku_ResetSpinCylinder(this);
+            func_80839F90(this, play);
+            return;
+        } else if (Combo_Deku_IsSpinAnim(this) && (sComboDekuSpinLeft < 0.0f)) {
+            Player_AnimChangeOnceMorph(play, this, Player_GetIdleAnim(this));
+        }
+
+        Combo_Deku_SpinSparkles(play, this);
+        if (sComboDekuSpinRate > 9500.0f) {
+            Actor_SpawnFloorDustRing(play, &this->actor, &this->actor.world.pos, 2.0f, 0, 2.5f, 10, 18, true);
+        }
+        // MM: Actor_PlaySfx_Flagged2(Player_GetFloorSfx(NA_SE_PL_SLIP_LEVEL - SFX_FLAG)), held every frame.
+        Combo_Transform_PlayMmSfx(this, (NA_SE_PL_SLIP_LEVEL - SFX_FLAG) + this->floorSfxOffset, true);
+    }
 }
 
 // MM func_808373F8's Deku part: a hop off the water's surface.
@@ -7047,6 +7202,9 @@ static void Combo_Deku_Hop(PlayState* play, Player* this) {
         Player_PlaySfx(this, NA_SE_EV_JUMP_OUT_WATER);
     }
     sComboDekuHops--;
+    if (sComboDekuHops == 0) {
+        Combo_Deku_StartSpinAnim(play, this); // MM: the last hop ends in a spin
+    }
 }
 
 // MM func_8083784C: falling onto water with a hop left.
@@ -9835,6 +9993,11 @@ void Player_Action_8084411C(Player* this, PlayState* play) {
         if (Combo_Deku_MidairWater(play, this)) {
             return;
         }
+        // MM Player_Action_25: the last hop's spin keeps turning in the air.
+        if (Combo_IsDeku(this) && Combo_Deku_IsSpinAnim(this)) {
+            this->stateFlags2 |= PLAYER_STATE2_DISABLE_ROTATION_Z_TARGET | PLAYER_STATE2_DISABLE_ROTATION_ALWAYS;
+            Combo_Deku_StepSpin(this, this->yaw);
+        }
 #endif
         if (this->stateFlags1 & PLAYER_STATE1_CARRYING_ACTOR) {
             Actor* heldActor = this->heldActor;
@@ -12400,6 +12563,13 @@ void Player_UpdateCommon(Player* this, PlayState* play, Input* input) {
                 if (this->invincibilityTimer < 0) {
                     CollisionCheck_SetAT(play, &play->colChkCtx, &this->cylinder.base);
                 }
+#ifdef COMBO_BUILD
+                // ComboShip (transformation masks): Deku Link's spin hits with his cylinder (MM registers any
+                // player cylinder with AT on).
+                else if (sComboDekuSpinCylinder && (this->actionFunc == Combo_Player_Action_DekuSpin)) {
+                    CollisionCheck_SetAT(play, &play->colChkCtx, &this->cylinder.base);
+                }
+#endif
             }
         }
 
