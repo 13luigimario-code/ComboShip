@@ -3548,6 +3548,10 @@ Ported from MM's player (`Player_Action_95`, `func_80839A84`, `func_808373A4`) i
   only during the spin and put back to OOT's own (radius 12, no attack) when the action changes
   (`Player_SetupAction`), as MM's `Player_SetAction` resets it.
 - **Last hop.** The fifth water hop ends in the same spin, turning in the air (MM `func_808373F8` / `Player_Action_25`).
+- **Trail.** While the spin animation plays, MM's hat leaves a trail (`Player_PostLimbDrawGameplay`, `PLAYER_LIMB_HAT`
+  with `PLAYER_STATE3_100000`: the sword-trail effect fed with two points 2300 and 3000 units along the hat). Ported the
+  same way (`Combo_Player_IsDekuSpinTrailing`), with SoH's stick trail type (white, as MM's, unless recolored in the
+  cosmetics), and the trail's start let go when the spin ends so a later sword swing doesn't join on to it.
 - **Smooth turning above 20 fps.** SoH's frame interpolation snaps any turn wider than 90 degrees in one frame, and
   the spin starts at about 110 degrees a frame, so it looked choppy. 2ship widens the cut-off to 0x5700 (~123 degrees)
   for the player's matrix while Deku Link spins (`FrameInterpolation_InterpolateWiderAngles`, called from `Actor_Draw`);
@@ -3560,10 +3564,6 @@ Ported from MM's player (`Player_Action_95`, `func_80839A84`, `func_808373A4`) i
   `Combo_Player_IsDekuSpinning`.
 - **Ending.** As MM's `func_8083B2E4` does, a spin that ends while he is still moving goes straight into the run
   (`func_8083C858`, keeping his speed for the next spin); only a spin that ends standing goes to idle.
-- **Trail.** While the spin animation plays, MM's hat leaves a trail (`Player_PostLimbDrawGameplay`, `PLAYER_LIMB_HAT`
-  with `PLAYER_STATE3_100000`: the sword-trail effect fed with two points 2300 and 3000 units along the hat). Ported the
-  same way (`Combo_Player_IsDekuSpinTrailing`), with SoH's stick trail type (white, as MM's, unless recolored in the
-  cosmetics), and the trail's start let go when the spin ends so a later sword swing doesn't join on to it.
 - Not ported: the Deku Flower dive that MM's `func_80839A84` checks first (OOT has no Deku Flowers).
 
 ## Transformation masks in Ocarina of Time, stage 2c: Deku Link's guard (2026-12-11)
