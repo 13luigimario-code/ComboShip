@@ -3695,5 +3695,6 @@ MM's animations and models (routed from MM's archive):
   the drum; a played song loops `pg_gakkiplay` with the drums bouncing.
 - **Zora**: the guitar appears in his left hand and the strumming hand over it; the control stick tilts him and the
   guitar (as MM's does, the stick also bends the note), and each note strums for 8 frames.
-- The notes come from OOT's playing staff (`msgCtx.ocarinaStaff`): a note counts when its position moves on. OOT's
-  ocarina logic is untouched.
+- The notes come from OOT's playing staff (`sPlayingStaff`, read directly: `msgCtx.ocarinaStaff` only points at it once
+  the staff is shown, after the instrument is ready, and reading it before then crashed): a note counts when its
+  position moves on. OOT's ocarina logic is untouched.

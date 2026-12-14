@@ -14913,7 +14913,12 @@ static s16 sWarpSongEntrances[] = {
 // ComboShip (transformation masks): Deku, Goron and Zora Link play their instruments as MM's do (MM Player_Action_63,
 // func_808525C4 and func_8085255C with its Deku, Goron and Zora parts): their own animations to get the instrument out,
 // play and put it away, and the pipes, drums and guitar answering each note (drawn in z_player_lib.c). The notes come
-// from OOT's playing staff (msgCtx.ocarinaStaff), whose note count moves on with each one.
+// from OOT's playing staff (sPlayingStaff), whose note count moves on with each one.
+
+// OOT's staff of the notes played (code_800EC960.c). Read directly, not through msgCtx.ocarinaStaff: the message
+// system only points that at a staff once it shows one, after the instrument is ready, and until then it can hold
+// anything (reading it crashed on the first ocarina of a scene).
+extern OcarinaStaff sPlayingStaff;
 
 // MM D_8085D714: the arm (index into MM's unk_B86: 0 the left arm, 1 the right) that hits each ocarina button's drum.
 static const u8 sComboDrumArm[5] = { 1, 1, 1, 0, 0 };
@@ -14942,13 +14947,12 @@ static s32 Combo_Player_InstrumentSongShown(PlayState* play) {
 // MM msgCtx.ocarinaButtonIndex: the button of a note that started this frame, or -1.
 static s32 Combo_Player_InstrumentNewNote(PlayState* play) {
     ComboInstrumentState* st = Combo_Transform_InstrumentState();
-    OcarinaStaff* staff = play->msgCtx.ocarinaStaff;
     s32 button = -1;
 
-    if ((staff != NULL) && (staff->pos != st->lastStaffPos)) {
-        st->lastStaffPos = staff->pos;
-        if ((staff->pos != 0) && (play->msgCtx.ocarinaMode == OCARINA_MODE_01)) {
-            button = staff->buttonIndex & 0x3F;
+    if (sPlayingStaff.pos != st->lastStaffPos) {
+        st->lastStaffPos = sPlayingStaff.pos;
+        if ((sPlayingStaff.pos != 0) && (play->msgCtx.ocarinaMode == OCARINA_MODE_01)) {
+            button = sPlayingStaff.buttonIndex & 0x3F;
         }
     }
     return ((button >= OCARINA_BTN_A) && (button <= OCARINA_BTN_C_UP)) ? button : -1;
@@ -14968,7 +14972,7 @@ static void Combo_Player_InstrumentReady(PlayState* play, Player* this, s32 form
     st->drumArm[0] = st->drumArm[1] = -1;
     st->strum[0] = st->strum[1] = 0;
     st->strumTimer = 0;
-    st->lastStaffPos = (play->msgCtx.ocarinaStaff != NULL) ? play->msgCtx.ocarinaStaff->pos : 0;
+    st->lastStaffPos = sPlayingStaff.pos;
 
     if (form == COMBO_FORM_GORON) {
         Player_AnimPlayLoopAdjusted(play, this, Combo_Player_InstrumentAnim(COMBO_INSTRUMENT_ANIM_WAIT));
