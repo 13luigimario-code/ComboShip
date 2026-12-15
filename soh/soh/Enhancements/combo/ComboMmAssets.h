@@ -32,6 +32,15 @@ static const ALIGN_ASSET(2) char gComboMmIconZoraMaskTex[] =
 static const ALIGN_ASSET(2) char gComboMmIconFierceDeityMaskTex[] =
     COMBO_MM_ASSET("icon_item_static_yar/gItemIconFierceDeityMaskTex");
 
+// ComboShip (transformation masks): what each form's B button shows (MM Player_UpdateInterface /
+// Interface_DrawBButtonIcons): its label (48x16 IA4, OOT's do-action format; MM has these in English only) or, for
+// Fierce Deity Link, his sword's icon.
+static const ALIGN_ASSET(2) char gComboMmDoActionPunchTex[] = COMBO_MM_ASSET("do_action_static/gDoActionPunchENGTex");
+static const ALIGN_ASSET(2) char gComboMmDoActionDiveTex[] = COMBO_MM_ASSET("do_action_static/gDoActionDiveENGTex");
+static const ALIGN_ASSET(2) char gComboMmDoActionShootTex[] = COMBO_MM_ASSET("do_action_static/gDoActionShootENGTex");
+static const ALIGN_ASSET(2) char gComboMmIconFierceDeitySwordTex[] =
+    COMBO_MM_ASSET("icon_item_static_yar/gItemIconFierceDeitySwordTex");
+
 // Pause-menu item names (128x16 IA4, the format OOT's item_name_static uses too).
 static const ALIGN_ASSET(2) char gComboMmNameBlastMaskTex[] =
     COMBO_MM_ASSET("item_name_static/gItemNameBlastMaskENGTex");
