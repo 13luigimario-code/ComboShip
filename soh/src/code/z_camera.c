@@ -1561,6 +1561,16 @@ s32 Camera_Free(Camera* camera) {
     return 1;
 }
 
+#ifdef COMBO_BUILD
+// Deku Link coming down in a glide (z_player.c's Combo_Player_Action_DekuFly; MM: PLAYER_STATE3_2000, falling).
+static s32 Combo_Camera_DekuGliding(Camera* camera) {
+    Player* player = camera->player;
+
+    return (player != NULL) && Combo_Transform_IsTransformed(player) && (Combo_Transform_Form() == COMBO_FORM_DEKU) &&
+           Combo_Transform_DekuFlyState()->gliding && (player->actor.velocity.y < 0.0f);
+}
+#endif
+
 s32 Camera_Normal1(Camera* camera) {
     if (CVarGetInteger(CVAR_SETTING("FreeLook.Enabled"), 0) && SetCameraManual(camera) == 1) {
         Camera_Free(camera);
@@ -1587,7 +1597,18 @@ s32 Camera_Normal1(Camera* camera) {
     f32 rate = 0.1f;
 
     playerHeight = Player_GetHeight(camera->player);
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): Deku Link's glide camera (MM CAM_MODE_DEKUFLY: Camera_Normal1 with
+    // sSetNormal0ModeDekuFlyData). Where it differs from MM's normal camera it looks from higher up and lower down,
+    // wider: y offset -80 (normal -20), pitch 40 degrees (10), field of view 80 (60); its distances are its normal
+    // camera's, so OOT's stay. Reloaded when the glide starts or ends (the mode can stay normal through either).
+    static s32 sComboNormal1Glide = false;
+    s32 comboGlide = Combo_Camera_DekuGliding(camera);
+
+    if (RELOAD_PARAMS || (comboGlide != sComboNormal1Glide)) {
+#else
     if (RELOAD_PARAMS) {
+#endif
         CameraModeValue* values = sCameraSettings[camera->setting].cameraModes[camera->mode].values;
         f32 yNormal = (1.0f + PCT(R_CAM_YOFFSET_NORM) - PCT(R_CAM_YOFFSET_NORM) * (68.0f / playerHeight));
         sp94 = yNormal * PCT(playerHeight);
@@ -1602,6 +1623,14 @@ s32 Camera_Normal1(Camera* camera) {
         norm1->fovTarget = NEXTSETTING;
         norm1->atLERPScaleMax = NEXTPCT;
         norm1->interfaceFlags = NEXTSETTING;
+#ifdef COMBO_BUILD
+        sComboNormal1Glide = comboGlide;
+        if (comboGlide) {
+            norm1->yOffset = -80.0f * sp94;
+            norm1->pitchTarget = DEGF_TO_BINANG(40.0f);
+            norm1->fovTarget = 80.0f;
+        }
+#endif
     }
 
     if (R_RELOAD_CAM_PARAMS) {

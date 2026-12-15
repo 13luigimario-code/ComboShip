@@ -3744,5 +3744,10 @@ Everything after is MM's (`Player_Action_94`):
   enemies as MM's launch is, and the enemies whose MM counterparts it can't hurt (Iron Knuckle, Freezard, Shell Blade)
   take none.
 
-Not ported: MM's glide camera (`CAM_MODE_DEKUFLY`; OOT's jump camera follows him), and the wind that pushes him in
-some MM scenes. The randomizer's logic doesn't count on the glide yet.
+- Coming down in the glide, the camera is MM's glide camera (`CAM_MODE_DEKUFLY`: `Camera_Normal1` with
+  `sSetNormal0ModeDekuFlyData`): OOT's normal camera with MM's glide values where they differ from MM's normal camera
+  (looking from higher up and lower down, wider: y offset -80, pitch 40 degrees, field of view 80), keeping the
+  scene's distances. Z-targeting in the glide uses OOT's targeting camera (MM switches to its own parallel camera,
+  `CAM_MODE_DEKUFLYZ`).
+
+Not ported: the wind that pushes him in some MM scenes. The randomizer's logic doesn't count on the glide yet.
