@@ -12555,6 +12555,18 @@ void Player_UpdateCamAndSeqModes(PlayState* play, Player* this) {
                 } else {
                     camMode = CAM_MODE_HANG;
                 }
+#ifdef COMBO_BUILD
+            } else if (Combo_IsDeku(this) && Combo_Transform_DekuFlyState()->gliding &&
+                       (this->actor.velocity.y < 0.0f)) {
+                // ComboShip (transformation masks): Deku Link coming down in a glide (MM CAM_MODE_DEKUFLY, its
+                // Camera_Normal1 with the glide's values: z_camera.c), or OOT's targeting camera while Z-targeting
+                // (MM CAM_MODE_DEKUFLYZ).
+                if (this->stateFlags1 & (PLAYER_STATE1_PARALLEL | PLAYER_STATE1_LOCK_ON_FORCED_TO_RELEASE)) {
+                    camMode = CAM_MODE_TARGET;
+                } else {
+                    camMode = CAM_MODE_NORMAL;
+                }
+#endif
             } else if (this->stateFlags1 & (PLAYER_STATE1_PARALLEL | PLAYER_STATE1_LOCK_ON_FORCED_TO_RELEASE)) {
                 if (func_8002DD78(this) || func_808334B4(this)) {
                     camMode = CAM_MODE_Z_AIM;
