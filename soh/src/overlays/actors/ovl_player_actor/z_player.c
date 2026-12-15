@@ -9825,18 +9825,9 @@ static LinkAnimationHeader* Combo_DekuFlyAnim(s32 which) {
     return (LinkAnimationHeader*)Combo_Transform_DekuFlyAnim(which);
 }
 
-// Diagnostics while the glide is new (the log, Combo glide lines): frames left to log after a launch.
-static s32 sComboDekuFlyLogFrames = 0;
-
 // MM's Player_SetAction clears the glide's state with any new action.
 static void Combo_Player_DekuFlyReset(Player* this, PlayerActionFunc next) {
     ComboDekuFlyState* fly = Combo_Transform_DekuFlyState();
-
-    if (fly->gliding && (sComboDekuFlyLogFrames > 0)) {
-        LUSLOG_INFO("Combo glide: ended early (next action %s, vel %.2f, bg %#x, rising %d)",
-                    (next == Player_Action_8084411C) ? "fall" : ((next == NULL) ? "init" : "other"),
-                    this->actor.velocity.y, this->actor.bgCheckFlags, fly->rising);
-    }
 
     fly->rising = false;
     fly->gliding = false;
@@ -9947,8 +9938,6 @@ static void Combo_Player_DekuGust(PlayState* play, Player* this) {
     this->stateFlags3 |= PLAYER_STATE3_MIDAIR;
     Player_PlayJumpingSfx(this);
     Player_PlayVoiceSfx(this, NA_SE_VO_LI_SWORD_N);
-    sComboDekuFlyLogFrames = 12;
-    LUSLOG_INFO("Combo glide: launched");
     fly->rising = true;
     fly->gliding = true;
     fly->nut = NULL;
@@ -9965,14 +9954,6 @@ void Combo_Player_Action_DekuFly(Player* this, PlayState* play) {
 
     if ((fly->nut != NULL) && (((Actor*)fly->nut)->update == NULL)) {
         fly->nut = NULL;
-    }
-
-    if (sComboDekuFlyLogFrames > 0) {
-        sComboDekuFlyLogFrames--;
-        LUSLOG_INFO("Combo glide: vel %.2f grav %.2f bg %#x rising %d gliding %d frame %.1f launchAnim %d",
-                    this->actor.velocity.y, this->actor.gravity, this->actor.bgCheckFlags, fly->rising, fly->gliding,
-                    this->skelAnime.curFrame,
-                    this->skelAnime.animation == Combo_DekuFlyAnim(COMBO_DEKUFLY_ANIM_LAUNCH));
     }
 
     this->stateFlags3 |= PLAYER_STATE3_MIDAIR; // (see Combo_Player_DekuGust)
