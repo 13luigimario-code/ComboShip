@@ -3698,3 +3698,9 @@ MM's animations and models (routed from MM's archive):
 - The notes come from OOT's playing staff (`sPlayingStaff`, read directly: `msgCtx.ocarinaStaff` only points at it once
   the staff is shown, after the instrument is ready, and reading it before then crashed): a note counts when its
   position moves on. OOT's ocarina logic is untouched.
+
+## Transformation masks in Ocarina of Time: Deku Link's held-up item (2026-12-15)
+
+Deku Link holds an item up over his head, as in MM (`Player_DrawGetItem`): while he's getting an item, it's drawn at his
+position, 28 units up, instead of between his hands, which sit below his head (OOT's place for it put the item in front
+of his face). The other forms keep the place between the hands, as in MM.
