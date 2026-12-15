@@ -3758,3 +3758,22 @@ Everything after is MM's (`Player_Action_94`):
   no counterpart in OOT.
 
 The randomizer's logic doesn't count on the glide yet.
+
+## Transformation masks in Ocarina of Time: Goron Link's punches (2026-12-15)
+
+Goron Link punches with B, as in MM, never drawing a sword:
+
+- **The combo** (MM `func_808335F4` / `func_80833864`): a left punch, a right punch, then a butt slam, with MM's
+  animations (`pg_punchA`/`B`/`C`, their ends, and their ends while locked on) and hit windows (frames 6-8, 12-18,
+  8-14; his fist is out from frame 5). B pressed during the left or right punch queues the next one (MM
+  `Player_Action_84`); after the butt slam the combo starts over. The punches have their own attack types, placed
+  before the spin attacks as in MM's list (`PLAYER_MWA_GORON_PUNCH_*`; OOT's `EnKanban` sign, which reads its cut
+  by attack for the sword, skips them; the punch knocks its post, as the hammer does).
+- **The hit** comes off his fist (MM `func_80126AB4`: the left fist for the first punch and the butt slam, the right
+  for the second), with no sword trail. MM's Goron punch (`DMG_GORON_PUNCH`, 2 damage) hits as OOT's Megaton Hammer
+  swing, its counterpart (ComboShip's hammer already hits as the Goron punch in MM): 2 damage on most enemies, and it
+  breaks what the hammer's swing breaks.
+- **Into a wall or the floor**, the punch shakes it as the hammer does (freeze flash, quake, rumble, the hammer's hit
+  sound: MM `func_808401F4`) and stops (MM `Player_Action_85`), unless it hit what it was punching. Its swing has
+  MM's whoosh (`NA_SE_IT_GORON_PUNCH_SWING`).
+- No jump attack, crouch stab or spin attack (MM has none for him).

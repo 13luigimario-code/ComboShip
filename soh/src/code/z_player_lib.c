@@ -2184,12 +2184,42 @@ void func_800906D4(PlayState* play, Player* this, Vec3f* newTipPos) {
                               &this->meleeWeaponInfo[0].base);
     }
 
-    if ((this->meleeWeaponState > 0) &&
-        ((this->meleeWeaponAnimation < 0x18) || (this->stateFlags2 & PLAYER_STATE2_SPIN_ATTACKING))) {
+    if ((this->meleeWeaponState > 0) && ((this->meleeWeaponAnimation < PLAYER_MWA_SPIN_ATTACK_1H) ||
+                                         (this->stateFlags2 & PLAYER_STATE2_SPIN_ATTACKING))) {
         func_80090480(play, &this->meleeWeaponQuads[0], &this->meleeWeaponInfo[1], &newTipPos[1], &newBasePos[1]);
         func_80090480(play, &this->meleeWeaponQuads[1], &this->meleeWeaponInfo[2], &newTipPos[2], &newBasePos[2]);
     }
 }
+
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks): Goron Link's punches hit with the fist (MM func_80126AB4 / func_8012669C: the
+// left fist for his first punch and the butt slam, the right for the second; D_801C09B8 from the hand, OOT's bases),
+// without the sword's trail.
+static s32 Combo_Player_GoronPunching(Player* this) {
+    return Combo_Transform_IsTransformed(this) && (Combo_Transform_Form() == COMBO_FORM_GORON) &&
+           (this->meleeWeaponAnimation >= PLAYER_MWA_GORON_PUNCH_LEFT) &&
+           (this->meleeWeaponAnimation <= PLAYER_MWA_GORON_PUNCH_BUTT);
+}
+
+static void Combo_Player_GoronFistQuads(PlayState* play, Player* this) {
+    static Vec3f sTips[3] = { { 0.0f, 750.0f, 750.0f },
+                              { 1500.0f, 1500.0f, 1500.0f },
+                              { -2500.0f, -2000.0f, -3000.0f } };
+    Vec3f tips[3];
+    Vec3f bases[3];
+    s32 i;
+
+    for (i = 0; i < 3; i++) {
+        Matrix_MultVec3f(&sTips[i], &tips[i]);
+        Matrix_MultVec3f(&D_801260A4[i], &bases[i]);
+    }
+    func_80090480(play, NULL, &this->meleeWeaponInfo[0], &tips[0], &bases[0]);
+    if (this->meleeWeaponState > 0) {
+        func_80090480(play, &this->meleeWeaponQuads[0], &this->meleeWeaponInfo[1], &tips[1], &bases[1]);
+        func_80090480(play, &this->meleeWeaponQuads[1], &this->meleeWeaponInfo[2], &tips[2], &bases[2]);
+    }
+}
+#endif
 
 void Player_DrawGetItemIceTrap(PlayState* play, Player* this, Vec3f* refPos, s32 drawIdPlusOne, f32 height) {
     OPEN_DISPS(play->state.gfxCtx);
@@ -2509,6 +2539,12 @@ void Player_PostLimbDrawGameplay(PlayState* play, s32 limbIndex, Gfx** dList, Ve
             gSPDisplayList(POLY_OPA_DISP++, gLinkChildLinkDekuStickDL);
 
             CLOSE_DISPS(play->state.gfxCtx);
+#ifdef COMBO_BUILD
+        } else if ((this->actor.scale.y >= 0.0f) && (this->meleeWeaponState != 0) && Combo_Player_GoronPunching(this)) {
+            if (this->meleeWeaponAnimation != PLAYER_MWA_GORON_PUNCH_RIGHT) {
+                Combo_Player_GoronFistQuads(play, this);
+            }
+#endif
         } else if ((this->actor.scale.y >= 0.0f) && (this->meleeWeaponState != 0)) {
             Vec3f spE4[3];
 
@@ -2569,6 +2605,12 @@ void Player_PostLimbDrawGameplay(PlayState* play, s32 limbIndex, Gfx** dList, Ve
     } else if (limbIndex == PLAYER_LIMB_R_HAND) {
         Actor* heldActor = this->heldActor;
 
+#ifdef COMBO_BUILD
+        if ((this->actor.scale.y >= 0.0f) && (this->meleeWeaponState != 0) && Combo_Player_GoronPunching(this) &&
+            (this->meleeWeaponAnimation == PLAYER_MWA_GORON_PUNCH_RIGHT)) {
+            Combo_Player_GoronFistQuads(play, this);
+        }
+#endif
         if (this->rightHandType == PLAYER_MODELTYPE_RH_FF) {
             Matrix_Get(&this->shieldMf);
         } else if ((this->rightHandType == PLAYER_MODELTYPE_RH_BOW_SLINGSHOT) ||
