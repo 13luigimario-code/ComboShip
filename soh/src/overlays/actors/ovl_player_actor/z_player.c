@@ -10163,6 +10163,65 @@ void Combo_Player_Action_DekuFly(Player* this, PlayState* play) {
 }
 #endif
 
+#ifdef COMBO_BUILD
+void Combo_Player_Action_DekuFly(Player* this, PlayState* play);
+
+// ComboShip (transformation masks): the scene's wind pushes Deku Link's glide as MM's wind pushes him
+// (Player_UpdateCommon, after the velocity update): a room wind of 50 or more pushes against its direction, harder the
+// stronger it is, scaled by the form (MM D_8085D3E0: Deku Link 1.5), never lifting him faster than 10 up. MM pushes
+// every form on foot too (sliding, with its slip sound and dust); OOT's rooms were never made for that push, so here
+// it's only the glide, and the grounded part stays for when it's widened.
+static void Combo_Player_SceneWind(PlayState* play, Player* this) {
+    static const f32 sFormFactors[COMBO_FORM_MAX] = { 1.0f, 1.5f, 0.6f, 0.8f, 0.8f }; // by COMBO_FORM_*
+    static Vec3f sZero = { 0.0f, 0.0f, 0.0f };
+    f32 room;
+    f32 dirLength;
+    f32 scale;
+    f32 pushX;
+    f32 pushY;
+    f32 pushZ;
+
+    if (!Combo_Transform_IsTransformed(this) || (this->actionFunc != Combo_Player_Action_DekuFly) ||
+        (gSaveContext.health == 0) || (play->envCtx.windSpeed < 50.0f) || Player_InCsMode(play) ||
+        (this->stateFlags1 &
+         (PLAYER_STATE1_HANGING_OFF_LEDGE | PLAYER_STATE1_CLIMBING_LEDGE | PLAYER_STATE1_CLIMBING_LADDER))) {
+        return;
+    }
+    room = 10.0f - this->actor.velocity.y;
+    dirLength = sqrtf(SQ((f32)play->envCtx.windDirection.x) + SQ((f32)play->envCtx.windDirection.y) +
+                      SQ((f32)play->envCtx.windDirection.z));
+    if ((room <= 0.0f) || (dirLength == 0.0f)) {
+        return;
+    }
+
+    scale = ((play->envCtx.windSpeed - 50.0f) * 0.1f * sFormFactors[Combo_Transform_Form()]) / dirLength;
+    pushX = -play->envCtx.windDirection.x * scale;
+    pushY = -play->envCtx.windDirection.y * scale;
+    pushZ = -play->envCtx.windDirection.z * scale;
+    if (room < pushY) {
+        scale = room / pushY;
+        pushX *= scale;
+        pushY *= scale;
+        pushZ *= scale;
+    }
+
+    if (this->actor.bgCheckFlags & BGCHECKFLAG_GROUND) {
+        f32 slip = (pushZ * Math_CosS(this->yaw)) + (Math_SinS(this->yaw) * pushX);
+
+        // MM func_8083FBC4: dust off dirt and sand when the wind slides him hard.
+        if ((fabsf(slip) > 4.0f) && (this->floorSfxOffset <= (NA_SE_PL_WALK_SAND - SFX_FLAG))) {
+            func_800286CC(play, &this->actor.shape.feetPos[0], &sZero, &sZero, 50, 30);
+            func_800286CC(play, &this->actor.shape.feetPos[1], &sZero, &sZero, 50, 30);
+        }
+        func_800F4138(&this->actor.projectedPos, (NA_SE_PL_SLIP_LEVEL - SFX_FLAG) + this->floorSfxOffset, fabsf(slip));
+    }
+
+    this->actor.velocity.x += pushX;
+    this->actor.velocity.y += pushY;
+    this->actor.velocity.z += pushZ;
+}
+#endif
+
 void Player_Action_80843188(Player* this, PlayState* play) {
 #ifdef COMBO_BUILD
     // ComboShip (transformation masks): Deku Link's guard goes the way of MM's Goron/Deku guard (no shield models,
@@ -13009,6 +13068,9 @@ void Player_UpdateCommon(Player* this, PlayState* play, Input* input) {
                 this->actor.velocity.x += this->pushedSpeed * Math_SinS(this->pushedYaw);
                 this->actor.velocity.z += this->pushedSpeed * Math_CosS(this->pushedYaw);
             }
+#ifdef COMBO_BUILD
+            Combo_Player_SceneWind(play, this);
+#endif
 
             Actor_UpdatePos(&this->actor);
             Player_ProcessSceneCollision(play, this);

@@ -3750,4 +3750,11 @@ Everything after is MM's (`Player_Action_94`):
   scene's distances. Z-targeting in the glide uses OOT's targeting camera (MM switches to its own parallel camera,
   `CAM_MODE_DEKUFLYZ`).
 
-Not ported: the wind that pushes him in some MM scenes. The randomizer's logic doesn't count on the glide yet.
+- Wind pushes the glide: OOT's own pushes already do (the Shadow Temple's fans, water spouts: `pushedSpeed`, added
+  to his speed in the air too), and a room's wind of 50 or more pushes him as MM's scene wind does (MM
+  `Player_UpdateCommon`: against the wind's direction, `(speed - 50) * 0.1 * 1.5` for Deku Link, never lifting him
+  faster than 10 up). MM's scene wind pushes every form on foot too; OOT's rooms weren't made for that, so here it's
+  only the glide. MM's wind actor (`ObjWind`: the updrafts that open his propellers, and lean him into the wind) has
+  no counterpart in OOT.
+
+The randomizer's logic doesn't count on the glide yet.
