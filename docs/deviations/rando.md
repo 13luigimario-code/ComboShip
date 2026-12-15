@@ -3786,6 +3786,18 @@ Goron Link punches with B, as in MM, never drawing a sword:
   `AnimationContext_MoveActor` scales only the height; his punches had carried him far too far forward. This applies
   to every form's animated moves.
 
+## Transformation masks in Ocarina of Time: the forms' B button (2026-12-15)
+
+A transformed Link's B button shows what MM's does (MM `Player_UpdateInterface`'s B do action, drawn by
+`Interface_DrawBButtonIcons` in place of the item) instead of human Link's sword:
+
+- **Goron Link:** "Punch".
+- **Zora Link:** "Punch", or "Dive" while swimming.
+- **Deku Link:** "Shoot" (his bubble), or nothing until he has magic, as in MM.
+- **Fierce Deity Link:** his sword's icon (MM `ITEM_SWORD_DEITY`).
+
+The labels are MM's own (`do_action_static`), which MM has in English only, so they show in English whatever OOT's
+language. OOT's own B labels still take the button when they come up, as MM's interface ones do.
 ## Transformation masks in Ocarina of Time: Goron Link's roll (2026-12-15)
 
 Goron Link curls up and rolls, as in MM (`Player_Action_96`), wherever OOT would have him roll (A while moving, or

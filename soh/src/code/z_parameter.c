@@ -21,6 +21,10 @@
 #include "soh/ResourceManagerHelpers.h"
 #include "soh/Enhancements/gameplaystats.h"
 #include "soh/ObjectExtension/ActorMaximumHealth.h"
+#ifdef COMBO_BUILD
+#include "soh/Enhancements/combo/ComboMmAssets.h"
+#include "soh/Enhancements/combo/ComboTransform.h"
+#endif
 #include "soh/Enhancements/speedrun/Speedrun.h"
 
 #include "message_data_static.h"
@@ -5112,6 +5116,48 @@ const char* digitTextures[] = { gCounterDigit0Tex, gCounterDigit1Tex, gCounterDi
                                 gCounterDigit2Tex, gCounterDigit3Tex, gCounterDigit4Tex, gCounterDigit5Tex,
                                 gCounterDigit6Tex, gCounterDigit7Tex, gCounterDigit8Tex };
 
+// What the B button shows: OOT's own (the equipped item, or its B label), or a transformed Link's (MM).
+typedef enum {
+    COMBO_B_OOT,
+    COMBO_B_LABEL,
+    COMBO_B_ICON,
+    COMBO_B_BLANK,
+} ComboBDisplay;
+
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks): a form's B button as MM shows it (MM Player_UpdateInterface's B do action, drawn
+// by Interface_DrawBButtonIcons in place of the item): Goron Link "Punch", Zora Link "Punch" ("Dive" swimming), Deku
+// Link "Shoot" (blank until he has magic, as MM's B is), Fierce Deity Link his sword's icon. OOT's own B labels
+// still come first, as MM's interface ones do.
+static ComboBDisplay Combo_Interface_FormB(PlayState* play, Player* player, const char** tex) {
+    if ((play->interfaceCtx.unk_1FA) || !Combo_Transform_IsTransformed(player)) {
+        return COMBO_B_OOT;
+    }
+    switch (Combo_Transform_Form()) {
+        case COMBO_FORM_GORON:
+            *tex = gComboMmDoActionPunchTex;
+            return COMBO_B_LABEL;
+        case COMBO_FORM_ZORA:
+            *tex =
+                ((player->stateFlags1 & PLAYER_STATE1_IN_WATER) && !(player->actor.bgCheckFlags & BGCHECKFLAG_GROUND))
+                    ? gComboMmDoActionDiveTex
+                    : gComboMmDoActionPunchTex;
+            return COMBO_B_LABEL;
+        case COMBO_FORM_DEKU:
+            if (!gSaveContext.isMagicAcquired) {
+                return COMBO_B_BLANK;
+            }
+            *tex = gComboMmDoActionShootTex;
+            return COMBO_B_LABEL;
+        case COMBO_FORM_FIERCE_DEITY:
+            *tex = gComboMmIconFierceDeitySwordTex;
+            return COMBO_B_ICON;
+        default:
+            return COMBO_B_OOT;
+    }
+}
+#endif
+
 void Interface_Draw(PlayState* play) {
     static s16 magicArrowEffectsR[] = { 255, 100, 255 };
     static s16 magicArrowEffectsG[] = { 0, 100, 255 };
@@ -5468,7 +5514,18 @@ void Interface_Draw(PlayState* play) {
         gDPSetPrimColor(OVERLAY_DISP++, 0, 0, 255, 255, 255, interfaceCtx->bAlpha);
         gDPSetCombineMode(OVERLAY_DISP++, G_CC_MODULATERGBA_PRIM, G_CC_MODULATERGBA_PRIM);
 
-        if (!(interfaceCtx->unk_1FA)) {
+        ComboBDisplay comboB = COMBO_B_OOT;
+        const char* comboBTex = NULL;
+#ifdef COMBO_BUILD
+        comboB = Combo_Interface_FormB(play, player, &comboBTex);
+#endif
+
+        if (comboB == COMBO_B_BLANK) {
+        } else if (comboB == COMBO_B_ICON) {
+            if (fullUi) {
+                Interface_DrawItemIconTexture(play, (void*)comboBTex, 0);
+            }
+        } else if (!(interfaceCtx->unk_1FA) && (comboB == COMBO_B_OOT)) {
             // B Button Icon & Ammo Count
             if (gSaveContext.equips.buttonItems[0] != ITEM_NONE) {
                 if (fullUi) {
@@ -5544,9 +5601,10 @@ void Interface_Draw(PlayState* play) {
                               PRIMITIVE, ENVIRONMENT, TEXEL0, ENVIRONMENT, TEXEL0, 0, PRIMITIVE, 0);
             gDPSetPrimColor(OVERLAY_DISP++, 0, 0, 255, 255, 255, interfaceCtx->bAlpha);
 
-            gDPLoadTextureBlock_4b(OVERLAY_DISP++, interfaceCtx->doActionSegment[1], G_IM_FMT_IA, DO_ACTION_TEX_WIDTH(),
-                                   DO_ACTION_TEX_HEIGHT(), 0, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP,
-                                   G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+            gDPLoadTextureBlock_4b(
+                OVERLAY_DISP++, (comboB == COMBO_B_LABEL) ? (void*)comboBTex : interfaceCtx->doActionSegment[1],
+                G_IM_FMT_IA, DO_ACTION_TEX_WIDTH(), DO_ACTION_TEX_HEIGHT(), 0, G_TX_NOMIRROR | G_TX_WRAP,
+                G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
 
             R_B_LABEL_DD = (1 << 10) / (WREG(37 + languageOffset) / 100.0f);
             gSPWideTextureRectangle(OVERLAY_DISP++, BbtnPosX << 2, BbtnPosY << 2,
