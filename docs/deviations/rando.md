@@ -3714,7 +3714,10 @@ adult Link's (`Player_GetHeight`), so a form playing the ocarina was filmed as i
   68, Fierce Deity 124).
 - Free play of the ocarina uses MM's ocarina camera for the form (MM `CAM_SET_ITEM1`, the KeepOn4 values for each
   form), with MM's placement of the eye: in front of Deku Link, Goron Link and Fierce Deity, to the side the camera is
-  on; at a fixed angle from Zora Link. OOT's HUD and letterbox settings for it stay. Playing for an actor (OOT's
+  on; at a fixed angle from Zora Link. OOT's HUD and letterbox settings for it stay. Its point a little ahead of the
+  form (MM `unk_10`: Zora 30, Deku 15, Goron 6, Fierce Deity 5) is added to the camera's target once, as MM does; OOT's
+  KeepOn4 adds it to the eased look-at point every frame, which settles at twice the distance and left the form off
+  center. Playing for an actor (OOT's
   camera that turns toward it) keeps OOT's values, at the form's height.
 
 ## Transformation masks in Ocarina of Time: Deku Link's gust launch and glide (2026-12-15)

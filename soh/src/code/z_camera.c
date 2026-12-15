@@ -3880,6 +3880,17 @@ s32 Camera_KeepOn4(Camera* camera) {
     } else {
         D_8015BD50.y += keep4->unk_00;
     }
+#ifdef COMBO_BUILD
+    // The forms' ocarina camera looks a little ahead of the form, as MM's does: MM moves its target forward once
+    // (unk_10). OOT instead moves the eased look-at point itself forward every frame (below), which settles at twice
+    // the distance (60 units ahead of Zora Link), so for the forms it's MM's way.
+    if ((sComboKeepOn4Flags != 0) && (keep4->unk_10 != 0.0f)) {
+        spB8.r = keep4->unk_10;
+        spB8.pitch = 0;
+        spB8.yaw = playerPosRot->rot.y;
+        Camera_Vec3fVecSphGeoAdd(&D_8015BD50, &D_8015BD50, &spB8);
+    }
+#endif
 
     sp9C = 0;
     switch (camera->animState) {
@@ -3974,7 +3985,11 @@ s32 Camera_KeepOn4(Camera* camera) {
     camera->yOffsetUpdateRate = 0.25f;
     camera->atLERPStepScale = 0.75f;
     Camera_LERPCeilVec3f(&D_8015BD50, at, 0.5f, 0.5f, 0.2f);
+#ifdef COMBO_BUILD
+    if ((keep4->unk_10 != 0.0f) && (sComboKeepOn4Flags == 0)) {
+#else
     if (keep4->unk_10 != 0.0f) {
+#endif
         spB8.r = keep4->unk_10;
         spB8.pitch = 0;
         spB8.yaw = playerPosRot->rot.y;
