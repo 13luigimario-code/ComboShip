@@ -43,6 +43,7 @@ static void Combo_Deku_ResetSpinCylinder(Player* this);
 static void Combo_Player_DekuFlyReset(Player* this, PlayerActionFunc next);
 static s32 Combo_Deku_TrySpin(PlayState* play, Player* this);
 static s32 Combo_IsDeku(Player* this);
+static s32 Combo_IsGoron(Player* this);
 // ComboShip (transformation masks): the forms hold up what they get with MM's animations: Deku Link his own (pn_getA /
 // pn_getB), the others MM's link_demo_get_itemA / B (routed to MM's archive). Human Link keeps OOT's. Even-sized
 // slots keep each path even-aligned.
@@ -62,6 +63,20 @@ static const ALIGN_ASSET(2) char sComboGetItemAnims[2][2][72] = {
 // ComboShip (transformation masks): Deku Link's guard (MM's Deku R: pn_gurd and a hard cylinder in place of a shield).
 static ColliderCylinder sComboDekuGuardCylinder;
 static const ALIGN_ASSET(2) char sComboDekuGuardAnim[] = "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pn_gurd";
+// ComboShip (transformation masks): Goron Link's punches (MM sMeleeAttackAnimInfo: each punch, its end, and its end
+// while locked on).
+#define COMBO_MM_SE_IT_GORON_PUNCH_SWING 0x1857
+static const ALIGN_ASSET(2) char sComboGoronPunchAnims[3][3][64] = {
+    { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pg_punchA",
+      "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pg_punchAend",
+      "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pg_punchAendR" },
+    { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pg_punchB",
+      "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pg_punchBend",
+      "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pg_punchBendR" },
+    { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pg_punchC",
+      "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pg_punchCend",
+      "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pg_punchCendR" },
+};
 #define COMBO_MM_SE_PL_CHANGE_ARMS 0x835
 #define COMBO_MM_SE_IT_SHIELD_REMOVE 0x1826
 // ComboShip (transformation masks): Deku Link's bubble. B uses OOT's Slingshot item action (its aim / hold / fire
@@ -1538,6 +1553,18 @@ static struct_80854190 D_80854190[PLAYER_MWA_MAX] = {
     /* PLAYER_MWA_HAMMER_SIDE */
     { &gPlayerAnim_link_hammer_side_hit, &gPlayerAnim_link_hammer_side_hit_end, &gPlayerAnim_link_hammer_side_hit_endR,
       2, 11 },
+#ifdef COMBO_BUILD
+    /* PLAYER_MWA_GORON_PUNCH_LEFT (MM: hitting from frame 6 to 8; his fist is out from frame 5, Player_Action_808502D0)
+     */
+    { (LinkAnimationHeader*)sComboGoronPunchAnims[0][0], (LinkAnimationHeader*)sComboGoronPunchAnims[0][1],
+      (LinkAnimationHeader*)sComboGoronPunchAnims[0][2], 6, 8 },
+    /* PLAYER_MWA_GORON_PUNCH_RIGHT */
+    { (LinkAnimationHeader*)sComboGoronPunchAnims[1][0], (LinkAnimationHeader*)sComboGoronPunchAnims[1][1],
+      (LinkAnimationHeader*)sComboGoronPunchAnims[1][2], 12, 18 },
+    /* PLAYER_MWA_GORON_PUNCH_BUTT */
+    { (LinkAnimationHeader*)sComboGoronPunchAnims[2][0], (LinkAnimationHeader*)sComboGoronPunchAnims[2][1],
+      (LinkAnimationHeader*)sComboGoronPunchAnims[2][2], 8, 14 },
+#endif
     /* PLAYER_MWA_SPIN_ATTACK_1H */
     { &gPlayerAnim_link_fighter_rolling_kiru, &gPlayerAnim_link_fighter_rolling_kiru_end,
       &gPlayerAnim_link_anchor_rolling_kiru_endR, 0, 12 },
@@ -2421,6 +2448,13 @@ void func_80833A20(Player* this, s32 newMeleeWeaponState) {
         } else {
             itemSfx = NA_SE_IT_SWORD_SWING;
         }
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): Goron Link's punch whooshes (MM func_8082FA5C).
+        if (Combo_IsGoron(this)) {
+            itemSfx = 0;
+            Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_IT_GORON_PUNCH_SWING, true);
+        }
+#endif
 
         voiceSfx = NA_SE_VO_LI_SWORD_N;
         if (this->heldItemAction == PLAYER_IA_HAMMER) {
@@ -2630,6 +2664,20 @@ void Player_ProcessItemButtons(Player* this, PlayState* play) {
 
         item = Player_GetItemOnButton(play, i);
         GameInteractor_Should(VB_OVERRIDE_BUTTON_ITEM_USED, true, &i, this, &item);
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): Goron Link's B punches, with nothing in hand (MM: the B button's use with
+        // no item, which Player_ActionHandler_7 takes as his punch); never the sword.
+        if (Combo_IsGoron(this) && ((i == 0) || CHECK_BTN_ALL(sControlInput->cur.button, BTN_B))) {
+            if (i == 0) {
+                this->heldItemButton = 0;
+                sUseHeldItem = true;
+            }
+            sHeldItemButtonIsHeldDown = CHECK_BTN_ALL(sControlInput->cur.button, BTN_B);
+            if (i == 0) {
+                return;
+            }
+        }
+#endif
 #ifdef COMBO_BUILD
         // ComboShip (transformation masks): Deku Link's B blows bubbles (MM: B is his Deku Nut item action, which is
         // the bow's flow with a bubble); OOT's Slingshot item action carries it.
@@ -4544,6 +4592,25 @@ s32 func_80837818(Player* this) {
     s32 controlStickDirection = this->controlStickDirections[this->controlStickDataIndex];
     s32 sp18;
 
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): Goron Link's three punches in turn (MM func_808335F4 with unk_ADD: left,
+    // right, then the butt slam; func_80837948 counts them in unk_845 as MM does).
+    if (Combo_IsGoron(this)) {
+        static const s8 sPunches[3] = { PLAYER_MWA_GORON_PUNCH_LEFT, PLAYER_MWA_GORON_PUNCH_RIGHT,
+                                        PLAYER_MWA_GORON_PUNCH_BUTT };
+        s32 count = ((this->unk_845 >= 0) && (this->unk_845 < 3)) ? this->unk_845 : 0;
+
+        sp18 = sPunches[count];
+        if (count != 0) {
+            this->meleeWeaponAnimation = sp18;
+            if (count >= 2) {
+                this->unk_845 = -1;
+            }
+        }
+        return sp18;
+    }
+#endif
+
     if (this->heldItemAction == PLAYER_IA_HAMMER) {
         if (controlStickDirection <= PLAYER_STICK_DIR_NONE) {
             controlStickDirection = PLAYER_STICK_DIR_FORWARD;
@@ -4630,6 +4697,16 @@ void func_80837948(PlayState* play, Player* this, s32 arg2) {
 
     this->yaw = this->actor.shape.rot.y;
 
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): Goron Link's punch (MM DMG_GORON_PUNCH, 2 damage) hits as the Megaton
+    // Hammer's swing, its OOT counterpart (2 damage on most enemies; it breaks what the hammer breaks).
+    if (Combo_IsGoron(this)) {
+        this->av2.actionVar2 = 0; // B pressed during this punch (Player_Action_808502D0)
+        func_80837918(this, 0, DMG_HAMMER_SWING);
+        func_80837918(this, 1, DMG_HAMMER_SWING);
+        return;
+    }
+#endif
     if (Player_HoldsBrokenKnife(this)) {
         temp = 1;
     } else {
@@ -6538,7 +6615,13 @@ void func_8083BA90(PlayState* play, Player* this, s32 arg2, f32 xzVelocity, f32 
 }
 
 s32 func_8083BB20(Player* this) {
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): Goron Link punches with nothing in hand (MM's check takes him too).
+    if (!(this->stateFlags1 & PLAYER_STATE1_SHIELDING) &&
+        ((Player_GetMeleeWeaponHeld(this) != 0) || Combo_IsGoron(this))) {
+#else
     if (!(this->stateFlags1 & PLAYER_STATE1_SHIELDING) && (Player_GetMeleeWeaponHeld(this) != 0)) {
+#endif
         if (sUseHeldItem ||
             ((this->actor.category != ACTORCAT_PLAYER) && CHECK_BTN_ALL(sControlInput->press.button, BTN_B))) {
             return 1;
@@ -6549,6 +6632,11 @@ s32 func_8083BB20(Player* this) {
 }
 
 s32 func_8083BBA0(Player* this, PlayState* play) {
+#ifdef COMBO_BUILD
+    if (Combo_IsGoron(this)) {
+        return 0; // no jump attack (MM: his punches only)
+    }
+#endif
     if (func_8083BB20(this) && (sFloorType != 7)) {
         func_8083BA90(play, this, PLAYER_MWA_JUMPSLASH_START, 3.0f, 4.5f);
         return 1;
@@ -7219,6 +7307,10 @@ static s8 sComboDekuHops = 5;
 
 static s32 Combo_IsDeku(Player* this) {
     return Combo_Transform_IsTransformed(this) && (Combo_Transform_Form() == COMBO_FORM_DEKU);
+}
+
+static s32 Combo_IsGoron(Player* this) {
+    return Combo_Transform_IsTransformed(this) && (Combo_Transform_Form() == COMBO_FORM_GORON);
 }
 
 int Combo_Player_IsDekuGuarding(Player* this) {
@@ -9730,6 +9822,27 @@ void func_80842D20(PlayState* play, Player* this) {
     func_80842CF0(play, this);
 }
 
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks): MM Player_Action_85: a stopped punch plays on a moment, slowing to a stop, then
+// he stands.
+void Combo_Player_Action_GoronPunchStop(Player* this, PlayState* play) {
+    LinkAnimation_Update(play, &this->skelAnime);
+    Player_DecelerateToZero(this);
+    if (this->skelAnime.curFrame >= 6.0f) {
+        func_80839F90(this, play);
+    }
+}
+
+static void Combo_Player_GoronPunchStop(PlayState* play, Player* this) {
+    u8 movementFlags = this->skelAnime.movementFlags;
+
+    func_80832318(this);
+    this->skelAnime.movementFlags = 0;
+    Player_SetupAction(play, this, Combo_Player_Action_GoronPunchStop, 0);
+    this->skelAnime.movementFlags = movementFlags;
+}
+#endif
+
 s32 func_80842DF4(PlayState* play, Player* this) {
     f32 phi_f2;
     CollisionPoly* sp78;
@@ -9768,6 +9881,27 @@ s32 func_80842DF4(PlayState* play, Player* this) {
                             func_80842D20(play, this);
                             return 1;
                         }
+#ifdef COMBO_BUILD
+                        // ComboShip (transformation masks): Goron Link's punch into a wall or the floor shakes it as
+                        // the hammer does (MM func_808401F4: freeze flash, quake, rumble, the hammer's hit) and stops
+                        // the punch (MM func_808400CC: Player_Action_85), unless it hit what it was punching.
+                        if (Combo_IsGoron(this)) {
+                            func_80832630(play);
+                            func_80842A28(play, this);
+                            if (sp74 != BGCHECK_SCENE) {
+                                DynaPolyActor* dyna = DynaPoly_GetActor(&play->colCtx, sp74);
+
+                                if ((dyna != NULL) && (((this->meleeWeaponQuads[0].base.atFlags & AT_HIT) &&
+                                                        (&dyna->actor == this->meleeWeaponQuads[0].base.at)) ||
+                                                       ((this->meleeWeaponQuads[1].base.atFlags & AT_HIT) &&
+                                                        (&dyna->actor == this->meleeWeaponQuads[1].base.at)))) {
+                                    return 0;
+                                }
+                            }
+                            Combo_Player_GoronPunchStop(play, this);
+                            return 0;
+                        }
+#endif
 
                         if (this->linearVelocity >= 0.0f) {
                             sp48 = func_80041F10(&play->colCtx, sp78, sp74);
@@ -9790,6 +9924,13 @@ s32 func_80842DF4(PlayState* play, Player* this) {
                     }
                 }
             } else {
+#ifdef COMBO_BUILD
+                if (Combo_IsGoron(this)) { // bounced off: stops as against a wall (MM func_808400CC)
+                    func_80832630(play);
+                    Combo_Player_GoronPunchStop(play, this);
+                    return 0;
+                }
+#endif
                 func_80842D20(play, this);
                 func_80832630(play);
                 return 1;
@@ -16533,7 +16674,12 @@ void Player_Action_808502D0(Player* this, PlayState* play) {
     this->stateFlags2 |= PLAYER_STATE2_DISABLE_ROTATION_Z_TARGET;
 
     if (!func_80842DF4(play, this)) {
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): Goron Link's fist is out from frame 5 (MM func_8083FCF0's 5.0f).
+        func_8084285C(this, Combo_IsGoron(this) ? 5.0f : 0.0f, sp44->unk_0C, sp44->unk_0D);
+#else
         func_8084285C(this, 0.0f, sp44->unk_0C, sp44->unk_0D);
+#endif
 
         if ((this->stateFlags2 & PLAYER_STATE2_SWORD_LUNGE) && (this->heldItemAction != PLAYER_IA_HAMMER) &&
             LinkAnimation_OnFrame(&this->skelAnime, 0.0f)) {
@@ -16549,6 +16695,11 @@ void Player_Action_808502D0(Player* this, PlayState* play) {
         func_8083C50C(this);
 
         if (LinkAnimation_Update(play, &this->skelAnime)) {
+#ifdef COMBO_BUILD
+            if (Combo_IsGoron(this)) {
+                sUseHeldItem = this->av2.actionVar2; // B pressed during the punch throws the next (MM)
+            }
+#endif
             if (!Player_ActionHandler_7(this, play)) {
                 u8 sp43 = this->skelAnime.movementFlags;
                 LinkAnimationHeader* sp3C;
@@ -16572,6 +16723,13 @@ void Player_Action_808502D0(Player* this, PlayState* play) {
                 this->skelAnime.movementFlags = sp43;
                 this->stateFlags3 |= PLAYER_STATE3_FINISHED_ATTACKING;
             }
+#ifdef COMBO_BUILD
+        } else if (Combo_IsGoron(this)) {
+            // MM Player_Action_84: B during the left and right punches queues the next one.
+            if (this->meleeWeaponAnimation != PLAYER_MWA_GORON_PUNCH_BUTT) {
+                this->av2.actionVar2 |= CHECK_BTN_ALL(sControlInput->press.button, BTN_B) ? 1 : 0;
+            }
+#endif
         } else if (this->heldItemAction == PLAYER_IA_HAMMER) {
             if ((this->meleeWeaponAnimation == PLAYER_MWA_HAMMER_FORWARD) ||
                 (this->meleeWeaponAnimation == PLAYER_MWA_JUMPSLASH_FINISH)) {

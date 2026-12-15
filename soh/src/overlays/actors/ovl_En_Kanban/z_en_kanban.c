@@ -287,7 +287,18 @@ void EnKanban_Update(Actor* thisx, PlayState* play2) {
                     u8 i;
 
                     if (hitItem->toucher.dmgFlags & 0x700) {
+#ifdef COMBO_BUILD
+                        // ComboShip (transformation masks): Goron Link's punches sit before the spin attacks in the
+                        // attack list (z64player.h); this table has no rows for them (they hit as the hammer, below).
+                        s32 cut = player->meleeWeaponAnimation;
+
+                        if (cut > PLAYER_MWA_GORON_PUNCH_BUTT) {
+                            cut -= PLAYER_MWA_GORON_PUNCH_BUTT - PLAYER_MWA_HAMMER_SIDE;
+                        }
+                        this->cutType = sCutTypes[cut];
+#else
                         this->cutType = sCutTypes[player->meleeWeaponAnimation];
+#endif
                     } else {
                         this->cutType = CUT_POST;
                     }

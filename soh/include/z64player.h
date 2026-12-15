@@ -243,6 +243,13 @@ typedef enum PlayerMeleeWeaponAnimation {
     /* 21 */ PLAYER_MWA_BACKSLASH_LEFT,
     /* 22 */ PLAYER_MWA_HAMMER_FORWARD,
     /* 23 */ PLAYER_MWA_HAMMER_SIDE,
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): Goron Link's punches, before the spin attacks as in MM (whose code treats
+    // everything from the spin attacks on as one): their animations are MM's (z_player.c's D_80854190).
+    PLAYER_MWA_GORON_PUNCH_LEFT,
+    PLAYER_MWA_GORON_PUNCH_RIGHT,
+    PLAYER_MWA_GORON_PUNCH_BUTT,
+#endif
     /* 24 */ PLAYER_MWA_SPIN_ATTACK_1H,
     /* 25 */ PLAYER_MWA_SPIN_ATTACK_2H,
     /* 26 */ PLAYER_MWA_BIG_SPIN_1H,
