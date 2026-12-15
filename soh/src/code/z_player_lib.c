@@ -2101,6 +2101,17 @@ void Player_DrawGetItem(PlayState* play, Player* this) {
     // something about osRecvMesg here...
     {
         this->giObjectLoading = false;
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): Deku Link holds an item up over his head, not between his hands, which sit
+        // below it (MM Player_DrawGetItem: his position, 28 units up).
+        if (Combo_Transform_IsTransformed(this) && (Combo_Transform_Form() == COMBO_FORM_DEKU) &&
+            (this->stateFlags1 & PLAYER_STATE1_GETTING_ITEM)) {
+            Vec3f refPos = { this->actor.world.pos.x, this->actor.world.pos.y + 28.0f, this->actor.world.pos.z };
+
+            Player_DrawGetItemImpl(play, this, &refPos, ABS(this->unk_862));
+            return;
+        }
+#endif
         Player_DrawGetItemImpl(play, this, &sGetItemRefPos, ABS(this->unk_862));
     }
 }
