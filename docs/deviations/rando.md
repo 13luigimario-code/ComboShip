@@ -3798,6 +3798,7 @@ A transformed Link's B button shows what MM's does (MM `Player_UpdateInterface`'
 
 The labels are MM's own (`do_action_static`), which MM has in English only, so they show in English whatever OOT's
 language. OOT's own B labels still take the button when they come up, as MM's interface ones do.
+
 ## Transformation masks in Ocarina of Time: Goron Link's roll (2026-12-15)
 
 Goron Link curls up and rolls, as in MM (`Player_Action_96`), wherever OOT would have him roll (A while moving, or
