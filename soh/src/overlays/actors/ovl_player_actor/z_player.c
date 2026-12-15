@@ -44,6 +44,9 @@ static void Combo_Player_DekuFlyReset(Player* this, PlayerActionFunc next);
 static s32 Combo_Deku_TrySpin(PlayState* play, Player* this);
 static s32 Combo_IsDeku(Player* this);
 static s32 Combo_IsGoron(Player* this);
+static void Combo_Player_SetupGoronRoll(PlayState* play, Player* this);
+static void Combo_Player_GoronRollReset(Player* this, PlayerActionFunc next);
+s32 Combo_Player_DrawGoronBall(PlayState* play, Player* this);
 // ComboShip (transformation masks): the forms hold up what they get with MM's animations: Deku Link his own (pn_getA /
 // pn_getB), the others MM's link_demo_get_itemA / B (routed to MM's archive). Human Link keeps OOT's. Even-sized
 // slots keep each path even-aligned.
@@ -3530,6 +3533,8 @@ s32 Player_SetupAction(PlayState* play, Player* this, PlayerActionFunc actionFun
 #ifdef COMBO_BUILD
     Combo_Deku_ResetSpinCylinder(this);          // ComboShip (transformation masks): the spin's hitbox ends with it
     Combo_Player_DekuFlyReset(this, actionFunc); // ... and the glide's state (MM Player_SetAction)
+    // ... and the Goron roll's shadow and turn
+    Combo_Player_GoronRollReset(this, actionFunc);
 #endif
 
     if (Player_Action_8084E3C4 == this->actionFunc) {
@@ -6660,6 +6665,12 @@ s32 func_8083BBA0(Player* this, PlayState* play) {
 }
 
 void Player_SetupRoll(Player* this, PlayState* play) {
+#ifdef COMBO_BUILD
+    if (Combo_IsGoron(this)) {
+        Combo_Player_SetupGoronRoll(play, this); // ComboShip (transformation masks): Goron Link curls up (MM)
+        return;
+    }
+#endif
     Player_SetupAction(play, this, Player_Action_Roll, 0);
     LinkAnimation_PlayOnceSetSpeed(play, &this->skelAnime,
                                    GET_PLAYER_ANIM(PLAYER_ANIMGROUP_landing_roll, this->modelAnimType),
@@ -10958,6 +10969,471 @@ static AnimSfxEntry sRollAnimSfxList[] = {
     { 0, -ANIMSFX_DATA(ANIMSFX_TYPE_LANDING, 18) },
 };
 
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks): Goron Link's roll (MM Player_Action_96). A curls him up (MM func_80836B3C: in
+// place of the roll, wherever OOT would roll) and he rolls while it's held, steering with the stick, reflecting off
+// walls when fast and bonking into what he hits head-on, drifting down slopes, tilting into turns. This first part
+// is the plain roll: the spikes (magic) and the ground pound (B) come later.
+#define COMBO_MM_SE_PL_GORON_TO_BALL 0x8E6
+#define COMBO_MM_SE_PL_BALL_TO_GORON 0x8E7
+#define COMBO_MM_SE_PL_GORON_ROLL 0x990
+#define COMBO_MM_SE_PL_GORON_SLIP 0x9AD
+#define COMBO_MM_SE_IT_GORON_ROLLING_REFLECTION 0x185E
+
+static const ALIGN_ASSET(2) char sComboGoronUncurlAnim[] =
+    "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pg_maru_change";
+static const ALIGN_ASSET(2) char sComboGoronCurledDL[] = "__OTR__@mm:objects/object_link_goron/gLinkGoronCurledDL";
+
+// MM's Player fields for the roll, which OOT's Player doesn't have (one Player rolls at a time).
+typedef struct {
+    f32 speed;     // MM unk_B08: the ball's speed along its path
+    f32 drag;      // MM unk_B0C
+    f32 squash;    // MM unk_ABC: how squashed the ball is
+    f32 squashVel; // MM unk_B48
+    s16 rollYaw;   // MM actor.home.rot.y: the way the ball faces
+    s16 slideYaw;  // MM unk_B28: the way it slides sideways
+    s16 wobble;    // MM unk_B86[0]
+    s16 turnLock;  // MM unk_B8C: frames the ball keeps its course after a wall
+    s16 stickLock; // MM unk_B8E
+} ComboGoronRoll;
+
+static ComboGoronRoll sComboGoronRoll;
+
+void Combo_Player_Action_GoronRoll(Player* this, PlayState* play);
+
+static s8 sComboGoronRollHandlers[] = {
+    PLAYER_ACTION_HANDLER_13,
+    PLAYER_ACTION_HANDLER_2,
+    -PLAYER_ACTION_HANDLER_TALK,
+}; // MM sActionHandlerList12
+
+static s16 Combo_Atan2S_XY(f32 x, f32 y) { // MM Math_Atan2S_XY
+    return (s16)(Math_FAtan2F(y, x) * (32768.0f / M_PI));
+}
+
+static s32 Combo_Math_AsymStepToS(s16* pValue, s16 target, s16 incrStep, s16 decrStep) { // MM Math_AsymStepToS
+    s16 step = ((target - *pValue) >= 0) ? incrStep : decrStep;
+
+    if (step != 0) {
+        if (target < *pValue) {
+            step = -step;
+        }
+        *pValue += step;
+        if (((*pValue - target) * step) >= 0) {
+            *pValue = target;
+            return true;
+        }
+    } else if (target == *pValue) {
+        return true;
+    }
+    return false;
+}
+
+s32 Combo_Player_IsGoronRolling(Player* this) {
+    return (this->actionFunc == Combo_Player_Action_GoronRoll) && (this->av1.actionVar1 != 0);
+}
+
+// MM func_80836AD8 + func_80836B3C: curls up (the roll's first frames), then rolls.
+static void Combo_Player_SetupGoronRoll(PlayState* play, Player* this) {
+    this->yaw = this->actor.shape.rot.y;
+    this->actor.world.rot.y = this->actor.shape.rot.y;
+    Player_SetupAction(play, this, Combo_Player_Action_GoronRoll, 0);
+    memset(&sComboGoronRoll, 0, sizeof(sComboGoronRoll));
+    Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_GORON_TO_BALL, true);
+    LinkAnimation_Change(play, &this->skelAnime, GET_PLAYER_ANIM(PLAYER_ANIMGROUP_landing_roll, this->modelAnimType),
+                         1.5f * sWaterSpeedFactor, 0.0f, 6.0f, ANIMMODE_ONCE, 0.0f);
+}
+
+// MM Player_SetAction: the ball's shadow and turn go with it.
+static void Combo_Player_GoronRollReset(Player* this, PlayerActionFunc next) {
+    if ((this->actionFunc != Combo_Player_Action_GoronRoll) || (next == Combo_Player_Action_GoronRoll)) {
+        return;
+    }
+    this->actor.shape.shadowDraw = ActorShadow_DrawFeet;
+    this->actor.shape.shadowScale = this->ageProperties->unk_04;
+    this->actor.shape.rot.x = 0;
+    this->actor.shape.rot.z = 0;
+}
+
+// MM Player_SetCylinderForAttack(DMG_NORMAL_ROLL, 1, 25): the ball hits what it rolls into for 1 damage, as the
+// Kokiri Sword's slash (MM's roll is a plain 1-damage hit on most enemies).
+static void Combo_Goron_SetRollCylinder(Player* this) {
+    Combo_Deku_SetSpinCylinder(this);
+    this->cylinder.info.toucher.dmgFlags = DMG_SLASH_KOKIRI;
+    this->cylinder.info.toucher.damage = 1;
+    this->cylinder.dim.radius = 25;
+}
+
+// MM func_808577E0: the ball squashes and stretches with its spin.
+static void Combo_Goron_UpdateSquash(Player* this) {
+    ComboGoronRoll* r = &sComboGoronRoll;
+    f32 target = ABS(this->av2.actionVar2) * 0.00004f;
+
+    r->squashVel += (r->squash < target) ? 0.08f : -0.07f;
+    r->squashVel = CLAMP(r->squashVel, -0.2f, 0.14f);
+    if (fabsf(r->squashVel) < 0.12f) {
+        if (Math_StepUntilF(&r->squash, target, r->squashVel)) {
+            r->squashVel = 0.0f;
+        }
+    } else {
+        r->squash += r->squashVel;
+        r->squash = CLAMP(r->squash, -0.7f, 0.3f);
+    }
+}
+
+// MM func_80857950: letting go of A uncurls him where he was.
+static s32 Combo_Goron_TryUncurl(PlayState* play, Player* this) {
+    if (CHECK_BTN_ALL(sControlInput->cur.button, BTN_A)) {
+        return false;
+    }
+    Player_SetupAction(play, this, Player_Action_Idle, 1);
+    Math_Vec3f_Copy(&this->actor.world.pos, &this->actor.prevPos);
+    LinkAnimation_Change(play, &this->skelAnime, (LinkAnimationHeader*)sComboGoronUncurlAnim, -(2.0f / 3.0f), 7.0f,
+                         0.0f, ANIMMODE_ONCE, 0.0f);
+    Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_BALL_TO_GORON, true);
+    return true;
+}
+
+// MM func_80840A30 (rolling): a fast ball rolling head-on into a wall, a tree or a big crate bonks off it.
+static s32 Combo_Goron_RollBonk(PlayState* play, Player* this) {
+    Actor* oc = NULL;
+
+    if (sComboGoronRoll.speed < 12.0f) {
+        return false;
+    }
+    if (!(((this->actor.bgCheckFlags & BGCHECKFLAG_PLAYER_WALL_INTERACT) && (sWorldYawToTouchedWall < 0x1C00)) ||
+          ((this->cylinder.base.ocFlags1 & OC1_HIT) && ((oc = this->cylinder.base.oc) != NULL) &&
+           (oc->id == ACTOR_EN_WOOD02) && (ABS((s16)(this->actor.world.rot.y - oc->yawTowardsPlayer)) > 0x6000)))) {
+        return false;
+    }
+    if ((play->transitionTrigger != TRANS_TRIGGER_OFF) || (play->transitionMode != TRANS_MODE_OFF)) {
+        return false;
+    }
+    if (oc != NULL) {
+        oc->home.rot.y = 1; // the tree drops what it holds (as OOT's roll)
+    } else if (this->actor.wallBgId != BGCHECK_SCENE) {
+        DynaPolyActor* wallPolyActor = DynaPoly_GetActor(&play->colCtx, this->actor.wallBgId);
+
+        if ((wallPolyActor != NULL) && (wallPolyActor->actor.id == ACTOR_OBJ_KIBAKO2)) {
+            wallPolyActor->actor.home.rot.z = 1; // the crate breaks
+        }
+    }
+    this->linearVelocity = -this->linearVelocity;
+    Player_RequestQuake(play, 33267, 3, 12);
+    Player_RequestRumble(this, 255, 20, 150, 0);
+    Player_PlaySfx(&this->actor, NA_SE_PL_BODY_HIT);
+    Player_PlayVoiceSfx(this, NA_SE_VO_LI_CLIMB_END);
+    return true;
+}
+
+// MM func_808576BC: skidding (the spin not matching the ground) kicks up dust.
+static void Combo_Goron_RollDust(PlayState* play, Player* this) {
+    s32 skid =
+        ((this->actor.velocity.z * Math_CosS(this->yaw)) + (this->actor.velocity.x * Math_SinS(this->yaw))) * 800.0f;
+
+    skid -= this->av2.actionVar2;
+    skid = ABS(skid);
+    if (skid <= 0x7D0) {
+        return;
+    }
+    if (skid > 0x1770) {
+        Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_GORON_SLIP, true);
+    }
+    if (func_8084269C(play, this)) {
+        Actor_PlaySfx_Flagged2(&this->actor, NA_SE_PL_ROLL_DUST - SFX_FLAG);
+    }
+}
+
+// MM Player_Action_96, without the spikes (unk_B86[1] stays 0) or the ground pound (actionVar1 1-2).
+void Combo_Player_Action_GoronRoll(Player* this, PlayState* play) {
+    static Vec3f sLeftProbe = { -30.0f, 60.0f, 0.0f };
+    static Vec3f sRightProbe = { 30.0f, 60.0f, 0.0f };
+    ComboGoronRoll* r = &sComboGoronRoll;
+    f32 speedTarget = 0.0f;
+    s16 yawTarget = this->yaw;
+    s32 spinTarget;
+
+    // OOT hands an airborne Link to its fall action unless he's mid-move (func_8083AA10); the ball falls itself.
+    this->stateFlags3 |= PLAYER_STATE3_MIDAIR;
+
+    if (Player_TryActionHandlerList(play, this, sComboGoronRollHandlers, false)) {
+        return;
+    }
+
+    if (this->av1.actionVar1 == 0) { // MM func_80857A44: curling up
+        if (!LinkAnimation_Update(play, &this->skelAnime)) {
+            return;
+        }
+        this->actor.shape.shadowDraw = ActorShadow_DrawCircle;
+        this->actor.shape.shadowScale = 30.0f;
+        this->av1.actionVar1 = 4;
+        this->av2.actionVar2 = this->linearVelocity * 500.0f;
+        r->speed = this->linearVelocity;
+        r->drag = 0.0f;
+        r->rollYaw = this->yaw;
+    }
+
+    Combo_Goron_UpdateSquash(this);
+    if (Combo_Goron_TryUncurl(play, this)) {
+        return;
+    }
+
+    if (Combo_Goron_RollBonk(play, this)) {
+        if (this->actionFunc != Combo_Player_Action_GoronRoll) {
+            return;
+        }
+        this->linearVelocity *= 0.1f;
+        // MM func_80834CD0(10.0f): he bounces up off it.
+        this->actor.velocity.y = 10.0f * sWaterSpeedFactor;
+        this->actor.bgCheckFlags &= ~BGCHECKFLAG_GROUND;
+        this->fallStartHeight = this->actor.world.pos.y;
+    } else if ((this->actor.bgCheckFlags & BGCHECKFLAG_WALL) && (r->speed >= 12.0f)) {
+        // Glancing off a wall: the ball reflects off it.
+        s16 diff = this->yaw - (s16)(this->actor.wallYaw + 0x8000);
+        s32 absDiff = ABS(diff);
+        s16 snapped;
+
+        r->drag += r->speed * 0.05f;
+        snapped = ((diff >= 0) ? 1 : -1) * ((absDiff + 0x100) & ~0x1FF);
+        this->yaw += (s16)(0x8000 - (s16)(snapped * 2));
+        r->rollYaw = this->yaw;
+        this->actor.shape.rot.y = this->yaw;
+        r->turnLock = 4;
+        Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_IT_GORON_ROLLING_REFLECTION, true);
+    }
+
+    if (r->stickLock != 0) {
+        r->stickLock--;
+    } else {
+        Player_GetMovementSpeedAndYaw(this, &speedTarget, &yawTarget, SPEED_MODE_LINEAR, play);
+        speedTarget *= 2.6f;
+    }
+    if (r->turnLock != 0) {
+        r->turnLock--;
+        yawTarget = this->yaw;
+    }
+
+    spinTarget = speedTarget * 900.0f;
+
+    if (this->actor.bgCheckFlags & BGCHECKFLAG_GROUND) {
+        s16 prevYaw = this->yaw;
+        s16 courseDiff = this->yaw - r->rollYaw;
+        f32 courseCos = Math_CosS(courseDiff);
+        f32 forward;
+        f32 slideX;
+        f32 slideZ;
+        f32 slide;
+        f32 stickSpeed;
+        s16 stickYaw;
+        s32 spinFloor;
+        s32 accelSpin;
+
+        if (this->actor.bgCheckFlags & BGCHECKFLAG_GROUND_TOUCH) { // MM func_80857AEC: landing
+            r->drag += r->speed * 0.05f;
+            Player_PlayLandingSfx(this);
+        }
+
+        r->drag = 0.0f;
+
+        // The ball's speed splits into what goes along its facing and what slides sideways.
+        forward = (1.0f - r->drag) * r->speed * courseCos;
+        if ((forward < 0.0f) || ((speedTarget == 0.0f) && (ABS(courseDiff) > 0xFA0))) {
+            forward = 0.0f;
+        }
+        Math_StepToF(&r->drag, 0.0f, fabsf(courseCos) * 20.0f);
+        spinFloor = CLAMP_MIN((s32)(forward * 500.0f), 0);
+        accelSpin = CLAMP_MIN((s32)(speedTarget * 400.0f) - spinFloor, 0);
+        spinTarget = CLAMP_MIN(spinTarget, spinFloor);
+
+        slideX = (r->speed * Math_SinS(this->yaw)) - (forward * Math_SinS(r->rollYaw));
+        slideZ = (r->speed * Math_CosS(this->yaw)) - (forward * Math_CosS(r->rollYaw));
+        this->linearVelocity = forward;
+        this->yaw = r->rollYaw;
+        stickSpeed = speedTarget;
+        stickYaw = yawTarget;
+
+        // MM func_8083A4A4: the stick turned back past 135 degrees brakes the ball first.
+        if ((ABS((s16)(this->yaw - stickYaw)) > 0x6000) && !Math_StepToF(&this->linearVelocity, 0.0f, 1.0f)) {
+            spinTarget = -0xFA0;
+        } else {
+            f32 accel;
+            f32 decel = (Math_SinS(this->floorPitch) * 8.0f) + 0.6f;
+            s16 turnStep;
+            s16 lean;
+            s16 slopeLean;
+            Vec3f probe;
+            f32 leftFloor;
+            f32 sideRise;
+
+            if (ABS((s16)(this->yaw - stickYaw)) > 0x6000) { // braked to a stop: it turns straight to the stick
+                stickSpeed = 0.0f;
+                stickYaw = this->yaw;
+            }
+            accel =
+                (((this->floorSfxOffset == NA_SE_PL_WALK_SAND - SFX_FLAG) || (sFloorType == 5)) && (accelSpin >= 0x7D0))
+                    ? 0.08f
+                    : this->av2.actionVar2 * 0.0003f;
+
+            if (speedTarget != stickSpeed) {
+                this->yaw = yawTarget;
+            }
+            accel = CLAMP_MIN(accel, 0.0f);
+            decel = CLAMP_MIN(decel, 0.0f);
+
+            Math_AsymStepToF(&this->linearVelocity, speedTarget, accel, decel);
+            turnStep = (s16)(fabsf(this->actor.speedXZ) * 20.0f) + 300;
+            turnStep = CLAMP_MIN(turnStep, 100);
+
+            lean = (s32)((s16)(yawTarget - this->yaw) * -0.5f);
+            r->drag += SQ((f32)lean) * 8e-9f;
+            Math_ScaledStepToS(&this->yaw, yawTarget, turnStep);
+
+            // The ball leans with the ground across its path.
+            leftFloor = func_8083973C(play, this, &sLeftProbe, &probe);
+            sideRise = func_8083973C(play, this, &sRightProbe, &probe) - leftFloor;
+            if (fabsf(sideRise) > 100.0f) {
+                sideRise = 0.0f;
+            }
+            slopeLean = Combo_Atan2S_XY(60.0f, sideRise);
+            if (ABS(slopeLean) > 0x2AAA) {
+                slopeLean = 0;
+            }
+            Math_ScaledStepToS(&this->actor.shape.rot.z, slopeLean + lean, turnStep);
+        }
+
+        forward = this->linearVelocity;
+        r->rollYaw = this->yaw;
+        this->yaw = prevYaw;
+
+        // Slopes pull the sideways slide downhill.
+        slide = sqrtf(SQ(slideX) + SQ(slideZ));
+        if (this->actor.floorPoly != NULL) {
+            f32 downX = (0.6f * COLPOLY_GET_NORMAL(this->actor.floorPoly->normal.x)) + slideX;
+            f32 downZ = (0.6f * COLPOLY_GET_NORMAL(this->actor.floorPoly->normal.z)) + slideZ;
+            f32 down = sqrtf(SQ(downX) + SQ(downZ));
+
+            if ((down < slide) || (down < 6.0f)) {
+                slideX = downX;
+                slideZ = downZ;
+                slide = down;
+            }
+        }
+
+        if (slide != 0.0f) {
+            f32 kept = CLAMP_MIN(slide - 0.3f, 0.0f);
+
+            slide = kept / slide;
+            slideX *= slide;
+            slideZ *= slide;
+            if (kept != 0.0f) {
+                r->slideYaw = Combo_Atan2S_XY(slideZ, slideX);
+            }
+            if (this->av2.actionVar2 == 0) {
+                s32 prevWobble = r->wobble;
+                s32 step = kept * 800.0f;
+
+                r->wobble += (s16)step;
+                if ((this->actor.bgCheckFlags & BGCHECKFLAG_GROUND) && (step != 0) &&
+                    (((prevWobble + step) * prevWobble) <= 0)) {
+                    Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_GORON_ROLL, true);
+                }
+            }
+        }
+
+        slideX += Math_SinS(r->rollYaw) * forward;
+        slideZ += Math_CosS(r->rollYaw) * forward;
+        r->speed = sqrtf(SQ(slideX) + SQ(slideZ));
+        r->speed = CLAMP_MAX(r->speed, 18.0f);
+        this->yaw = Combo_Atan2S_XY(slideZ, slideX);
+
+        Combo_Goron_RollDust(play, this);
+
+        // Up and down slopes along its path.
+        this->linearVelocity = r->speed * Math_CosS(this->floorPitch);
+        this->actor.velocity.y = r->speed * Math_SinS(this->floorPitch);
+    } else {
+        Math_ScaledStepToS(&this->actor.shape.rot.z, 0, 0x190);
+        r->wobble = 0;
+        r->squashVel += this->actor.velocity.y * 0.005f;
+        r->speed = this->linearVelocity;
+    }
+
+    Math_ScaledStepToS(&this->actor.shape.rot.y, r->rollYaw, 0x7D0);
+
+    // The spin (MM actionVar2), turning the ball about its axis (shape.rot.x).
+    Combo_Math_AsymStepToS(&this->av2.actionVar2, spinTarget, (spinTarget >= 0) ? 0x7D0 : 0x3E8, 0x4B0);
+    if (this->av2.actionVar2 != 0) {
+        s32 prevRot = this->actor.shape.rot.x;
+
+        this->actor.shape.rot.x += this->av2.actionVar2;
+        Math_ScaledStepToS(&r->wobble, 0, ABS(this->av2.actionVar2));
+        if ((this->actor.bgCheckFlags & BGCHECKFLAG_GROUND) && (((this->av2.actionVar2 + prevRot) * prevRot) <= 0)) {
+            Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_GORON_ROLL, true);
+        }
+    }
+
+    Combo_Goron_SetRollCylinder(this);
+}
+
+// MM func_80846460: with no skeleton drawn, his body parts and focus sit on the ball.
+static void Combo_Goron_BallBodyParts(Player* this) {
+    s32 i;
+
+    this->actor.focus.pos.x = this->actor.world.pos.x;
+    this->actor.focus.pos.z = this->actor.world.pos.z;
+    this->actor.focus.pos.y = this->actor.world.pos.y + 24.0f;
+    for (i = 0; i < PLAYER_BODYPART_MAX; i++) {
+        Math_Vec3f_Copy(&this->bodyPartsPos[i], &this->actor.world.pos);
+    }
+    this->bodyPartsPos[PLAYER_BODYPART_HEAD].y = this->actor.world.pos.y + 24.0f;
+    this->bodyPartsPos[PLAYER_BODYPART_WAIST].y = this->actor.world.pos.y + 60.0f;
+    Math_Vec3f_Copy(&this->actor.shape.feetPos[0], &this->actor.world.pos);
+    Math_Vec3f_Copy(&this->actor.shape.feetPos[1], &this->actor.world.pos);
+}
+
+// MM Player_Draw (PLAYER_STATE3_1000): the curled-up ball in place of his skeleton, squashed by its bounce, leaning
+// and wobbling, turned by its spin.
+s32 Combo_Player_DrawGoronBall(PlayState* play, Player* this) {
+    static Gfx sNoRenderModeDL[] = { gsSPEndDisplayList() }; // MM Scene_SetRenderModeXlu(play, 0, 1)
+    ComboGoronRoll* r = &sComboGoronRoll;
+    f32 stretch;
+    f32 widen;
+
+    if (!Combo_Player_IsGoronRolling(this)) {
+        return false;
+    }
+    stretch = r->squash + 1.0f;
+    widen = 1.0f - (r->squash * 0.5f);
+    Combo_Goron_BallBodyParts(this);
+
+    OPEN_DISPS(play->state.gfxCtx);
+    Matrix_Push();
+    Gfx_SetupDL_25Opa(play->state.gfxCtx);
+    gSPSegment(POLY_OPA_DISP++, 0x0C, sNoRenderModeDL);
+
+    Matrix_Translate(this->actor.world.pos.x, this->actor.world.pos.y + (1200.0f * this->actor.scale.y * stretch),
+                     this->actor.world.pos.z, MTXMODE_NEW);
+    if (r->wobble != 0) {
+        Matrix_RotateY(BINANG_TO_RAD(r->slideYaw), MTXMODE_APPLY);
+        Matrix_RotateX(BINANG_TO_RAD(r->wobble), MTXMODE_APPLY);
+        Matrix_RotateY(BINANG_TO_RAD(-r->slideYaw), MTXMODE_APPLY);
+    }
+    Matrix_RotateY(BINANG_TO_RAD(this->actor.shape.rot.y), MTXMODE_APPLY);
+    Matrix_RotateZ(BINANG_TO_RAD(this->actor.shape.rot.z), MTXMODE_APPLY);
+    Matrix_Scale(this->actor.scale.x * widen * 1.15f, this->actor.scale.y * stretch * 1.15f,
+                 CLAMP_MIN(stretch, widen) * this->actor.scale.z * 1.15f, MTXMODE_APPLY);
+    Matrix_RotateX(BINANG_TO_RAD(this->actor.shape.rot.x), MTXMODE_APPLY);
+
+    gDPSetEnvColor(POLY_OPA_DISP++, 255, 255, 255, 255); // MM D_8085D580 (blue only after a ground pound)
+    gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+    gSPDisplayList(POLY_OPA_DISP++, (Gfx*)sComboGoronCurledDL);
+
+    Matrix_Pop();
+    CLOSE_DISPS(play->state.gfxCtx);
+    return true;
+}
+#endif
+
 void Player_Action_Roll(Player* this, PlayState* play) {
     Actor* ocCollidedActor;
     s32 interruptResult;
@@ -13848,7 +14324,11 @@ void Player_Draw(Actor* thisx, PlayState* play2) {
             }
         }
 
+#ifdef COMBO_BUILD
+        if ((this->stateFlags2 & PLAYER_STATE2_REFLECTION) && !Combo_Player_IsGoronRolling(this)) {
+#else
         if (this->stateFlags2 & PLAYER_STATE2_REFLECTION) {
+#endif
             f32 sp78 = ((u16)(play->gameplayFrames * 600) * M_PI) / 0x8000;
             f32 sp74 = ((u16)(play->gameplayFrames * 1000) * M_PI) / 0x8000;
 
@@ -13873,7 +14353,13 @@ void Player_Draw(Actor* thisx, PlayState* play2) {
         gSPClearGeometryMode(POLY_OPA_DISP++, G_CULL_BOTH);
         gSPClearGeometryMode(POLY_XLU_DISP++, G_CULL_BOTH);
 
-        Player_DrawGameplay(play, this, lod, gCullBackDList, overrideLimbDraw);
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): Goron Link rolling is his curled-up ball (MM Player_Draw).
+        if (!Combo_Player_DrawGoronBall(play, this))
+#endif
+        {
+            Player_DrawGameplay(play, this, lod, gCullBackDList, overrideLimbDraw);
+        }
 
         if (this->invincibilityTimer > 0) {
             POLY_OPA_DISP = Play_SetFog(play, POLY_OPA_DISP);
