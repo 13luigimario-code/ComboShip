@@ -3704,3 +3704,15 @@ MM's animations and models (routed from MM's archive):
 Deku Link holds an item up over his head, as in MM (`Player_DrawGetItem`): while he's getting an item, it's drawn at his
 position, 28 units up, instead of between his hands, which sit below his head (OOT's place for it put the item in front
 of his face). The other forms keep the place between the hands, as in MM.
+
+## Transformation masks in Ocarina of Time: the forms' ocarina camera (2026-12-15)
+
+OOT's item cameras (`Camera_KeepOn4`: the ocarina, bottles) frame Link by his height, which OOT only knows as child or
+adult Link's (`Player_GetHeight`), so a form playing the ocarina was filmed as if child-sized, far too close. As in MM:
+
+- While Link is transformed, those cameras use the form's own height (MM `Player_GetHeight`: Deku 36, Goron 80, Zora
+  68, Fierce Deity 124).
+- Free play of the ocarina uses MM's ocarina camera for the form (MM `CAM_SET_ITEM1`, the KeepOn4 values for each
+  form), with MM's placement of the eye: in front of Deku Link, Goron Link and Fierce Deity, to the side the camera is
+  on; at a fixed angle from Zora Link. OOT's HUD and letterbox settings for it stay. Playing for an actor (OOT's
+  camera that turns toward it) keeps OOT's values, at the form's height.
