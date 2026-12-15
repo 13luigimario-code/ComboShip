@@ -7248,6 +7248,13 @@ int Combo_Player_IsDekuSpinTrailing(Player* this) {
     return (this->actionFunc == Combo_Player_Action_DekuSpin) && Combo_Deku_IsSpinAnim(this);
 }
 
+void Combo_Player_Action_DekuFly(Player* this, PlayState* play);
+
+int Combo_Player_IsDekuLaunching(Player* this) {
+    return sComboDekuSpinCylinder && (this->actionFunc == Combo_Player_Action_DekuFly) &&
+           Combo_Transform_DekuFlyState()->rising;
+}
+
 int Combo_Player_IsDekuSpinning(Player* this) {
     return (this->actionFunc == Combo_Player_Action_DekuSpin) ||
            (Combo_IsDeku(this) && (this->actionFunc == Player_Action_8084411C) && Combo_Deku_IsSpinAnim(this));
@@ -7272,6 +7279,16 @@ static void Combo_Deku_SetSpinCylinder(Player* this) {
     this->cylinder.info.toucher.damage = 1;
     this->cylinder.dim.radius = 30;
     sComboDekuSpinCylinder = true;
+}
+
+// MM Player_SetCylinderForAttack(DMG_DEKU_LAUNCH, 2, 20): the launch hits on the way up. OOT has no Deku-launch
+// damage type: it hits as the Master Sword's slash (2 damage on most enemies, MM's launch damage); the enemies MM's
+// launch can't hurt take none (z_collision_check.c, Combo_FormAttackDamageIndex).
+static void Combo_Deku_SetLaunchCylinder(Player* this) {
+    Combo_Deku_SetSpinCylinder(this);
+    this->cylinder.info.toucher.dmgFlags = DMG_SLASH_MASTER;
+    this->cylinder.info.toucher.damage = 2;
+    this->cylinder.dim.radius = 20;
 }
 
 // MM Player_ResetCylinder (Player_SetAction): back to OOT's own cylinder (D_80854624) once the spin is over.
@@ -9941,6 +9958,7 @@ static void Combo_Player_DekuGust(PlayState* play, Player* this) {
     fly->rising = true;
     fly->gliding = true;
     fly->nut = NULL;
+    Combo_Deku_SetLaunchCylinder(this);
     this->av1.actionVar1 = 0;    // a normal flower's glide (MM D_8085D958[0])
     this->av2.actionVar2 = 9999; // the glide's timer
 }
@@ -9972,6 +9990,7 @@ void Combo_Player_Action_DekuFly(Player* this, PlayState* play) {
     if ((this->actor.velocity.y > 0.0f) && fly->rising) {
         this->actor.minVelocityY = -20.0f;
         this->actor.gravity = -5.5f;
+        Combo_Deku_SetLaunchCylinder(this);
         Combo_Player_DekuFlyDust(play, this, 0.0f, 0.0f, -1.0f, 500, 0, 8);
 
         if (this->actor.bgCheckFlags & BGCHECKFLAG_CEILING) {
@@ -9991,6 +10010,7 @@ void Combo_Player_Action_DekuFly(Player* this, PlayState* play) {
         }
         this->actor.minVelocityY = -10.0f;
         this->actor.gravity = -0.5f;
+        Combo_Deku_ResetSpinCylinder(this); // the launch's hit is over (MM Player_ResetCylinder)
     } else if (CHECK_BTN_ALL(sControlInput->press.button, BTN_A)) {
         Combo_Player_DekuFlyLetGo(play, this, COMBO_DEKUFLY_ANIM_LET_GO);
     } else {
@@ -13209,9 +13229,10 @@ void Player_UpdateCommon(Player* this, PlayState* play, Input* input) {
                     CollisionCheck_SetAT(play, &play->colChkCtx, &this->cylinder.base);
                 }
 #ifdef COMBO_BUILD
-                // ComboShip (transformation masks): Deku Link's spin hits with his cylinder (MM registers any
-                // player cylinder with AT on).
-                else if (sComboDekuSpinCylinder && (this->actionFunc == Combo_Player_Action_DekuSpin)) {
+                // ComboShip (transformation masks): Deku Link's spin and launch hit with his cylinder (MM registers
+                // any player cylinder with AT on).
+                else if (sComboDekuSpinCylinder && ((this->actionFunc == Combo_Player_Action_DekuSpin) ||
+                                                    (this->actionFunc == Combo_Player_Action_DekuFly))) {
                     CollisionCheck_SetAT(play, &play->colChkCtx, &this->cylinder.base);
                 }
 #endif
