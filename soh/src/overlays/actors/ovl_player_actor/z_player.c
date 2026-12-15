@@ -9942,6 +9942,9 @@ static void Combo_Player_DekuGust(PlayState* play, Player* this) {
     this->hoverBootsTimer = 0;
     this->actor.bgCheckFlags &= ~BGCHECKFLAG_GROUND;
     this->stateFlags1 |= PLAYER_STATE1_JUMPING;
+    // A midair action of its own: without this, OOT's update (func_8083AA10) hands any Link off the ground to its fall
+    // action before the glide's first frame.
+    this->stateFlags3 |= PLAYER_STATE3_MIDAIR;
     Player_PlayJumpingSfx(this);
     Player_PlayVoiceSfx(this, NA_SE_VO_LI_SWORD_N);
     sComboDekuFlyLogFrames = 12;
@@ -9971,6 +9974,8 @@ void Combo_Player_Action_DekuFly(Player* this, PlayState* play) {
                     this->skelAnime.curFrame,
                     this->skelAnime.animation == Combo_DekuFlyAnim(COMBO_DEKUFLY_ANIM_LAUNCH));
     }
+
+    this->stateFlags3 |= PLAYER_STATE3_MIDAIR; // (see Combo_Player_DekuGust)
 
     if (Player_ActionHandler_13(this, play)) {
         return;
