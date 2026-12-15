@@ -4594,17 +4594,19 @@ s32 func_80837818(Player* this) {
 
 #ifdef COMBO_BUILD
     // ComboShip (transformation masks): Goron Link's three punches in turn (MM func_808335F4 with unk_ADD: left,
-    // right, then the butt slam; func_80837948 counts them in unk_845 as MM does).
+    // right, then the butt slam; func_80837948 counts them in unk_845 as MM does). After the butt slam MM sets its
+    // signed count to -1, so the next punch counts from 0 again; OOT's unk_845 is unsigned, where that's 0xFF
+    // (func_80837948 keeps it rather than resetting).
     if (Combo_IsGoron(this)) {
         static const s8 sPunches[3] = { PLAYER_MWA_GORON_PUNCH_LEFT, PLAYER_MWA_GORON_PUNCH_RIGHT,
                                         PLAYER_MWA_GORON_PUNCH_BUTT };
-        s32 count = ((this->unk_845 >= 0) && (this->unk_845 < 3)) ? this->unk_845 : 0;
+        s32 count = (this->unk_845 < 3) ? this->unk_845 : 0;
 
         sp18 = sPunches[count];
         if (count != 0) {
             this->meleeWeaponAnimation = sp18;
             if (count >= 2) {
-                this->unk_845 = -1;
+                this->unk_845 = 0xFF;
             }
         }
         return sp18;
@@ -4679,7 +4681,12 @@ void func_80837948(PlayState* play, Player* this, s32 arg2) {
         func_80832318(this);
     }
 
+#ifdef COMBO_BUILD
+    if (((arg2 != this->meleeWeaponAnimation) || !(this->unk_845 < 3)) &&
+        !(Combo_IsGoron(this) && (this->unk_845 == 0xFF))) {
+#else
     if ((arg2 != this->meleeWeaponAnimation) || !(this->unk_845 < 3)) {
+#endif
         this->unk_845 = 0;
     }
 
@@ -4691,6 +4698,13 @@ void func_80837948(PlayState* play, Player* this, s32 arg2) {
     this->meleeWeaponAnimation = arg2;
 
     Player_AnimPlayOnceAdjusted(play, this, D_80854190[arg2].unk_00);
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): Goron Link's combo lasts through the whole punch and 4 frames after (MM
+    // unk_ADC: the animation's length + 4); OOT's 8 frames would run out mid-punch and start the combo over.
+    if (Combo_IsGoron(this)) {
+        this->unk_844 = (s8)CLAMP_MAX(this->skelAnime.animLength + 4.0f, 127.0f);
+    }
+#endif
     if ((arg2 != PLAYER_MWA_FLIPSLASH_START) && (arg2 != PLAYER_MWA_JUMPSLASH_START)) {
         Player_StartAnimMovement(play, this, 0x209);
     }
