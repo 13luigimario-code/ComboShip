@@ -119,6 +119,8 @@ void Combo_Transform_SetupDraw(struct PlayState* play, void* playerData, int eye
 // Actor_Draw (defined in z_player.c): Deku Link is spinning (the spin action or the last water hop's spin), so frame
 // interpolation should follow turns wider than 90 degrees (2ship does the same).
 int Combo_Player_IsDekuSpinning(struct Player* player);
+// Deku Link's launch, hitting on its way up (z_player.c).
+int Combo_Player_IsDekuLaunching(struct Player* player);
 // code_800EC960.c (OOT's ocarina): MM's instrument for the current form where MM plays one in place of the ocarina
 // (Deku pipes, Goron drums, Zora guitar: MM's sPlayerFormOcarinaInstruments), or 0 (human Link and Fierce Deity, whose
 // MM instrument is the ocarina, play OOT's).

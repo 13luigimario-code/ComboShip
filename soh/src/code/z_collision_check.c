@@ -16,7 +16,9 @@ f32 Combo_ChildSwordDamage(u32 dmgFlags, f32 damage); // ComboChildSwords.cpp
 //   collision itself);
 // - the spin hits like the sword on smaller enemies, and on tougher ones it stuns without damage, as a Deku Nut does,
 //   or does nothing. Enemies with an MM counterpart that MM's spin stuns read the Deku Nut entry; those it can't hurt
-//   take nothing; everything else keeps the sword's (Kokiri slash) entry.
+//   take nothing; everything else keeps the sword's (Kokiri slash) entry;
+// - the launch (going up from his gust) does 2 damage as a plain hit nearly everywhere in MM (DMG_DEKU_LAUNCH): it
+//   hits as the Master Sword's slash, and those it can't hurt take nothing.
 // Returns the damage-table index to read, or -1 for no damage and no effect.
 static s32 Combo_FormAttackDamageIndex(Collider* collider, ColliderInfo* info, s32 index) {
     enum { SPIN_SWORD, SPIN_STUN, SPIN_NONE };
@@ -53,7 +55,22 @@ static s32 Combo_FormAttackDamageIndex(Collider* collider, ColliderInfo* info, s
         return index;
     }
     player = (Player*)attacker;
-    if ((info->acHitInfo != &player->cylinder.info) || !Combo_Player_IsDekuSpinning(player)) {
+    if (info->acHitInfo != &player->cylinder.info) {
+        return index;
+    }
+    if (Combo_Player_IsDekuLaunching(player)) {
+        // MM DMG_DEKU_LAUNCH: 2 damage, a plain hit (the Master Sword slash's entry), except on the enemies whose MM
+        // counterparts it can't hurt (Iron Knuckle, Freezard, Shell Blade: DMG_ENTRY(0, ...)).
+        switch (collider->actor->id) {
+            case ACTOR_EN_IK:
+            case ACTOR_EN_FZ:
+            case ACTOR_EN_SB:
+                return -1;
+            default:
+                return index;
+        }
+    }
+    if (!Combo_Player_IsDekuSpinning(player)) {
         return index;
     }
     for (i = 0; i < ARRAY_COUNT(sSpin); i++) {

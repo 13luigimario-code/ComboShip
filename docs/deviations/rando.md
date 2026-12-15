@@ -3739,6 +3739,10 @@ Everything after is MM's (`Player_Action_94`):
   Link to its fall action, `func_8083AA10`, which is what cut the first glides short), and the glide doesn't take the
   floor flag as a landing while he's still going up.
 
-Not ported: MM's `DMG_DEKU_LAUNCH` hit while going up (OOT has no such damage type), MM's glide camera
-(`CAM_MODE_DEKUFLY`; OOT's jump camera follows him), and the wind that pushes him in some MM scenes. The randomizer's
-logic doesn't count on the glide yet.
+- Going up, the launch hits what it passes (MM `Player_SetCylinderForAttack(DMG_DEKU_LAUNCH, 2, 20)`, until the
+  propellers open). OOT has no Deku-launch damage type: it hits as the Master Sword's slash, which is 2 damage on most
+  enemies as MM's launch is, and the enemies whose MM counterparts it can't hurt (Iron Knuckle, Freezard, Shell Blade)
+  take none.
+
+Not ported: MM's glide camera (`CAM_MODE_DEKUFLY`; OOT's jump camera follows him), and the wind that pushes him in
+some MM scenes. The randomizer's logic doesn't count on the glide yet.
