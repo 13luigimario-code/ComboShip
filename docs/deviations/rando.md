@@ -3778,3 +3778,10 @@ Goron Link punches with B, as in MM, never drawing a sword:
   sound: MM `func_808401F4`) and stops (MM `Player_Action_85`), unless it hit what it was punching. Its swing has
   MM's whoosh (`NA_SE_IT_GORON_PUNCH_SWING`).
 - No jump attack, crouch stab or spin attack (MM has none for him).
+- **The flame on his fist** (MM `func_80127488`): the left punch's on his left fist, the right punch's on his right,
+  fading in and out over the punch (MM's alphas by frame), with afterimages that fade over three frames (MM
+  `func_80122BA4` / `func_80122C20` / `func_80122D44`, up to four). The butt slam has none, as in MM.
+- **His step forward** is MM's: a form's root motion is scaled on every axis by its size (MM
+  `AnimTask_ActorMovement`: Goron 0.74, Deku 0.3, Zora 1.0, Fierce Deity 1.5), where OOT's
+  `AnimationContext_MoveActor` scales only the height; his punches had carried him far too far forward. This applies
+  to every form's animated moves.
