@@ -2201,6 +2201,106 @@ static s32 Combo_Player_GoronPunching(Player* this) {
            (this->meleeWeaponAnimation <= PLAYER_MWA_GORON_PUNCH_BUTT);
 }
 
+// The flame on Goron Link's fist while he punches (MM func_80127488: the left punch's on his left fist, the right
+// punch's on his right, its alpha by frame from D_801C0778 / D_801C07AC), leaving afterimages that fade over three
+// frames (MM func_80122BA4 / func_80122C20 / func_80122D44: up to four, kept from the frames the punch marks).
+void* Combo_Player_GoronPunchAnim(s32 punch); // z_player.c
+
+static const ALIGN_ASSET(2) char sComboGoronPunchFlameDL[] =
+    "__OTR__@mm:objects/object_link_goron/gLinkGoronGoronPunchEffectDL";
+
+// MM's translucent single-cycle render mode (Scene_SetRenderModeXlu index 1), which the flame's list takes from
+// segment 0x0C; OOT's player draw leaves its cull list there.
+static Gfx sComboXluSingleCycleDL[] = {
+    gsDPSetRenderMode(AA_EN | Z_CMP | IM_RD | CLR_ON_CVG | CVG_DST_WRAP | ZMODE_XLU | FORCE_BL |
+                          GBL_c1(G_BL_CLR_IN, G_BL_0, G_BL_CLR_IN, G_BL_1),
+                      G_RM_AA_ZB_XLU_SURF2),
+    gsSPEndDisplayList(),
+};
+
+typedef struct {
+    MtxF mf;
+    u8 alpha;
+} ComboFlameGhost;
+
+static struct {
+    u8 mark;  // set by each frame of a flaming punch (MM unk_3D0.unk_00 = 3)
+    s8 index; // MM unk_3D0.unk_01
+    ComboFlameGhost ghosts[4];
+} sComboGoronFlame;
+
+void Combo_Player_GoronFlameMark(void) {
+    sComboGoronFlame.mark = true;
+}
+
+// Each frame (MM func_80122C20): the afterimages fade by a third.
+void Combo_Player_GoronFlameUpdate(void) {
+    s32 i;
+
+    for (i = 0; i < ARRAY_COUNT(sComboGoronFlame.ghosts); i++) {
+        u8* alpha = &sComboGoronFlame.ghosts[i].alpha;
+
+        *alpha = (*alpha <= (255 / 3)) ? 0 : (*alpha - (255 / 3));
+    }
+}
+
+static void Combo_Player_DrawGoronFlame(PlayState* play, Player* this, s32 hand) {
+    static const u8 sLeftAlphas[] = { 0, 0, 0, 0, 0, 100, 200, 255, 255, 255, 200, 100 };
+    static const u8 sRightAlphas[] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 100, 200, 255, 255, 255, 200, 100, 0 };
+    const u8* alphas = (hand == 0) ? sLeftAlphas : sRightAlphas;
+    s32 count = (hand == 0) ? ARRAY_COUNT(sLeftAlphas) : ARRAY_COUNT(sRightAlphas);
+    s32 frame = (s32)this->skelAnime.curFrame;
+    u8 alpha;
+
+    if (!Combo_Transform_IsTransformed(this) || (Combo_Transform_Form() != COMBO_FORM_GORON) ||
+        (this->skelAnime.animation != Combo_Player_GoronPunchAnim(hand))) {
+        return;
+    }
+    alpha = ((frame >= 0) && (frame < count)) ? alphas[frame] : 0;
+
+    OPEN_DISPS(play->state.gfxCtx);
+    gDPPipeSync(POLY_XLU_DISP++);
+    gSPSegment(POLY_XLU_DISP++, 0x0C, sComboXluSingleCycleDL);
+    gSPMatrix(POLY_XLU_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+    gDPSetEnvColor(POLY_XLU_DISP++, 255, 0, 0, alpha);
+    gSPDisplayList(POLY_XLU_DISP++, (Gfx*)sComboGoronPunchFlameDL);
+    CLOSE_DISPS(play->state.gfxCtx);
+
+    // MM func_80122BA4: the marked frame leaves an afterimage here.
+    if (sComboGoronFlame.mark) {
+        if (--sComboGoronFlame.index < 0) {
+            sComboGoronFlame.index = 3;
+        }
+        sComboGoronFlame.ghosts[sComboGoronFlame.index].alpha = alpha;
+        Matrix_Get(&sComboGoronFlame.ghosts[sComboGoronFlame.index].mf);
+        sComboGoronFlame.mark = false;
+    }
+}
+
+// After his skeleton (MM func_80122D44): the fading afterimages, with MM's translucent render mode in segment 0x0C
+// (MM Scene_SetRenderModeXlu(play, 1, 2)), then the segment's cull list back (the live flame changes it too).
+void Combo_Player_DrawGoronFlameGhosts(PlayState* play, Gfx* cullDList) {
+    s32 i;
+
+    OPEN_DISPS(play->state.gfxCtx);
+    Matrix_Push();
+    for (i = 0; i < ARRAY_COUNT(sComboGoronFlame.ghosts); i++) {
+        ComboFlameGhost* ghost = &sComboGoronFlame.ghosts[i];
+
+        if ((ghost->alpha != 0) && (ghost->alpha != 255)) {
+            Matrix_Put(&ghost->mf);
+            gDPPipeSync(POLY_XLU_DISP++);
+            gSPSegment(POLY_XLU_DISP++, 0x0C, sComboXluSingleCycleDL);
+            gDPSetEnvColor(POLY_XLU_DISP++, 255, 0, 0, ghost->alpha);
+            gSPMatrix(POLY_XLU_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+            gSPDisplayList(POLY_XLU_DISP++, (Gfx*)sComboGoronPunchFlameDL);
+        }
+    }
+    gSPSegment(POLY_XLU_DISP++, 0x0C, cullDList);
+    Matrix_Pop();
+    CLOSE_DISPS(play->state.gfxCtx);
+}
+
 static void Combo_Player_GoronFistQuads(PlayState* play, Player* this) {
     static Vec3f sTips[3] = { { 0.0f, 750.0f, 750.0f },
                               { 1500.0f, 1500.0f, 1500.0f },
@@ -2514,6 +2614,11 @@ void Player_PostLimbDrawGameplay(PlayState* play, s32 limbIndex, Gfx** dList, Ve
         Actor* hookedActor;
 
         Math_Vec3f_Copy(&this->leftHandPos, D_80160000);
+#ifdef COMBO_BUILD
+        if (*dList != NULL) {
+            Combo_Player_DrawGoronFlame(play, this, 0);
+        }
+#endif
 
         if (this->itemAction == PLAYER_IA_DEKU_STICK) {
             Vec3f sp124[3];
@@ -2609,6 +2714,9 @@ void Player_PostLimbDrawGameplay(PlayState* play, s32 limbIndex, Gfx** dList, Ve
         if ((this->actor.scale.y >= 0.0f) && (this->meleeWeaponState != 0) && Combo_Player_GoronPunching(this) &&
             (this->meleeWeaponAnimation == PLAYER_MWA_GORON_PUNCH_RIGHT)) {
             Combo_Player_GoronFistQuads(play, this);
+        }
+        if (*dList != NULL) {
+            Combo_Player_DrawGoronFlame(play, this, 1);
         }
 #endif
         if (this->rightHandType == PLAYER_MODELTYPE_RH_FF) {

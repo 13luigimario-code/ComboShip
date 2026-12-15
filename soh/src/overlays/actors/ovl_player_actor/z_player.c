@@ -7327,6 +7327,15 @@ static s32 Combo_IsGoron(Player* this) {
     return Combo_Transform_IsTransformed(this) && (Combo_Transform_Form() == COMBO_FORM_GORON);
 }
 
+// The punch's animation (z_player_lib.c's fist flame).
+void* Combo_Player_GoronPunchAnim(s32 punch) {
+    return (void*)sComboGoronPunchAnims[punch][0];
+}
+
+void Combo_Player_GoronFlameMark(void);                                  // z_player_lib.c
+void Combo_Player_GoronFlameUpdate(void);                                // z_player_lib.c
+void Combo_Player_DrawGoronFlameGhosts(PlayState* play, Gfx* cullDList); // z_player_lib.c
+
 int Combo_Player_IsDekuGuarding(Player* this) {
     return Combo_IsDeku(this) && (this->skelAnime.animation == (void*)sComboDekuGuardAnim);
 }
@@ -13371,6 +13380,9 @@ void Player_UpdateCommon(Player* this, PlayState* play, Input* input) {
         }
 
         Player_UpdateCamAndSeqModes(play, this);
+#ifdef COMBO_BUILD
+        Combo_Player_GoronFlameUpdate(); // ComboShip (transformation masks): the fist flame's afterimages fade (MM)
+#endif
 
         if (this->skelAnime.movementFlags & 8) {
             AnimationContext_SetMoveActor(play, &this->actor, &this->skelAnime,
@@ -13661,6 +13673,9 @@ void Player_DrawGameplay(PlayState* play, Player* this, s32 lod, Gfx* cullDList,
     Player_DrawImpl(play, this->skelAnime.skeleton, this->skelAnime.jointTable, this->skelAnime.dListCount, lod,
                     this->currentTunic, this->currentBoots, this->actor.shape.face, overrideLimbDraw,
                     Player_PostLimbDrawGameplay, this);
+#ifdef COMBO_BUILD
+    Combo_Player_DrawGoronFlameGhosts(play, cullDList); // ComboShip (transformation masks): MM func_80122D44
+#endif
 
     if ((overrideLimbDraw == Player_OverrideLimbDrawGameplayDefault) && (this->currentMask != PLAYER_MASK_NONE)) {
         // Fixes a bug in vanilla where ice traps are rendered extremely large while wearing a bunny hood
@@ -16691,6 +16706,10 @@ void Player_Action_808502D0(Player* this, PlayState* play) {
 #ifdef COMBO_BUILD
         // ComboShip (transformation masks): Goron Link's fist is out from frame 5 (MM func_8083FCF0's 5.0f).
         func_8084285C(this, Combo_IsGoron(this) ? 5.0f : 0.0f, sp44->unk_0C, sp44->unk_0D);
+        if (Combo_IsGoron(this) && ((this->meleeWeaponAnimation == PLAYER_MWA_GORON_PUNCH_LEFT) ||
+                                    (this->meleeWeaponAnimation == PLAYER_MWA_GORON_PUNCH_RIGHT))) {
+            Combo_Player_GoronFlameMark(); // MM: unk_3D0.unk_00 = 3
+        }
 #else
         func_8084285C(this, 0.0f, sp44->unk_0C, sp44->unk_0D);
 #endif

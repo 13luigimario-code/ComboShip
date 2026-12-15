@@ -6,6 +6,9 @@
 #include "soh/ResourceManagerHelpers.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 #include <libultraship/bridge/consolevariablebridge.h>
+#ifdef COMBO_BUILD
+#include "soh/Enhancements/combo/ComboTransform.h"
+#endif
 
 #define ANIM_INTERP 1
 
@@ -1069,6 +1072,15 @@ void AnimationContext_MoveActor(PlayState* play, AnimationEntryData* data) {
     Vec3f diff;
 
     SkelAnime_UpdateTranslation(entry->skelAnime, &diff, actor->shape.rot.y);
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): MM scales a form's root motion on every axis by its unk_08
+    // (AnimTask_ActorMovement: Goron 0.74, Deku 0.3, Zora 1.0, Fierce Deity 1.5); OOT only the height, which sent
+    // Goron Link's punches far too far forward.
+    if ((actor->id == ACTOR_PLAYER) && Combo_Transform_IsTransformed((Player*)actor)) {
+        diff.x *= entry->unk_08;
+        diff.z *= entry->unk_08;
+    }
+#endif
     actor->world.pos.x += diff.x * actor->scale.x;
     actor->world.pos.y += diff.y * actor->scale.y * entry->unk_08;
     actor->world.pos.z += diff.z * actor->scale.z;
