@@ -3766,7 +3766,8 @@ Goron Link punches with B, as in MM, never drawing a sword:
 - **The combo** (MM `func_808335F4` / `func_80833864`): a left punch, a right punch, then a butt slam, with MM's
   animations (`pg_punchA`/`B`/`C`, their ends, and their ends while locked on) and hit windows (frames 6-8, 12-18,
   8-14; his fist is out from frame 5). B pressed during the left or right punch queues the next one (MM
-  `Player_Action_84`); after the butt slam the combo starts over. The punches have their own attack types, placed
+  `Player_Action_84`); after the butt slam the combo starts over. The combo lasts through each punch and 4 frames
+  after it, as MM's does (`unk_ADC`: the punch's length + 4; OOT's sword combo window, 8 frames, ran out mid-punch). The punches have their own attack types, placed
   before the spin attacks as in MM's list (`PLAYER_MWA_GORON_PUNCH_*`; OOT's `EnKanban` sign, which reads its cut
   by attack for the sword, skips them; the punch knocks its post, as the hammer does).
 - **The hit** comes off his fist (MM `func_80126AB4`: the left fist for the first punch and the butt slam, the right
