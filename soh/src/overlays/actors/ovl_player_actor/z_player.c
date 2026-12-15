@@ -3480,7 +3480,7 @@ s32 Player_SetupAction(PlayState* play, Player* this, PlayerActionFunc actionFun
     }
 
 #ifdef COMBO_BUILD
-    Combo_Deku_ResetSpinCylinder(this); // ComboShip (transformation masks): the spin's hitbox ends with it
+    Combo_Deku_ResetSpinCylinder(this);          // ComboShip (transformation masks): the spin's hitbox ends with it
     Combo_Player_DekuFlyReset(this, actionFunc); // ... and the glide's state (MM Player_SetAction)
 #endif
 
