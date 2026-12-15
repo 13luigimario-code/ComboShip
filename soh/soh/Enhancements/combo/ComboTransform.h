@@ -36,6 +36,42 @@ typedef struct ComboInstrumentState {
 } ComboInstrumentState;
 ComboInstrumentState* Combo_Transform_InstrumentState(void);
 
+// Deku Link's launch and glide (z_player.c's Combo_Player_Action_DekuFly and z_player_lib.c's drawing): MM's
+// Player_Action_94 state, kept in Player fields OOT's Player doesn't have. Cleared whenever Link's action changes, as
+// MM's Player_SetAction clears them.
+typedef struct ComboDekuFlyState {
+    unsigned char rising;   // launched and still going up (MM PLAYER_STATE3_200)
+    unsigned char gliding;  // hanging from the propellers (MM PLAYER_STATE3_2000)
+    unsigned char sparkles; // MM unk_B66: the propellers' sparkles build up with their spin
+    short spinSpeed;        // the propellers' spin speed (MM unk_B86[1])
+    short spinAngle;        // the propellers' angle (MM unk_B8A)
+    short lean;             // forward lean from the stick, which also swings the arms (MM unk_B8C)
+    short roll;             // roll into turns (MM unk_B8E)
+    short swing[2];         // the body's pendulum swing under the propellers (MM unk_B90, unk_B94)
+    float swingVel[2];      // (MM unk_B10[0], unk_B10[2])
+    float start[3];         // where the glide started, which limits its distance (MM unk_AF0[0])
+    void* nut;              // the Deku Nut dropped with B, until it's gone (MM zoraBoomerangActor)
+} ComboDekuFlyState;
+ComboDekuFlyState* Combo_Transform_DekuFlyState(void);
+
+enum {
+    COMBO_DEKUFLY_ANIM_LAUNCH,   // pn_kakku: launched, then opening the propellers
+    COMBO_DEKUFLY_ANIM_LET_GO,   // pn_kakkufinish: A lets go of them
+    COMBO_DEKUFLY_ANIM_RUN_OUT,  // pn_rakkafinish: the glide has run its course
+    COMBO_DEKUFLY_ANIM_STRUGGLE, // pn_batabata: struggling to stay up near its end
+};
+// MM's animations for Deku Link's launch and glide (routed to MM's archive).
+void* Combo_Transform_DekuFlyAnim(int which);
+enum {
+    COMBO_DEKUFLY_DL_STEM_LEFT,     // object_link_nuts_DL_008760 (MM D_801C0B14)
+    COMBO_DEKUFLY_DL_STEM_RIGHT,    // object_link_nuts_DL_008660
+    COMBO_DEKUFLY_DL_FLOWER_CLOSED, // gLinkDekuClosedFlowerDL
+    COMBO_DEKUFLY_DL_FLOWER_OPEN,   // gLinkDekuOpenFlowerDL
+    COMBO_DEKUFLY_DL_PETAL,         // object_link_nuts_DL_008860: the petals shed on landing
+};
+// MM's models for Deku Link's propellers (routed to MM's archive).
+void* Combo_Transform_DekuFlyDL(int which);
+
 enum {
     COMBO_INSTRUMENT_ANIM_START, // MM D_8085D17C: getting the instrument out (played backwards to put it away)
     COMBO_INSTRUMENT_ANIM_PLAY,  // MM D_8085D190: playing

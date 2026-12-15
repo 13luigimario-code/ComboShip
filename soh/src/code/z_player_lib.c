@@ -775,6 +775,179 @@ static void Combo_Player_InstrumentPostDraw(PlayState* play, Player* this, s32 l
         CLOSE_DISPS(play->state.gfxCtx);
     }
 }
+
+// ComboShip (transformation masks): Deku Link's glide (z_player.c's Combo_Player_Action_DekuFly), drawn as MM draws
+// it: the propeller flowers over his hands (MM func_801271B0), his arms leaning with the stick, and his body swinging
+// under them like a pendulum (MM func_801251C4 in Player_OverrideLimbDrawGameplayCommon's root).
+
+// MM func_80124F18: a spring stepping an angle toward its target.
+static void Combo_SpringToS(s16* angle, f32* vel, s16 target, f32 accel, f32 maxVel) {
+    if (*angle < target) {
+        *vel += accel;
+    } else {
+        *vel -= accel;
+    }
+    *vel = CLAMP(*vel, -maxVel, maxVel);
+    *angle += (s16)*vel;
+    if (((target - *angle) * (s16)*vel) < 0) {
+        *angle = target;
+    }
+}
+
+// MM func_80124FF0: one link of the pendulum, hanging length below pivot, tilted by tilt along yaw, swung toward hang.
+static void Combo_PendulumLink(f32 length, s16 tilt, Vec3f* pivot, s16 yaw, Vec3f* hang, Vec3f* out, s16* angle,
+                               f32* vel, f32 extra, s16 maxAngle) {
+    Vec3f diff;
+    f32 dist;
+    s16 dir;
+    s16 target;
+    f32 up = Math_CosS(tilt) * length;
+    f32 side = Math_SinS(tilt) * -length;
+
+    out->x = (Math_SinS(yaw) * side) + pivot->x;
+    out->y = pivot->y + up;
+    out->z = (Math_CosS(yaw) * side) + pivot->z;
+
+    Math_Vec3f_Diff(out, hang, &diff);
+    dist = sqrtf(SQ(diff.x) + SQ(diff.z));
+    dir = (dist <= 1.0f) ? yaw : Math_Atan2S(diff.z, diff.x);
+    dist = (Math_CosS(dir - yaw) * dist) + extra;
+
+    target = Math_Atan2S(diff.y, dist);
+    target = CLAMP(target, (s16)-maxAngle, maxAngle);
+    Combo_SpringToS(angle, vel, target, 20.0f, 2000.0f);
+}
+
+static s32 Combo_Player_DekuGliding(Player* this) {
+    return Combo_Transform_IsTransformed(this) && (Combo_Transform_Form() == COMBO_FORM_DEKU) &&
+           Combo_Transform_DekuFlyState()->gliding;
+}
+
+// The root while gliding: his body hangs from the propellers and swings (MM, PLAYER_STATE3_2000).
+static s32 Combo_Player_DekuGlideRoot(Player* this, Vec3f* pos, Vec3s* rot) {
+    ComboDekuFlyState* fly;
+    Vec3f pivot;
+    Vec3f feet;
+    Vec3f hang;
+
+    if (!Combo_Player_DekuGliding(this)) {
+        return false;
+    }
+    fly = Combo_Transform_DekuFlyState();
+
+    pivot.x = this->actor.world.pos.x;
+    pivot.y = this->actor.world.pos.y + 60.0f;
+    pivot.z = this->actor.world.pos.z;
+    Combo_PendulumLink(-20.0f, fly->lean, &pivot, this->actor.shape.rot.y, &this->bodyPartsPos[PLAYER_BODYPART_WAIST],
+                       &hang, &fly->swing[0], &fly->swingVel[0], 0.0f, 0x1F40);
+    feet.x = (this->bodyPartsPos[PLAYER_BODYPART_L_FOOT].x + this->bodyPartsPos[PLAYER_BODYPART_R_FOOT].x) / 2.0f;
+    feet.y = (this->bodyPartsPos[PLAYER_BODYPART_L_FOOT].y + this->bodyPartsPos[PLAYER_BODYPART_R_FOOT].y) / 2.0f;
+    feet.z = (this->bodyPartsPos[PLAYER_BODYPART_L_FOOT].z + this->bodyPartsPos[PLAYER_BODYPART_R_FOOT].z) / 2.0f;
+    Combo_PendulumLink(-20.0f, fly->swing[0], &hang, this->actor.shape.rot.y, &feet, &hang, &fly->swing[1],
+                       &fly->swingVel[1], -1.9f, 0x1F40);
+
+    hang.x -= this->actor.world.pos.x;
+    hang.y -= this->actor.world.pos.y;
+    hang.z -= this->actor.world.pos.z;
+    Matrix_Translate(pos->x + hang.x, pos->y + hang.y, pos->z + hang.z, MTXMODE_APPLY);
+    Matrix_RotateX(fly->swing[1] * (M_PI / 0x8000), MTXMODE_APPLY);
+    Matrix_RotateZ(fly->roll * (M_PI / 0x8000), MTXMODE_APPLY);
+    this->upperLimbRot.x = fly->swing[0] - fly->swing[1];
+    Matrix_RotateZYX(rot->x, rot->y, rot->z, MTXMODE_APPLY);
+    pos->x = pos->y = pos->z = 0.0f;
+    rot->x = rot->y = rot->z = 0;
+    return true;
+}
+
+// The hands while gliding lean with him (MM: rot->z -= unk_B8C).
+static void Combo_Player_DekuGlideHands(Player* this, s32 limbIndex, Vec3s* rot) {
+    if (((limbIndex == PLAYER_LIMB_L_HAND) || (limbIndex == PLAYER_LIMB_R_HAND)) && Combo_Player_DekuGliding(this)) {
+        rot->z -= Combo_Transform_DekuFlyState()->lean;
+    }
+}
+
+// MM func_801271B0: a propeller over the hand (0 left, 1 right) through the launch, glide and letting go.
+static void Combo_Player_DekuPropeller(PlayState* play, Player* this, s32 hand) {
+    // MM D_801C0678 / D_801C0698 (opening), D_801C06B8 / D_801C06E0 (letting go), D_801C06F8 / D_801C0718 (running
+    // out), D_801C0730 / D_801C0740 (struggling): the stem's and the flower's sizes.
+    static const ComboScaleKey sLaunchStem[] = {
+        { 0, { 0, 0, 0 } }, { 6, { 0, 0, 0 } }, { 8, { 100, 100, 100 } }, { 11, { 100, 100, 100 } }
+    };
+    static const ComboScaleKey sLaunchFlower[] = {
+        { 0, { 0, 0, 0 } }, { 7, { 1120, 112, 112 } }, { 8, { 140, 168, 168 } }, { 11, { 140, 140, 140 } }
+    };
+    static const ComboScaleKey sLetGoStem[] = { { 0, { 100, 100, 100 } },
+                                                { 7, { 100, 100, 100 } },
+                                                { 8, { 70, 30, 70 } },
+                                                { 10, { 0, 0, 0 } },
+                                                { 14, { 0, 0, 0 } } };
+    static const ComboScaleKey sLetGoFlower[] = { { 0, { 140, 140, 140 } }, { 1, { 0, 0, 0 } }, { 14, { 0, 0, 0 } } };
+    static const ComboScaleKey sRunOutStem[] = {
+        { 0, { 100, 100, 100 } }, { 5, { 100, 100, 100 } }, { 6, { 0, 0, 0 } }, { 10, { 0, 0, 0 } }
+    };
+    static const ComboScaleKey sRunOutFlower[] = { { 0, { 140, 140, 140 } }, { 1, { 0, 0, 0 } }, { 10, { 0, 0, 0 } } };
+    static const ComboScaleKey sStruggleStem[] = { { 0, { 100, 100, 100 } }, { 13, { 100, 100, 100 } } };
+    static const ComboScaleKey sStruggleFlower[] = { { 0, { 140, 140, 140 } }, { 13, { 140, 140, 140 } } };
+    static Vec3f sZero = { 0.0f, 0.0f, 0.0f };
+    void* anim = this->skelAnime.animation;
+    const ComboScaleKey* stemKeys;
+    const ComboScaleKey* flowerKeys;
+    s32 stemCount;
+    s32 flowerCount;
+    Vec3f scale;
+
+    if (!Combo_Transform_IsTransformed(this) || (Combo_Transform_Form() != COMBO_FORM_DEKU)) {
+        return;
+    }
+    if (anim == Combo_Transform_DekuFlyAnim(COMBO_DEKUFLY_ANIM_LAUNCH)) {
+        stemKeys = sLaunchStem;
+        stemCount = ARRAY_COUNT(sLaunchStem);
+        flowerKeys = sLaunchFlower;
+        flowerCount = ARRAY_COUNT(sLaunchFlower);
+    } else if (anim == Combo_Transform_DekuFlyAnim(COMBO_DEKUFLY_ANIM_LET_GO)) {
+        stemKeys = sLetGoStem;
+        stemCount = ARRAY_COUNT(sLetGoStem);
+        flowerKeys = sLetGoFlower;
+        flowerCount = ARRAY_COUNT(sLetGoFlower);
+    } else if (anim == Combo_Transform_DekuFlyAnim(COMBO_DEKUFLY_ANIM_RUN_OUT)) {
+        stemKeys = sRunOutStem;
+        stemCount = ARRAY_COUNT(sRunOutStem);
+        flowerKeys = sRunOutFlower;
+        flowerCount = ARRAY_COUNT(sRunOutFlower);
+    } else if (anim == Combo_Transform_DekuFlyAnim(COMBO_DEKUFLY_ANIM_STRUGGLE)) {
+        stemKeys = sStruggleStem;
+        stemCount = ARRAY_COUNT(sStruggleStem);
+        flowerKeys = sStruggleFlower;
+        flowerCount = ARRAY_COUNT(sStruggleFlower);
+    } else {
+        return;
+    }
+
+    OPEN_DISPS(play->state.gfxCtx);
+    Matrix_Push();
+
+    Matrix_Translate(0.0f, 150.0f, 0.0f, MTXMODE_APPLY);
+    Combo_ScaleFromKeys(stemKeys, stemCount, this->skelAnime.curFrame, &scale);
+    Matrix_Scale(scale.x, scale.y, scale.z, MTXMODE_APPLY);
+    gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+    gSPDisplayList(POLY_OPA_DISP++, (Gfx*)Combo_Transform_DekuFlyDL((hand == 0) ? COMBO_DEKUFLY_DL_STEM_LEFT
+                                                                                : COMBO_DEKUFLY_DL_STEM_RIGHT));
+
+    Matrix_Translate(2150.0f, 0.0f, 0.0f, MTXMODE_APPLY);
+    Matrix_RotateX(Combo_Transform_DekuFlyState()->spinAngle * (M_PI / 0x8000), MTXMODE_APPLY);
+    Combo_ScaleFromKeys(flowerKeys, flowerCount, this->skelAnime.curFrame, &scale);
+    Matrix_Scale(scale.x, scale.y, scale.z, MTXMODE_APPLY);
+    gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+    // Closed while he drops fast, open otherwise.
+    gSPDisplayList(POLY_OPA_DISP++,
+                   (Gfx*)Combo_Transform_DekuFlyDL((this->actor.velocity.y < -6.0f) ? COMBO_DEKUFLY_DL_FLOWER_CLOSED
+                                                                                    : COMBO_DEKUFLY_DL_FLOWER_OPEN));
+    // The hand's body part follows the flower (where the sparkles come from).
+    Matrix_MultVec3f(&sZero, &this->bodyPartsPos[(hand == 0) ? PLAYER_BODYPART_L_HAND : PLAYER_BODYPART_R_HAND]);
+
+    Matrix_Pop();
+    CLOSE_DISPS(play->state.gfxCtx);
+}
 #endif
 
 #ifdef COMBO_BUILD
@@ -1678,7 +1851,11 @@ s32 Player_OverrideLimbDrawGameplayCommon(PlayState* play, s32 limbIndex, Gfx** 
 
         pos->y -= this->unk_6C4;
 
-        if (this->unk_6C2 != 0) {
+#ifdef COMBO_BUILD
+        if (Combo_Player_DekuGlideRoot(this, pos, rot)) {
+        } else
+#endif
+            if (this->unk_6C2 != 0) {
             Matrix_Translate(pos->x, ((Math_CosS(this->unk_6C2) - 1.0f) * 200.0f) + pos->y, pos->z, MTXMODE_APPLY);
             Matrix_RotateX(this->unk_6C2 * (M_PI / 0x8000), MTXMODE_APPLY);
             Matrix_RotateZYX(rot->x, rot->y, rot->z, MTXMODE_APPLY);
@@ -1862,6 +2039,7 @@ s32 Player_OverrideLimbDrawGameplayDefault(PlayState* play, s32 limbIndex, Gfx**
     GameInteractor_Should(VB_PLAYER_OVERRIDE_LIMB_DRAW, true, limbIndex, dList, thisx, play);
 #ifdef COMBO_BUILD
     Combo_Player_InstrumentOverride(this, limbIndex, dList, pos, rot);
+    Combo_Player_DekuGlideHands(this, limbIndex, rot);
 #endif
 
     if (GameInteractor_InvisibleLinkActive()) {
@@ -2295,6 +2473,10 @@ void Player_PostLimbDrawGameplay(PlayState* play, s32 limbIndex, Gfx** dList, Ve
         Combo_Player_DrawDekuGuardLeaves(play, this);
     }
     Combo_Player_InstrumentPostDraw(play, this, limbIndex, dList);
+    if ((this->actor.scale.y >= 0.0f) && (*dList != NULL) &&
+        ((limbIndex == PLAYER_LIMB_L_HAND) || (limbIndex == PLAYER_LIMB_R_HAND))) {
+        Combo_Player_DekuPropeller(play, this, (limbIndex == PLAYER_LIMB_L_HAND) ? 0 : 1);
+    }
 #endif
 
     if (limbIndex == PLAYER_LIMB_L_HAND) {
