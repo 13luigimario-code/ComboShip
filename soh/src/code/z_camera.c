@@ -3651,6 +3651,40 @@ s32 Camera_KeepOn3(Camera* camera) {
     return 1;
 }
 
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks): MM frames the item cameras (Camera_KeepOn4) by each form's own height (MM
+// Player_GetHeight), where OOT's height is child or adult Link's; and MM's ocarina camera (CAM_SET_ITEM1) has its
+// own values for each form (MM D_801B5410, D_801B5434, D_801B5458, D_801B547C: Fierce Deity, Deku, Goron, Zora).
+typedef struct {
+    f32 height;
+    s16 yOffset; // unk_00 (%)
+    s16 dist;    // unk_04 (%)
+    s16 pitch;   // unk_08
+    s16 yaw;     // unk_0C
+    s16 unk_10;
+    s16 fov;   // unk_18
+    s16 flags; // MM KEEPON4_FLAG_*
+} ComboKeepOn4Form;
+
+static const ComboKeepOn4Form sComboKeepOn4Forms[COMBO_FORM_MAX] = {
+    { 0.0f, 0, 0, 0, 0, 0, 0, 0 },                // human: OOT's
+    { 36.0f, -20, 85, -5, 140, 15, 70, 2 },       // Deku
+    { 80.0f, -50, 95, -15, 160, 6, 70, 2 },       // Goron
+    { 68.0f, -60, 70, -15, -140, 30, 70, 4 | 8 }, // Zora: fixed to his facing
+    { 124.0f, -40, 70, 20, 140, 5, 70, 2 },       // Fierce Deity
+};
+
+// MM's eye placement for the forms' ocarina camera (its KEEPON4_FLAG_* cases), or 0 for OOT's.
+static s16 sComboKeepOn4Flags = 0;
+
+static const ComboKeepOn4Form* Combo_Camera_KeepOn4Form(Camera* camera) {
+    if ((camera->player == NULL) || !Combo_Transform_IsTransformed(camera->player)) {
+        return NULL;
+    }
+    return &sComboKeepOn4Forms[Combo_Transform_Form()];
+}
+#endif
+
 s32 Camera_KeepOn4(Camera* camera) {
     static Vec3f D_8015BD50;
     static Vec3f D_8015BD60;
@@ -3701,6 +3735,13 @@ s32 Camera_KeepOn4(Camera* camera) {
     }
 
     playerHeight = Player_GetHeight(camera->player);
+#ifdef COMBO_BUILD
+    const ComboKeepOn4Form* comboForm = Combo_Camera_KeepOn4Form(camera);
+
+    if (comboForm != NULL) {
+        playerHeight = comboForm->height;
+    }
+#endif
     camera->unk_14C &= ~0x10;
     if (RELOAD_PARAMS) {
         CameraModeValue* values = sCameraSettings[camera->setting].cameraModes[camera->mode].values;
@@ -3773,6 +3814,20 @@ s32 Camera_KeepOn4(Camera* camera) {
                 keep4->unk_00 = playerHeight * -0.3f * yNormal;
                 keep4->unk_18 = 45.0f;
                 keep4->unk_1C = 0x2F02;
+#ifdef COMBO_BUILD
+                // The forms' free play: MM's ocarina camera for the form (the HUD and letterbox stay OOT's).
+                if (comboForm != NULL) {
+                    keep4->unk_00 = playerHeight * (comboForm->yOffset * 0.01f) * yNormal;
+                    keep4->unk_04 = playerHeight * (comboForm->dist * 0.01f) * yNormal;
+                    keep4->unk_08 = comboForm->pitch;
+                    keep4->unk_0C = comboForm->yaw;
+                    keep4->unk_10 = comboForm->unk_10;
+                    keep4->unk_18 = comboForm->fov;
+                    keep4->unk_1C = 0x2F00 | comboForm->flags;
+                    keep4->unk_14 = 0.25f;
+                    keep4->unk_1E = 6;
+                }
+#endif
                 break;
             case 0x5B:
                 keep4->unk_00 = playerHeight * -0.1f * yNormal;
@@ -3809,6 +3864,11 @@ s32 Camera_KeepOn4(Camera* camera) {
     }
 
     sUpdateCameraDirection = 1;
+#ifdef COMBO_BUILD
+    if (RELOAD_PARAMS) {
+        sComboKeepOn4Flags = ((comboForm != NULL) && (*temp_s0 == 0x5A)) ? comboForm->flags : 0;
+    }
+#endif
     sCameraInterfaceFlags = keep4->unk_1C;
     OLib_Vec3fDiffToVecSphGeo(&spB0, at, eye);
     OLib_Vec3fDiffToVecSphGeo(&spA8, at, eyeNext);
@@ -3831,7 +3891,20 @@ s32 Camera_KeepOn4(Camera* camera) {
             camera->unk_14C &= ~(0x4 | 0x2);
             unk20->unk_10 = keep4->unk_1E;
             unk20->unk_08 = playerPosRot->pos.y - camera->playerPosDelta.y;
-            if (keep4->unk_1C & 2) {
+#ifdef COMBO_BUILD
+            if (sComboKeepOn4Flags == (4 | 8)) {
+                // MM KEEPON4_FLAG_3 | KEEPON4_FLAG_2: a fixed angle from where the form faces.
+                spA2 = DEGF_TO_BINANG(keep4->unk_08);
+                spA0 = BINANG_ROT180(playerPosRot->rot.y) + DEGF_TO_BINANG(keep4->unk_0C);
+            } else if (sComboKeepOn4Flags == 2) {
+                // MM KEEPON4_FLAG_1: in front of the form, to the side the camera is already on.
+                spA2 = DEGF_TO_BINANG(keep4->unk_08);
+                spA0 = BINANG_SUB(BINANG_ROT180(playerPosRot->rot.y), spA8.yaw) < 0
+                           ? BINANG_ROT180(playerPosRot->rot.y) + DEGF_TO_BINANG(keep4->unk_0C)
+                           : BINANG_ROT180(playerPosRot->rot.y) - DEGF_TO_BINANG(keep4->unk_0C);
+            } else
+#endif
+                if (keep4->unk_1C & 2) {
                 spA2 = DEGF_TO_BINANG(keep4->unk_08);
                 spA0 = BINANG_SUB(BINANG_ROT180(playerPosRot->rot.y), spA8.yaw) > 0
                            ? BINANG_ROT180(playerPosRot->rot.y) + DEGF_TO_BINANG(keep4->unk_0C)
