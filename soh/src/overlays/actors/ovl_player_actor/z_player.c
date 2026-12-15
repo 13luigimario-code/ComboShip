@@ -40,7 +40,7 @@
 #ifdef COMBO_BUILD
 // ComboShip (transformation masks): Deku Link's spin (defined with his other moves, near func_8083D53C).
 static void Combo_Deku_ResetSpinCylinder(Player* this);
-static void Combo_Player_DekuFlyReset(void);
+static void Combo_Player_DekuFlyReset(Player* this, PlayerActionFunc next);
 static s32 Combo_Deku_TrySpin(PlayState* play, Player* this);
 static s32 Combo_IsDeku(Player* this);
 // ComboShip (transformation masks): the forms hold up what they get with MM's animations: Deku Link his own (pn_getA /
@@ -3481,7 +3481,7 @@ s32 Player_SetupAction(PlayState* play, Player* this, PlayerActionFunc actionFun
 
 #ifdef COMBO_BUILD
     Combo_Deku_ResetSpinCylinder(this); // ComboShip (transformation masks): the spin's hitbox ends with it
-    Combo_Player_DekuFlyReset();        // ... and the glide's state (MM Player_SetAction)
+    Combo_Player_DekuFlyReset(this, actionFunc); // ... and the glide's state (MM Player_SetAction)
 #endif
 
     if (Player_Action_8084E3C4 == this->actionFunc) {
@@ -9825,9 +9825,18 @@ static LinkAnimationHeader* Combo_DekuFlyAnim(s32 which) {
     return (LinkAnimationHeader*)Combo_Transform_DekuFlyAnim(which);
 }
 
+// Diagnostics while the glide is new (the log, Combo glide lines): frames left to log after a launch.
+static s32 sComboDekuFlyLogFrames = 0;
+
 // MM's Player_SetAction clears the glide's state with any new action.
-static void Combo_Player_DekuFlyReset(void) {
+static void Combo_Player_DekuFlyReset(Player* this, PlayerActionFunc next) {
     ComboDekuFlyState* fly = Combo_Transform_DekuFlyState();
+
+    if (fly->gliding && (sComboDekuFlyLogFrames > 0)) {
+        LUSLOG_INFO("Combo glide: ended early (next action %s, vel %.2f, bg %#x, rising %d)",
+                    (next == Player_Action_8084411C) ? "fall" : ((next == NULL) ? "init" : "other"),
+                    this->actor.velocity.y, this->actor.bgCheckFlags, fly->rising);
+    }
 
     fly->rising = false;
     fly->gliding = false;
@@ -9925,8 +9934,18 @@ static void Combo_Player_DekuGust(PlayState* play, Player* this) {
     fly->start[0] = this->actor.world.pos.x;
     fly->start[1] = this->actor.world.pos.y;
     fly->start[2] = this->actor.world.pos.z;
-    func_808389E8(this, Combo_DekuFlyAnim(COMBO_DEKUFLY_ANIM_LAUNCH), 27.0f, play);
+    // The jump itself (MM func_80834DB8 / func_80834CD0), made here rather than through OOT's jump (func_808389E8),
+    // so the glide starts as the action right away and nothing passes through OOT's fall action on the way.
     Player_SetupAction(play, this, Combo_Player_Action_DekuFly, 1);
+    Player_AnimPlayOnceAdjusted(play, this, Combo_DekuFlyAnim(COMBO_DEKUFLY_ANIM_LAUNCH));
+    this->actor.velocity.y = 27.0f;
+    this->hoverBootsTimer = 0;
+    this->actor.bgCheckFlags &= ~BGCHECKFLAG_GROUND;
+    this->stateFlags1 |= PLAYER_STATE1_JUMPING;
+    Player_PlayJumpingSfx(this);
+    Player_PlayVoiceSfx(this, NA_SE_VO_LI_SWORD_N);
+    sComboDekuFlyLogFrames = 12;
+    LUSLOG_INFO("Combo glide: launched");
     fly->rising = true;
     fly->gliding = true;
     fly->nut = NULL;
@@ -9945,12 +9964,22 @@ void Combo_Player_Action_DekuFly(Player* this, PlayState* play) {
         fly->nut = NULL;
     }
 
+    if (sComboDekuFlyLogFrames > 0) {
+        sComboDekuFlyLogFrames--;
+        LUSLOG_INFO("Combo glide: vel %.2f grav %.2f bg %#x rising %d gliding %d frame %.1f launchAnim %d",
+                    this->actor.velocity.y, this->actor.gravity, this->actor.bgCheckFlags, fly->rising, fly->gliding,
+                    this->skelAnime.curFrame,
+                    this->skelAnime.animation == Combo_DekuFlyAnim(COMBO_DEKUFLY_ANIM_LAUNCH));
+    }
+
     if (Player_ActionHandler_13(this, play)) {
         return;
     }
 
-    if (this->actor.bgCheckFlags & BGCHECKFLAG_GROUND) {
-        func_80837B9C(this, play); // OOT's fall action lands him (MM func_80837134)
+    // Down (MM func_80837134: OOT's fall action lands him). Not while still going up: the floor check can still see
+    // the ground right after the launch.
+    if ((this->actor.bgCheckFlags & BGCHECKFLAG_GROUND) && !(fly->rising && (this->actor.velocity.y > 0.0f))) {
+        func_80837B9C(this, play);
         return;
     }
 
@@ -11732,7 +11761,7 @@ void Player_InitCommon(Player* this, PlayState* play, FlexSkeletonHeader* skelHe
     Collider_InitQuad(play, &this->shieldQuad);
     Collider_SetQuad(play, &this->shieldQuad, &this->actor, &D_808546A0);
 #ifdef COMBO_BUILD
-    Combo_Player_DekuFlyReset(); // no glide carried over from another scene
+    Combo_Player_DekuFlyReset(this, NULL); // no glide carried over from another scene
     Collider_InitCylinder(play, &sComboDekuGuardCylinder);
     Collider_SetCylinder(play, &sComboDekuGuardCylinder, &this->actor, &sComboDekuGuardCylinderInit);
 #endif

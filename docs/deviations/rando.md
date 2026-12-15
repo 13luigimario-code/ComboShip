@@ -3731,6 +3731,9 @@ Everything after is MM's (`Player_Action_94`):
   their petals.
 - B drops a Deku Nut (it falls with his speed and flashes where it lands; OOT's `EnArrow` learned MM's dropped nut).
 - Falling onto deep water mid-glide hops off it, as his other falls do.
+- The gust makes the jump itself and starts the glide as Link's action at once (not through OOT's jump and fall
+  action), and the glide doesn't take the floor flag as a landing while he's still going up. The first frames of each
+  launch, and a glide cut short, are logged ("Combo glide:" lines) while the move is new.
 
 Not ported: MM's `DMG_DEKU_LAUNCH` hit while going up (OOT has no such damage type), MM's glide camera
 (`CAM_MODE_DEKUFLY`; OOT's jump camera follows him), and the wind that pushes him in some MM scenes. The randomizer's
