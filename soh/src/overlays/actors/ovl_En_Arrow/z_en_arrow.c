@@ -253,7 +253,16 @@ void EnArrow_Shoot(EnArrow* this, PlayState* play) {
         EnArrow_SetupAction(this, EnArrow_Fly);
         Math_Vec3f_Copy(&this->unk_210, &this->actor.world.pos);
 
-        if (this->actor.params >= ARROW_SEED) {
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): a Deku Nut Deku Link drops while gliding (spawned with rotation X -1, MM
+        // EnArrow ARROW_TYPE_DEKU_NUT): it falls with the speed he gave it, instead of flying.
+        if ((this->actor.params == ARROW_NUT) && (this->actor.world.rot.x < 0)) {
+            Actor_SetScale(&this->actor, 0.009f);
+            this->timer = 40;
+            this->actor.shape.rot.x = this->actor.shape.rot.y = this->actor.shape.rot.z = 0;
+        } else
+#endif
+            if (this->actor.params >= ARROW_SEED) {
             Actor_SetProjectileSpeed(&this->actor, 80.0f);
             this->timer = 15;
             this->actor.shape.rot.x = this->actor.shape.rot.y = this->actor.shape.rot.z = 0;
@@ -396,7 +405,19 @@ void EnArrow_Fly(EnArrow* this, PlayState* play) {
         }
     } else {
         Math_Vec3f_Copy(&this->unk_210, &this->actor.world.pos);
-        Actor_MoveXZGravity(&this->actor);
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): a dropped Deku Nut falls (MM func_8088ACE0).
+        if ((this->actor.params == ARROW_NUT) && (this->actor.speedXZ == 0.0f)) {
+            this->actor.velocity.y -= 1.0f;
+            if (this->actor.velocity.y < this->actor.minVelocityY) {
+                this->actor.velocity.y = this->actor.minVelocityY;
+            }
+            Actor_UpdatePos(&this->actor);
+        } else
+#endif
+        {
+            Actor_MoveXZGravity(&this->actor);
+        }
 
         if ((this->touchedPoly =
                  BgCheck_ProjectileLineTest(&play->colCtx, &this->actor.prevPos, &this->actor.world.pos, &hitPoint,

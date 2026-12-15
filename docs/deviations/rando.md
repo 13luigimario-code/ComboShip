@@ -3716,3 +3716,22 @@ adult Link's (`Player_GetHeight`), so a form playing the ocarina was filmed as i
   form), with MM's placement of the eye: in front of Deku Link, Goron Link and Fierce Deity, to the side the camera is
   on; at a fixed angle from Zora Link. OOT's HUD and letterbox settings for it stay. Playing for an actor (OOT's
   camera that turns toward it) keeps OOT's values, at the form's height.
+
+## Transformation masks in Ocarina of Time: Deku Link's gust launch and glide (2026-12-15)
+
+In MM, Deku Link launches from a Deku Flower and glides under two propeller flowers. OOT has no Deku Flowers, so
+**holding his guard (R) and pressing A** sends a gust under him that launches him as a fully charged flower does (MM
+`Player_Action_93`'s launch: 27 units/frame up, with its dust and sound). It's free and can be used anywhere he stands.
+Everything after is MM's (`Player_Action_94`):
+
+- At the top of the launch the propellers open; the stick steers him and leans him forward, the propellers' spin carries
+  him, and his body swings under them (MM's pendulum, `func_801251C4`).
+- The glide lasts 600 units (horizontal) from where it started; past 300 he struggles (`pn_batabata`) as the spin
+  slows, then falls (`pn_rakkafinish`). A lets go early (`pn_kakkufinish`). Landing from either, the propellers shed
+  their petals.
+- B drops a Deku Nut (it falls with his speed and flashes where it lands; OOT's `EnArrow` learned MM's dropped nut).
+- Falling onto deep water mid-glide hops off it, as his other falls do.
+
+Not ported: MM's `DMG_DEKU_LAUNCH` hit while going up (OOT has no such damage type), MM's glide camera
+(`CAM_MODE_DEKUFLY`; OOT's jump camera follows him), and the wind that pushes him in some MM scenes. The randomizer's
+logic doesn't count on the glide yet.

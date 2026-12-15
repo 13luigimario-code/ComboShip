@@ -324,10 +324,36 @@ extern "C" ComboInstrumentState* Combo_Transform_InstrumentState(void) {
     return &sState;
 }
 
+extern "C" ComboDekuFlyState* Combo_Transform_DekuFlyState(void) {
+    static ComboDekuFlyState sState = {};
+    return &sState;
+}
+
 // Routed to MM's archive; even-sized slots keep each path even-aligned (an odd pointer reads as segmented).
 struct alignas(2) InstrumentPath {
     char s[80];
 };
+
+extern "C" void* Combo_Transform_DekuFlyAnim(int which) {
+    static const InstrumentPath kAnims[] = {
+        { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pn_kakku" },
+        { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pn_kakkufinish" },
+        { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pn_rakkafinish" },
+        { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pn_batabata" },
+    };
+    return ((which >= 0) && (which < 4)) ? (void*)kAnims[which].s : nullptr;
+}
+
+extern "C" void* Combo_Transform_DekuFlyDL(int which) {
+    static const InstrumentPath kDLs[] = {
+        { "__OTR__@mm:objects/object_link_nuts/object_link_nuts_DL_008760" },
+        { "__OTR__@mm:objects/object_link_nuts/object_link_nuts_DL_008660" },
+        { "__OTR__@mm:objects/object_link_nuts/gLinkDekuClosedFlowerDL" },
+        { "__OTR__@mm:objects/object_link_nuts/gLinkDekuOpenFlowerDL" },
+        { "__OTR__@mm:objects/object_link_nuts/object_link_nuts_DL_008860" },
+    };
+    return ((which >= 0) && (which < 5)) ? (void*)kDLs[which].s : nullptr;
+}
 
 extern "C" void* Combo_Transform_InstrumentAnim(int which) {
     static const InstrumentPath kDeku[] = {

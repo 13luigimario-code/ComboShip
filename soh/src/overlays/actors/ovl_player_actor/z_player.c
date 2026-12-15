@@ -34,11 +34,13 @@
 #include "soh/Enhancements/savestate_serialize.h"
 #ifdef COMBO_BUILD
 #include "soh/Enhancements/combo/ComboTransform.h"
+#include "soh/Enhancements/combo/ComboMmSfx.h"
 #include "soh/ResourceManagerHelpers.h" // Player_ComboRebuildModel's skeleton loads
 #endif
 #ifdef COMBO_BUILD
 // ComboShip (transformation masks): Deku Link's spin (defined with his other moves, near func_8083D53C).
 static void Combo_Deku_ResetSpinCylinder(Player* this);
+static void Combo_Player_DekuFlyReset(void);
 static s32 Combo_Deku_TrySpin(PlayState* play, Player* this);
 static s32 Combo_IsDeku(Player* this);
 // ComboShip (transformation masks): the forms hold up what they get with MM's animations: Deku Link his own (pn_getA /
@@ -3479,6 +3481,7 @@ s32 Player_SetupAction(PlayState* play, Player* this, PlayerActionFunc actionFun
 
 #ifdef COMBO_BUILD
     Combo_Deku_ResetSpinCylinder(this); // ComboShip (transformation masks): the spin's hitbox ends with it
+    Combo_Player_DekuFlyReset();        // ... and the glide's state (MM Player_SetAction)
 #endif
 
     if (Player_Action_8084E3C4 == this->actionFunc) {
@@ -9802,6 +9805,329 @@ s32 func_80842DF4(PlayState* play, Player* this) {
     return 0;
 }
 
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks): Deku Link's gust launch and glide. In MM a Deku Flower launches him
+// (Player_Action_93) and he glides under two propeller flowers (Player_Action_94). OOT has no Deku Flowers, so holding
+// his guard (R) and pressing A sends a gust under him that launches him as a fully charged flower does (MM: unk_B48
+// 2700); the glide that follows is MM's: the propellers open at the top, the stick steers and leans him, it lasts 600
+// units from where it started (struggling for the last 300), A lets go, B drops a Deku Nut. Its drawing (propellers,
+// the body swinging under them) is in z_player_lib.c.
+#define COMBO_MM_SE_PL_DEKUNUTS_OUT_GRD 0x8E3
+#define COMBO_MM_SE_PL_DEKUNUTS_STRUGGLE 0x9A6
+#define COMBO_MM_SE_PL_DEKUNUTS_DROP_BOMB 0x9AC
+#define COMBO_MM_SE_IT_DEKUNUTS_FLOWER_OPEN 0x1850
+#define COMBO_MM_SE_IT_DEKUNUTS_FLOWER_ROLL 0x1851
+#define COMBO_MM_SE_IT_DEKUNUTS_FLOWER_CLOSE 0x1852
+
+void Combo_Player_Action_DekuFly(Player* this, PlayState* play);
+
+static LinkAnimationHeader* Combo_DekuFlyAnim(s32 which) {
+    return (LinkAnimationHeader*)Combo_Transform_DekuFlyAnim(which);
+}
+
+// MM's Player_SetAction clears the glide's state with any new action.
+static void Combo_Player_DekuFlyReset(void) {
+    ComboDekuFlyState* fly = Combo_Transform_DekuFlyState();
+
+    fly->rising = false;
+    fly->gliding = false;
+    fly->spinSpeed = 0;
+    fly->spinAngle = 0;
+    fly->lean = 0;
+    fly->roll = 0;
+}
+
+// MM func_80856110: the dust kicked up under him.
+static void Combo_Player_DekuFlyDust(PlayState* play, Player* this, f32 yOffset, f32 velY, f32 accelY, s16 scale,
+                                     s16 scaleStep, s16 life) {
+    static Vec3f sVelocity = { 0.0f, 0.5f, 0.0f };
+    static Vec3f sAccel = { 0.0f, 0.5f, 0.0f };
+    static Color_RGBA8 sPrimColor = { 255, 255, 55, 255 };
+    static Color_RGBA8 sEnvColor = { 100, 50, 0, 0 };
+    Vec3f pos;
+
+    pos.x = this->actor.world.pos.x;
+    pos.y = this->actor.world.pos.y + yOffset;
+    pos.z = this->actor.world.pos.z;
+    sVelocity.y = velY;
+    sAccel.y = accelY;
+    EffectSsDust_Spawn(play, 0, &pos, &sVelocity, &sAccel, &sPrimColor, &sEnvColor, scale, scaleStep, life, 0);
+}
+
+// MM func_808566C0: a sparkle off one of the propellers.
+static void Combo_Player_DekuFlySparkle(PlayState* play, Player* this, s32 bodyPart, f32 speedMin, f32 speedRange,
+                                        f32 accel, s32 life) {
+    static Color_RGBA8 sPrimColor = { 255, 200, 200, 0 };
+    static Color_RGBA8 sEnvColor = { 255, 255, 0, 0 };
+    static Vec3f sVelocity = { 0.0f, 0.3f, 0.0f };
+    static Vec3f sAccel = { 0.0f, -0.025f, 0.0f };
+    Vec3f pos;
+    f32 sign = (Rand_ZeroOne() < 0.5f) ? -1.0f : 1.0f;
+
+    sVelocity.x = (Rand_ZeroFloat(speedRange) + speedMin) * sign;
+    sAccel.x = accel * sign;
+    sign = (Rand_ZeroOne() < 0.5f) ? -1.0f : 1.0f;
+    sVelocity.z = (Rand_ZeroFloat(speedRange) + speedMin) * sign;
+    sAccel.z = accel * sign;
+    pos.x = this->bodyPartsPos[bodyPart].x;
+    pos.y = Rand_ZeroFloat(15.0f) + this->bodyPartsPos[bodyPart].y;
+    pos.z = this->bodyPartsPos[bodyPart].z;
+    EffectSsKiraKira_SpawnDispersed(play, &pos, &sVelocity, &sAccel, &sPrimColor, &sEnvColor,
+                                    (Rand_ZeroOne() < 0.5f) ? 2000 : -150, life);
+}
+
+// MM func_80856888: steps toward a target, from either side.
+static void Combo_StepToF(f32* value, f32 target, f32 step) {
+    if (step != 0.0f) {
+        if (target < *value) {
+            step = -step;
+        }
+        *value += step;
+        if (((*value - target) * step) >= 0.0f) {
+            *value = target;
+        }
+    }
+}
+
+// MM func_80836C70: the propellers' petals, shed when he lands.
+static void Combo_Player_DekuFlyPetals(PlayState* play, Player* this, s32 bodyPart) {
+    static Vec3f sAccel = { 0.0f, -0.2f, 0.0f };
+    s32 i;
+
+    for (i = 0; i < 4; i++) {
+        Vec3f velocity;
+
+        velocity.x = Rand_CenteredFloat(4.0f);
+        velocity.y = Rand_ZeroFloat(2.0f);
+        velocity.z = Rand_CenteredFloat(4.0f);
+        EffectSsHahen_Spawn(play, &this->bodyPartsPos[bodyPart], &velocity, &sAccel, 0, 10, OBJECT_GAMEPLAY_KEEP, 16,
+                            (Gfx*)Combo_Transform_DekuFlyDL(COMBO_DEKUFLY_DL_PETAL));
+    }
+}
+
+// MM func_808355D8: lets go of the propellers (closing them) and falls.
+static void Combo_Player_DekuFlyLetGo(PlayState* play, Player* this, s32 anim) {
+    func_80837B9C(this, play);
+    this->av2.actionVar2 = -2; // keeps the animation through the fall (Player_Action_8084411C)
+    LinkAnimation_Change(play, &this->skelAnime, Combo_DekuFlyAnim(anim), PLAYER_ANIM_ADJUSTED_SPEED, 0.0f, 0.0f,
+                         ANIMMODE_ONCE, 0.0f);
+    Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_IT_DEKUNUTS_FLOWER_CLOSE, true);
+}
+
+// The gust: MM Player_Action_93's launch, as from a fully charged flower.
+static void Combo_Player_DekuGust(PlayState* play, Player* this) {
+    ComboDekuFlyState* fly = Combo_Transform_DekuFlyState();
+
+    Combo_Player_DekuFlyDust(play, this, 20.0f, 3.8f, -0.1f, 140, 23, 15); // MM's full-charge puff
+    Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_DEKUNUTS_OUT_GRD, true);
+
+    this->stateFlags1 &= ~PLAYER_STATE1_SHIELDING; // out of his guard (the actions below keep it otherwise)
+    fly->start[0] = this->actor.world.pos.x;
+    fly->start[1] = this->actor.world.pos.y;
+    fly->start[2] = this->actor.world.pos.z;
+    func_808389E8(this, Combo_DekuFlyAnim(COMBO_DEKUFLY_ANIM_LAUNCH), 27.0f, play);
+    Player_SetupAction(play, this, Combo_Player_Action_DekuFly, 1);
+    fly->rising = true;
+    fly->gliding = true;
+    fly->nut = NULL;
+    this->av1.actionVar1 = 0;    // a normal flower's glide (MM D_8085D958[0])
+    this->av2.actionVar2 = 9999; // the glide's timer
+}
+
+// MM Player_Action_94.
+void Combo_Player_Action_DekuFly(Player* this, PlayState* play) {
+    static const f32 sGlideDistances[] = { 600.0f, 960.0f }; // MM D_8085D958
+    static Vec3f sLeftHandOffset = { -30.0f, 50.0f, 0.0f };  // MM D_8085D960
+    static Vec3f sRightHandOffset = { 30.0f, 50.0f, 0.0f };  // MM D_8085D96C
+    ComboDekuFlyState* fly = Combo_Transform_DekuFlyState();
+
+    if ((fly->nut != NULL) && (((Actor*)fly->nut)->update == NULL)) {
+        fly->nut = NULL;
+    }
+
+    if (Player_ActionHandler_13(this, play)) {
+        return;
+    }
+
+    if (this->actor.bgCheckFlags & BGCHECKFLAG_GROUND) {
+        func_80837B9C(this, play); // OOT's fall action lands him (MM func_80837134)
+        return;
+    }
+
+    if ((this->actor.velocity.y > 0.0f) && fly->rising) {
+        this->actor.minVelocityY = -20.0f;
+        this->actor.gravity = -5.5f;
+        Combo_Player_DekuFlyDust(play, this, 0.0f, 0.0f, -1.0f, 500, 0, 8);
+
+        if (this->actor.bgCheckFlags & BGCHECKFLAG_CEILING) {
+            func_80837B9C(this, play);
+        }
+    } else if (!fly->gliding) {
+        func_80837B9C(this, play);
+    } else if (fly->rising) {
+        if (this->actor.velocity.y < 0.0f) {
+            LinkAnimation_Update(play, &this->skelAnime);
+            if (this->skelAnime.curFrame > 6.0f) {
+                // The propellers open.
+                this->actor.velocity.y = 6.0f;
+                fly->rising = false;
+                Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_IT_DEKUNUTS_FLOWER_OPEN, true);
+            }
+        }
+        this->actor.minVelocityY = -10.0f;
+        this->actor.gravity = -0.5f;
+    } else if (CHECK_BTN_ALL(sControlInput->press.button, BTN_A)) {
+        Combo_Player_DekuFlyLetGo(play, this, COMBO_DEKUFLY_ANIM_LET_GO);
+    } else {
+        f32 speedTarget;
+        s16 yawTarget;
+        f32 step;
+        f32 left;
+        f32 total;
+        s16 spinTarget;
+        s16 rollTarget;
+        s32 i;
+
+        this->linearVelocity = sqrtf(SQ(this->actor.velocity.x) + SQ(this->actor.velocity.z));
+        if (this->linearVelocity != 0.0f) {
+            s16 dir = Math_Atan2S(this->actor.velocity.z, this->actor.velocity.x);
+
+            if (ABS((s16)(this->actor.shape.rot.y - dir)) > 0x4000) {
+                this->linearVelocity = -this->linearVelocity;
+                dir += 0x8000;
+            }
+            this->yaw = dir;
+        }
+
+        if (this->av2.actionVar2 != 0) {
+            this->av2.actionVar2--;
+        }
+
+        {
+            Vec3f start = { fly->start[0], fly->start[1], fly->start[2] };
+
+            left = sGlideDistances[this->av1.actionVar1] - Math_Vec3f_DistXZ(&this->actor.world.pos, &start);
+        }
+        LinkAnimation_Update(play, &this->skelAnime);
+
+        if ((this->av2.actionVar2 != 0) && (left > 300.0f)) {
+            spinTarget = 0x1770;
+            if (this->skelAnime.animation != Combo_DekuFlyAnim(COMBO_DEKUFLY_ANIM_LAUNCH)) {
+                LinkAnimation_Change(play, &this->skelAnime, Combo_DekuFlyAnim(COMBO_DEKUFLY_ANIM_LET_GO),
+                                     PLAYER_ANIM_ADJUSTED_SPEED, 0.0f, 0.0f, ANIMMODE_ONCE, 0.0f);
+            } else if (LinkAnimation_OnFrame(&this->skelAnime, 8.0f)) {
+                // The propellers burst open in sparkles (MM Player_TranslateAndRotateY for each hand).
+                f32 sin = Math_SinS(this->actor.shape.rot.y);
+                f32 cos = Math_CosS(this->actor.shape.rot.y);
+                Vec3f* hands[2] = { &this->bodyPartsPos[PLAYER_BODYPART_L_HAND],
+                                    &this->bodyPartsPos[PLAYER_BODYPART_R_HAND] };
+                Vec3f* offsets[2] = { &sLeftHandOffset, &sRightHandOffset };
+
+                for (i = 0; i < 2; i++) {
+                    hands[i]->x = this->actor.world.pos.x + (offsets[i]->x * cos) + (offsets[i]->z * sin);
+                    hands[i]->y = this->actor.world.pos.y + offsets[i]->y;
+                    hands[i]->z = this->actor.world.pos.z + (offsets[i]->z * cos) - (offsets[i]->x * sin);
+                }
+                for (i = 0; i < 13; i++) {
+                    Combo_Player_DekuFlySparkle(play, this, PLAYER_BODYPART_L_HAND, 0.6f, 1.0f, 0.8f, 17);
+                    Combo_Player_DekuFlySparkle(play, this, PLAYER_BODYPART_R_HAND, 0.6f, 1.0f, 0.8f, 17);
+                }
+            }
+        } else if ((this->av2.actionVar2 == 0) || (left < 0.0f)) {
+            spinTarget = 0;
+            Combo_Player_DekuFlyLetGo(play, this, COMBO_DEKUFLY_ANIM_RUN_OUT);
+        } else {
+            spinTarget = 0x1770 - (s32)((300.0f - left) * 10.0f);
+            if (this->skelAnime.animation != Combo_DekuFlyAnim(COMBO_DEKUFLY_ANIM_STRUGGLE)) {
+                LinkAnimation_Change(play, &this->skelAnime, Combo_DekuFlyAnim(COMBO_DEKUFLY_ANIM_STRUGGLE),
+                                     PLAYER_ANIM_ADJUSTED_SPEED, 0.0f, 0.0f, ANIMMODE_LOOP, -6.0f);
+            } else if (LinkAnimation_OnFrame(&this->skelAnime, 6.0f)) {
+                Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_DEKUNUTS_STRUGGLE, true);
+            }
+        }
+
+        // The propellers spin up or down, shedding sparkles as they go.
+        Math_StepToS(&fly->spinSpeed, spinTarget, 0x190);
+        fly->spinAngle += fly->spinSpeed;
+        if (ABS(fly->spinSpeed) > 0xFA0) {
+            fly->sparkles += (u8)(ABS(fly->spinSpeed) * 0.01f);
+        }
+        if (fly->sparkles > 200) {
+            fly->sparkles -= 200;
+            Combo_Player_DekuFlySparkle(play, this, PLAYER_BODYPART_L_HAND, 0.0f, 1.0f, 0.0f, 32);
+            Combo_Player_DekuFlySparkle(play, this, PLAYER_BODYPART_R_HAND, 0.0f, 1.0f, 0.0f, 32);
+        }
+        Combo_MmSfx_PlayAt(COMBO_MM_SE_IT_DEKUNUTS_FLOWER_ROLL, &this->actor.projectedPos);
+
+        // B drops a Deku Nut.
+        if ((fly->nut == NULL) && CHECK_BTN_ALL(sControlInput->press.button, BTN_B)) {
+            if (AMMO(ITEM_NUT) == 0) {
+                Sfx_PlaySfxCentered(NA_SE_SY_ERROR);
+            } else {
+                // Rotation X -1 marks a dropped nut (MM EnArrow: it falls instead of flying).
+                Actor* nut =
+                    Actor_Spawn(&play->actorCtx, play, ACTOR_EN_ARROW, this->bodyPartsPos[PLAYER_BODYPART_WAIST].x,
+                                this->bodyPartsPos[PLAYER_BODYPART_WAIST].y,
+                                this->bodyPartsPos[PLAYER_BODYPART_WAIST].z, -1, 0, 0, ARROW_NUT);
+
+                if (nut != NULL) {
+                    nut->velocity.x = this->actor.velocity.x * 1.5f;
+                    nut->velocity.z = this->actor.velocity.z * 1.5f;
+                    Inventory_ChangeAmmo(ITEM_NUT, -1);
+                    Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_DEKUNUTS_DROP_BOMB, true);
+                    fly->nut = nut;
+                }
+            }
+        }
+
+        if (this->actor.velocity.y < 0.0f) {
+            if (spinTarget != 0) {
+                this->actor.minVelocityY = -0.38f;
+                this->actor.gravity = -0.2f;
+            } else {
+                this->actor.minVelocityY = (fly->spinSpeed * 0.0033f) + -20.0f;
+                this->actor.gravity = (fly->spinSpeed * 0.00004f) + (REG(68) / 100.0f);
+            }
+        }
+
+        this->fallStartHeight = this->actor.world.pos.y;
+        Player_GetMovementSpeedAndYaw(this, &speedTarget, &yawTarget, SPEED_MODE_LINEAR, play);
+
+        if (speedTarget == 0.0f) {
+            step = 0.1f;
+        } else {
+            if (ABS((s16)(this->yaw - yawTarget)) > 0x4000) {
+                speedTarget = -speedTarget;
+                yawTarget += 0x8000;
+            }
+            step = 0.25f;
+        }
+
+        Math_SmoothStepToS(&fly->lean, speedTarget * 600.0f, 8, 0xFA0, 0x64);
+        Math_ScaledStepToS(&this->yaw, yawTarget, 0xFA);
+
+        rollTarget = (s16)(BINANG_SUB(yawTarget, this->yaw) * -2.0f);
+        rollTarget = CLAMP(rollTarget, -0x1F40, 0x1F40);
+        Math_SmoothStepToS(&fly->roll, rollTarget, 0x14, 0x320, 0x14);
+        speedTarget = (speedTarget * (fly->spinSpeed * 0.0004f)) * fabsf(Math_SinS(fly->lean));
+        Combo_StepToF(&this->linearVelocity, speedTarget, step);
+
+        total = sqrtf(SQ(this->linearVelocity) + SQ(this->actor.velocity.y));
+        if (total > 8.0f) {
+            total = 8.0f / total;
+            this->linearVelocity *= total;
+            this->actor.velocity.y *= total;
+        }
+    }
+
+    // MM func_808378FC: he turns freely, and hops off water he comes down on.
+    if (!Player_IsZTargeting(this)) {
+        this->stateFlags2 |= PLAYER_STATE2_DISABLE_ROTATION_Z_TARGET;
+    }
+    Combo_Deku_MidairWater(play, this);
+}
+#endif
+
 void Player_Action_80843188(Player* this, PlayState* play) {
 #ifdef COMBO_BUILD
     // ComboShip (transformation masks): Deku Link's guard goes the way of MM's Goron/Deku guard (no shield models,
@@ -9818,6 +10144,15 @@ void Player_Action_80843188(Player* this, PlayState* play) {
         this->av2.actionVar2 = 1;
         this->av1.actionVar1 = 0;
     }
+
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): A in Deku Link's guard sends the gust that launches him into a glide.
+    if (Combo_IsDeku(this) && (this->actor.bgCheckFlags & BGCHECKFLAG_GROUND) &&
+        CHECK_BTN_ALL(sControlInput->press.button, BTN_A)) {
+        Combo_Player_DekuGust(play, this);
+        return;
+    }
+#endif
 
     if (!noShieldModel) {
         this->stateFlags1 |= PLAYER_STATE1_SHIELDING;
@@ -10315,7 +10650,12 @@ void Player_Action_8084411C(Player* this, PlayState* play) {
         if (Combo_IsDeku(this)) {
             // ComboShip (transformation masks): MM's func_80837134 gives Deku Link a landing branch of his own, which
             // skips the whole chain below: always the plain landing animation, and never the landing roll (A spins him
-            // once he's down, as anywhere).
+            // once he's down, as anywhere). Coming down from a glide, the propellers shed their petals.
+            if ((this->skelAnime.animation == Combo_DekuFlyAnim(COMBO_DEKUFLY_ANIM_LET_GO)) ||
+                (this->skelAnime.animation == Combo_DekuFlyAnim(COMBO_DEKUFLY_ANIM_RUN_OUT))) {
+                Combo_Player_DekuFlyPetals(play, this, PLAYER_BODYPART_L_HAND);
+                Combo_Player_DekuFlyPetals(play, this, PLAYER_BODYPART_R_HAND);
+            }
         } else
 #endif
             if (this->stateFlags2 & PLAYER_STATE2_HOPPING) {
@@ -11392,6 +11732,7 @@ void Player_InitCommon(Player* this, PlayState* play, FlexSkeletonHeader* skelHe
     Collider_InitQuad(play, &this->shieldQuad);
     Collider_SetQuad(play, &this->shieldQuad, &this->actor, &D_808546A0);
 #ifdef COMBO_BUILD
+    Combo_Player_DekuFlyReset(); // no glide carried over from another scene
     Collider_InitCylinder(play, &sComboDekuGuardCylinder);
     Collider_SetCylinder(play, &sComboDekuGuardCylinder, &this->actor, &sComboDekuGuardCylinderInit);
 #endif
