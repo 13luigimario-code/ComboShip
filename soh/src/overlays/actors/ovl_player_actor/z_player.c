@@ -7346,6 +7346,8 @@ void* Combo_Player_GoronPunchAnim(s32 punch) {
 void Combo_Player_GoronFlameMark(void);                                  // z_player_lib.c
 void Combo_Player_GoronFlameUpdate(void);                                // z_player_lib.c
 void Combo_Player_DrawGoronFlameGhosts(PlayState* play, Gfx* cullDList); // z_player_lib.c
+void Combo_Player_AfterimageMark(u8 type);                               // z_player_lib.c
+void Combo_Player_AfterimageRecord(u8 type, u8 alpha);                   // z_player_lib.c
 
 int Combo_Player_IsDekuGuarding(Player* this) {
     return Combo_IsDeku(this) && (this->skelAnime.animation == (void*)sComboDekuGuardAnim);
@@ -10983,6 +10985,8 @@ static AnimSfxEntry sRollAnimSfxList[] = {
 #define COMBO_MM_SE_PL_GORON_BALL_CHARGE 0x8EB
 #define COMBO_MM_SE_PL_GORON_BALL_CHARGE_FAILED 0x9A2
 #define COMBO_MM_SE_PL_GORON_BALL_CHARGE_DASH 0x9A3
+#define COMBO_MM_SE_PL_GORON_BALLJUMP 0x8E1
+#define COMBO_MM_SE_PL_GORON_PUNCH 0x8E8
 
 static const ALIGN_ASSET(2) char sComboGoronUncurlAnim[] =
     "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pg_maru_change";
@@ -11010,6 +11014,8 @@ typedef struct {
     s16 spikes;     // MM unk_B86[1]: the spikes' growth (0 none, 1-7 out)
     s16 drainTimer; // frames to the next magic point the spikes take (MM interfaceCtx->magicConsumptionTimer)
     u8 spiked;      // MM PLAYER_STATE3_80000: the spiked roll is on, taking magic
+    s16 poundTimer; // MM unk_B8A: the ground pound's frames sitting squashed after it lands
+    f32 poundGlow;  // MM unk_B10[0]: the ball's blue tint from the ground pound
 } ComboGoronRoll;
 
 static ComboGoronRoll sComboGoronRoll;
@@ -11117,6 +11123,48 @@ static void Combo_Goron_EndSpikes(PlayState* play) {
     Magic_Reset(play);
 }
 
+// MM func_80857640: B on the ground jumps the ball up for the ground pound.
+static void Combo_Goron_PoundJump(Player* this) {
+    this->actor.velocity.y = 14.0f * sWaterSpeedFactor; // MM func_80834CD0
+    this->hoverBootsTimer = 0;
+    this->actor.bgCheckFlags &= ~BGCHECKFLAG_GROUND;
+    this->fallStartHeight = this->actor.world.pos.y;
+    Player_PlayJumpingSfx(this);
+    Player_PlayVoiceSfx(this, NA_SE_VO_LI_SWORD_N);
+    Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_GORON_BALLJUMP, true);
+    this->linearVelocity = 0.0f; // MM Player_StopHorizontalMovement
+    this->actor.speedXZ = 0.0f;
+    if (this->av2.actionVar2 < 0x1F40) {
+        this->av2.actionVar2 = 0x1F40;
+    }
+    this->av1.actionVar1 = 1;
+    sComboGoronRoll.squashVel = 1.0f;
+}
+
+// MM func_80857AEC (the pound landing): the ground shakes as under OOT's Megaton Hammer (quake, rumble, the enemies'
+// hammer reactions), with MM's punch sound and white shockwave.
+static void Combo_Goron_PoundLand(PlayState* play, Player* this) {
+    static Vec3f sZero = { 0.0f, 0.0f, 0.0f };
+
+    this->av1.actionVar1 = 2;
+    Player_RequestQuake(play, 27767, 7, 20);
+    play->actorCtx.unk_02 = 4;
+    Player_RequestRumble(this, 255, 20, 150, 0);
+    Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_GORON_PUNCH, true);
+    EffectSsBlast_SpawnWhiteShockwave(play, &this->actor.world.pos, &sZero, &sZero);
+    this->av2.actionVar2 = 0;
+    sComboGoronRoll.speed = 0.0f;
+}
+
+// MM Player_SetCylinderForAttack(DMG_GORON_POUND, 4, 60): the landing hits all around him as OOT's Megaton Hammer
+// jump attack does.
+static void Combo_Goron_SetPoundCylinder(Player* this) {
+    Combo_Goron_SetRollCylinder(this);
+    this->cylinder.info.toucher.dmgFlags = DMG_HAMMER_JUMP;
+    this->cylinder.info.toucher.damage = 4;
+    this->cylinder.dim.radius = 60;
+}
+
 // MM func_808577E0: the ball squashes and stretches with its spin.
 static void Combo_Goron_UpdateSquash(Player* this) {
     ComboGoronRoll* r = &sComboGoronRoll;
@@ -11199,8 +11247,8 @@ static void Combo_Goron_RollDust(PlayState* play, Player* this) {
     }
 }
 
-// MM Player_Action_96, without the ground pound (actionVar1 1-2). actionVar1: 4 rolling, 5 up charging the spiked
-// roll (it dashes at 0x36), 3 bounced off a wall with the spikes out.
+// MM Player_Action_96. actionVar1: 4 rolling, 5 up charging the spiked roll (it dashes at 0x36), 3 bounced off a
+// wall with the spikes out, 1 jumped for the ground pound, 2 landed from it.
 void Combo_Player_Action_GoronRoll(Player* this, PlayState* play) {
     static Vec3f sLeftProbe = { -30.0f, 60.0f, 0.0f };
     static Vec3f sRightProbe = { 30.0f, 60.0f, 0.0f };
@@ -11297,6 +11345,7 @@ void Combo_Player_Action_GoronRoll(Player* this, PlayState* play) {
 
     spinTarget = speedTarget * 900.0f;
 
+    Math_AsymStepToF(&r->poundGlow, (r->poundTimer != 0) ? 1.0f : 0.0f, 0.8f, 0.05f);
     if (this->actor.bgCheckFlags & BGCHECKFLAG_GROUND) {
         s16 prevYaw = this->yaw;
         s16 courseDiff = this->yaw - r->rollYaw;
@@ -11312,165 +11361,187 @@ void Combo_Player_Action_GoronRoll(Player* this, PlayState* play) {
 
         if (this->actor.bgCheckFlags & BGCHECKFLAG_GROUND_TOUCH) { // MM func_80857AEC: landing
             r->drag += r->speed * 0.05f;
-            Player_PlayLandingSfx(this);
-        }
-
-        if (r->spikes == 0) {
-            r->drag = 0.0f;
-            if (this->av1.actionVar1 >= 0x36) { // charged: the spikes come out and it dashes
-                Combo_Goron_StartSpikeDrain();
-                r->speed = 18.0f;
-                r->spikes = 1;
-                r->spiked = true;
-                Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_GORON_BALL_CHARGE_DASH, true);
-            }
-        } else {
-            r->drag = CLAMP(r->drag, 0.0f, 0.9f);
-        }
-
-        // The ball's speed splits into what goes along its facing and what slides sideways.
-        forward = (1.0f - r->drag) * r->speed * courseCos;
-        if ((forward < 0.0f) || ((speedTarget == 0.0f) && (ABS(courseDiff) > 0xFA0))) {
-            forward = 0.0f;
-        }
-        Math_StepToF(&r->drag, 0.0f, fabsf(courseCos) * 20.0f);
-        spinFloor = CLAMP_MIN((s32)(forward * 500.0f), 0);
-        accelSpin = CLAMP_MIN((s32)(speedTarget * 400.0f) - spinFloor, 0);
-        spinTarget = CLAMP_MIN(spinTarget, spinFloor);
-
-        slideX = (r->speed * Math_SinS(this->yaw)) - (forward * Math_SinS(r->rollYaw));
-        slideZ = (r->speed * Math_CosS(this->yaw)) - (forward * Math_CosS(r->rollYaw));
-        this->linearVelocity = forward;
-        this->yaw = r->rollYaw;
-        stickSpeed = speedTarget;
-        stickYaw = yawTarget;
-
-        // MM func_8083A4A4: the stick turned back past 135 degrees brakes the ball first.
-        // While charging it doesn't brake (MM: decelerationRate 0).
-        if ((ABS((s16)(this->yaw - stickYaw)) > 0x6000) &&
-            !Math_StepToF(&this->linearVelocity, 0.0f, (this->av1.actionVar1 >= 5) ? 0.0f : 1.0f)) {
             if (r->spikes == 0) {
-                this->av1.actionVar1 = 4; // braking undoes the charge
-            }
-            if (this->av1.actionVar1 == 4) {
-                spinTarget = -0xFA0;
-            }
-        } else {
-            f32 accel;
-            f32 decel = (Math_SinS(this->floorPitch) * 8.0f) + 0.6f;
-            s16 turnStep;
-            s16 lean;
-            s16 slopeLean;
-            Vec3f probe;
-            f32 leftFloor;
-            f32 sideRise;
-
-            if (ABS((s16)(this->yaw - stickYaw)) > 0x6000) { // braked to a stop: it turns straight to the stick
-                stickSpeed = 0.0f;
-                stickYaw = this->yaw;
-            }
-            accel =
-                (((this->floorSfxOffset == NA_SE_PL_WALK_SAND - SFX_FLAG) || (sFloorType == 5)) && (accelSpin >= 0x7D0))
-                    ? 0.08f
-                    : this->av2.actionVar2 * 0.0003f;
-
-            // Rolling at full spin with 2 magic to spare charges the spiked roll; anything else resets the charge.
-            if (r->spikes == 0) {
-                if ((gSaveContext.magicState == MAGIC_STATE_IDLE) && (gSaveContext.magic >= 2) &&
-                    (this->av2.actionVar2 >= 0x36B0)) {
-                    this->av1.actionVar1++;
-                    Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_GORON_BALL_CHARGE, true);
+                if (this->av1.actionVar1 == 1) {
+                    Combo_Goron_PoundLand(play, this);
                 } else {
                     this->av1.actionVar1 = 4;
                 }
             }
-
-            if (speedTarget != stickSpeed) {
-                this->yaw = yawTarget;
-            }
-            accel = CLAMP_MIN(accel, 0.0f);
-            decel = CLAMP_MIN(decel, 0.0f);
-
-            Math_AsymStepToF(&this->linearVelocity, speedTarget, accel, decel);
-            turnStep = (s16)(fabsf(this->actor.speedXZ) * 20.0f) + 300;
-            turnStep = CLAMP_MIN(turnStep, 100);
-
-            lean = (s32)((s16)(yawTarget - this->yaw) * -0.5f);
-            r->drag += SQ((f32)lean) * 8e-9f;
-            Math_ScaledStepToS(&this->yaw, yawTarget, turnStep);
-
-            // The ball leans with the ground across its path.
-            leftFloor = func_8083973C(play, this, &sLeftProbe, &probe);
-            sideRise = func_8083973C(play, this, &sRightProbe, &probe) - leftFloor;
-            if (fabsf(sideRise) > 100.0f) {
-                sideRise = 0.0f;
-            }
-            slopeLean = Combo_Atan2S_XY(60.0f, sideRise);
-            if (ABS(slopeLean) > 0x2AAA) {
-                slopeLean = 0;
-            }
-            Math_ScaledStepToS(&this->actor.shape.rot.z, slopeLean + lean, turnStep);
+            Player_PlayLandingSfx(this);
         }
 
-        forward = this->linearVelocity;
-        r->rollYaw = this->yaw;
-        this->yaw = prevYaw;
-
-        slide = sqrtf(SQ(slideX) + SQ(slideZ));
-        if (r->spikes != 0) {
-            // Turned too sharply (or up too steep a slope), the spiked roll stops.
-            if ((ABS(courseDiff) + ABS(this->floorPitch)) > 0x3A98) {
-                r->spikes = 0;
+        if (this->av1.actionVar1 == 2) { // landed from the pound: it sits squashed a moment
+            if (r->poundTimer == 0) {
                 this->av1.actionVar1 = 4;
-                r->stickLock = 20;
-                this->av2.actionVar2 = 0;
-                Combo_Goron_EndSpikes(play);
+            } else {
+                r->poundTimer--;
+                r->squash = 0.0f;
+                r->squashVel = 0.14f;
             }
-        } else if (this->actor.floorPoly != NULL) {
-            // Slopes pull the sideways slide downhill.
-            f32 downX = (0.6f * COLPOLY_GET_NORMAL(this->actor.floorPoly->normal.x)) + slideX;
-            f32 downZ = (0.6f * COLPOLY_GET_NORMAL(this->actor.floorPoly->normal.z)) + slideZ;
-            f32 down = sqrtf(SQ(downX) + SQ(downZ));
-
-            if ((down < slide) || (down < 6.0f)) {
-                slideX = downX;
-                slideZ = downZ;
-                slide = down;
+        } else if ((r->spikes == 0) && CHECK_BTN_ALL(sControlInput->press.button, BTN_B) &&
+                   (gSaveContext.buttonStatus[0] != BTN_DISABLED)) {
+            Combo_Goron_PoundJump(this);
+        } else {
+            if (r->spikes == 0) {
+                r->drag = 0.0f;
+                if (this->av1.actionVar1 >= 0x36) { // charged: the spikes come out and it dashes
+                    Combo_Goron_StartSpikeDrain();
+                    r->speed = 18.0f;
+                    r->spikes = 1;
+                    r->spiked = true;
+                    Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_GORON_BALL_CHARGE_DASH, true);
+                }
+            } else {
+                r->drag = CLAMP(r->drag, 0.0f, 0.9f);
             }
-        }
 
-        if (slide != 0.0f) {
-            f32 kept = CLAMP_MIN(slide - 0.3f, 0.0f);
-
-            slide = kept / slide;
-            slideX *= slide;
-            slideZ *= slide;
-            if (kept != 0.0f) {
-                r->slideYaw = Combo_Atan2S_XY(slideZ, slideX);
+            // The ball's speed splits into what goes along its facing and what slides sideways.
+            forward = (1.0f - r->drag) * r->speed * courseCos;
+            if ((forward < 0.0f) || ((speedTarget == 0.0f) && (ABS(courseDiff) > 0xFA0))) {
+                forward = 0.0f;
             }
-            if (this->av2.actionVar2 == 0) {
-                s32 prevWobble = r->wobble;
-                s32 step = kept * 800.0f;
+            Math_StepToF(&r->drag, 0.0f, fabsf(courseCos) * 20.0f);
+            spinFloor = CLAMP_MIN((s32)(forward * 500.0f), 0);
+            accelSpin = CLAMP_MIN((s32)(speedTarget * 400.0f) - spinFloor, 0);
+            spinTarget = CLAMP_MIN(spinTarget, spinFloor);
 
-                r->wobble += (s16)step;
-                if ((this->actor.bgCheckFlags & BGCHECKFLAG_GROUND) && (step != 0) &&
-                    (((prevWobble + step) * prevWobble) <= 0)) {
-                    Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_GORON_ROLL, true);
+            slideX = (r->speed * Math_SinS(this->yaw)) - (forward * Math_SinS(r->rollYaw));
+            slideZ = (r->speed * Math_CosS(this->yaw)) - (forward * Math_CosS(r->rollYaw));
+            this->linearVelocity = forward;
+            this->yaw = r->rollYaw;
+            stickSpeed = speedTarget;
+            stickYaw = yawTarget;
+
+            // MM func_8083A4A4: the stick turned back past 135 degrees brakes the ball first.
+            // While charging it doesn't brake (MM: decelerationRate 0).
+            if ((ABS((s16)(this->yaw - stickYaw)) > 0x6000) &&
+                !Math_StepToF(&this->linearVelocity, 0.0f, (this->av1.actionVar1 >= 5) ? 0.0f : 1.0f)) {
+                if (r->spikes == 0) {
+                    this->av1.actionVar1 = 4; // braking undoes the charge
+                }
+                if (this->av1.actionVar1 == 4) {
+                    spinTarget = -0xFA0;
+                }
+            } else {
+                f32 accel;
+                f32 decel = (Math_SinS(this->floorPitch) * 8.0f) + 0.6f;
+                s16 turnStep;
+                s16 lean;
+                s16 slopeLean;
+                Vec3f probe;
+                f32 leftFloor;
+                f32 sideRise;
+
+                if (ABS((s16)(this->yaw - stickYaw)) > 0x6000) { // braked to a stop: it turns straight to the stick
+                    stickSpeed = 0.0f;
+                    stickYaw = this->yaw;
+                }
+                accel = (((this->floorSfxOffset == NA_SE_PL_WALK_SAND - SFX_FLAG) || (sFloorType == 5)) &&
+                         (accelSpin >= 0x7D0))
+                            ? 0.08f
+                            : this->av2.actionVar2 * 0.0003f;
+
+                // Rolling at full spin with 2 magic to spare charges the spiked roll; anything else resets the charge.
+                if (r->spikes == 0) {
+                    if ((gSaveContext.magicState == MAGIC_STATE_IDLE) && (gSaveContext.magic >= 2) &&
+                        (this->av2.actionVar2 >= 0x36B0)) {
+                        this->av1.actionVar1++;
+                        Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_GORON_BALL_CHARGE, true);
+                    } else {
+                        this->av1.actionVar1 = 4;
+                    }
+                }
+
+                if (speedTarget != stickSpeed) {
+                    this->yaw = yawTarget;
+                }
+                accel = CLAMP_MIN(accel, 0.0f);
+                decel = CLAMP_MIN(decel, 0.0f);
+
+                Math_AsymStepToF(&this->linearVelocity, speedTarget, accel, decel);
+                turnStep = (s16)(fabsf(this->actor.speedXZ) * 20.0f) + 300;
+                turnStep = CLAMP_MIN(turnStep, 100);
+
+                lean = (s32)((s16)(yawTarget - this->yaw) * -0.5f);
+                r->drag += SQ((f32)lean) * 8e-9f;
+                Math_ScaledStepToS(&this->yaw, yawTarget, turnStep);
+
+                // The ball leans with the ground across its path.
+                leftFloor = func_8083973C(play, this, &sLeftProbe, &probe);
+                sideRise = func_8083973C(play, this, &sRightProbe, &probe) - leftFloor;
+                if (fabsf(sideRise) > 100.0f) {
+                    sideRise = 0.0f;
+                }
+                slopeLean = Combo_Atan2S_XY(60.0f, sideRise);
+                if (ABS(slopeLean) > 0x2AAA) {
+                    slopeLean = 0;
+                }
+                Math_ScaledStepToS(&this->actor.shape.rot.z, slopeLean + lean, turnStep);
+            }
+
+            forward = this->linearVelocity;
+            r->rollYaw = this->yaw;
+            this->yaw = prevYaw;
+
+            slide = sqrtf(SQ(slideX) + SQ(slideZ));
+            if (r->spikes != 0) {
+                // Turned too sharply (or up too steep a slope), the spiked roll stops.
+                if ((ABS(courseDiff) + ABS(this->floorPitch)) > 0x3A98) {
+                    r->spikes = 0;
+                    this->av1.actionVar1 = 4;
+                    r->stickLock = 20;
+                    this->av2.actionVar2 = 0;
+                    Combo_Goron_EndSpikes(play);
+                }
+            } else if (this->actor.floorPoly != NULL) {
+                // Slopes pull the sideways slide downhill.
+                f32 downX = (0.6f * COLPOLY_GET_NORMAL(this->actor.floorPoly->normal.x)) + slideX;
+                f32 downZ = (0.6f * COLPOLY_GET_NORMAL(this->actor.floorPoly->normal.z)) + slideZ;
+                f32 down = sqrtf(SQ(downX) + SQ(downZ));
+
+                if ((down < slide) || (down < 6.0f)) {
+                    slideX = downX;
+                    slideZ = downZ;
+                    slide = down;
                 }
             }
-        }
 
-        slideX += Math_SinS(r->rollYaw) * forward;
-        slideZ += Math_CosS(r->rollYaw) * forward;
-        r->speed = sqrtf(SQ(slideX) + SQ(slideZ));
-        r->speed = CLAMP_MAX(r->speed, 18.0f);
-        this->yaw = Combo_Atan2S_XY(slideZ, slideX);
+            if (slide != 0.0f) {
+                f32 kept = CLAMP_MIN(slide - 0.3f, 0.0f);
+
+                slide = kept / slide;
+                slideX *= slide;
+                slideZ *= slide;
+                if (kept != 0.0f) {
+                    r->slideYaw = Combo_Atan2S_XY(slideZ, slideX);
+                }
+                if (this->av2.actionVar2 == 0) {
+                    s32 prevWobble = r->wobble;
+                    s32 step = kept * 800.0f;
+
+                    r->wobble += (s16)step;
+                    if ((this->actor.bgCheckFlags & BGCHECKFLAG_GROUND) && (step != 0) &&
+                        (((prevWobble + step) * prevWobble) <= 0)) {
+                        Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_GORON_ROLL, true);
+                    }
+                }
+            }
+
+            slideX += Math_SinS(r->rollYaw) * forward;
+            slideZ += Math_CosS(r->rollYaw) * forward;
+            r->speed = sqrtf(SQ(slideX) + SQ(slideZ));
+            r->speed = CLAMP_MAX(r->speed, 18.0f);
+            this->yaw = Combo_Atan2S_XY(slideZ, slideX);
+        }
 
         Combo_Goron_RollDust(play, this);
 
-        // Up and down slopes along its path.
-        this->linearVelocity = r->speed * Math_CosS(this->floorPitch);
-        this->actor.velocity.y = r->speed * Math_SinS(this->floorPitch);
+        // Up and down slopes along its path (not once the pound has jumped it off the ground).
+        if (this->actor.bgCheckFlags & BGCHECKFLAG_GROUND) {
+            this->linearVelocity = r->speed * Math_CosS(this->floorPitch);
+            this->actor.velocity.y = r->speed * Math_SinS(this->floorPitch);
+        }
     } else {
         Math_ScaledStepToS(&this->actor.shape.rot.z, 0, 0x190);
         r->wobble = 0;
@@ -11483,6 +11554,22 @@ void Combo_Player_Action_GoronRoll(Player* this, PlayState* play) {
             r->speed = CLAMP_MAX(r->speed, 18.0f);
         } else {
             r->squashVel += this->actor.velocity.y * 0.005f;
+            if (this->av1.actionVar1 == 1) {
+                // The pound: the ball hangs at the top of its jump, drifts down, then slams down leaving afterimages.
+                if (this->actor.velocity.y > 0.0f) {
+                    if ((this->actor.velocity.y + this->actor.gravity) < 0.0f) {
+                        this->actor.velocity.y = -this->actor.gravity;
+                    }
+                } else {
+                    r->poundTimer = 10;
+                    if (this->actor.velocity.y > -1.0f) {
+                        this->actor.gravity = -0.2f;
+                    } else {
+                        Combo_Player_AfterimageMark(1);
+                        this->actor.gravity = -10.0f;
+                    }
+                }
+            }
             r->speed = this->linearVelocity;
         }
     }
@@ -11502,7 +11589,9 @@ void Combo_Player_Action_GoronRoll(Player* this, PlayState* play) {
         }
     }
 
-    if (r->spikes != 0) {
+    if (this->av1.actionVar1 == 2) {
+        Combo_Goron_SetPoundCylinder(this);
+    } else if (r->spikes != 0) {
         Combo_Goron_SetSpikeCylinder(this);
     } else {
         Combo_Goron_SetRollCylinder(this);
@@ -11565,9 +11654,13 @@ s32 Combo_Player_DrawGoronBall(PlayState* play, Player* this) {
                  CLAMP_MIN(stretch, widen) * this->actor.scale.z * 1.15f, MTXMODE_APPLY);
     Matrix_RotateX(BINANG_TO_RAD(this->actor.shape.rot.x), MTXMODE_APPLY);
 
-    gDPSetEnvColor(POLY_OPA_DISP++, 255, 255, 255, 255); // MM D_8085D580 (blue only after a ground pound)
+    // MM D_8085D580 / D_8085D584: white, turning blue with the ground pound.
+    gDPSetEnvColor(POLY_OPA_DISP++, (u8)(255.0f + (80.0f - 255.0f) * r->poundGlow),
+                   (u8)(255.0f + (80.0f - 255.0f) * r->poundGlow), (u8)(255.0f + (200.0f - 255.0f) * r->poundGlow),
+                   255);
     gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
     gSPDisplayList(POLY_OPA_DISP++, (Gfx*)sComboGoronCurledDL);
+    Combo_Player_AfterimageRecord(1, 255); // MM func_80122BA4(type 1): the pound's fall leaves afterimages
 
     if (r->spikes != 0) { // MM D_8085D540: the spikes grow out over two frames
         if (r->spikes < 2) {
@@ -11613,6 +11706,7 @@ s32 Combo_Player_DrawGoronBall(PlayState* play, Player* this) {
 
     Matrix_Pop();
     CLOSE_DISPS(play->state.gfxCtx);
+    Combo_Player_DrawGoronFlameGhosts(play, gCullBackDList); // MM func_80122D44, as after his skeleton
     return true;
 }
 #endif

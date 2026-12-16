@@ -2223,29 +2223,53 @@ static Gfx sComboXluSingleCycleDL[] = {
     gsSPEndDisplayList(),
 };
 
+// MM's afterimages (struct_80122D44_arg1 unk_3D0), by type: 1 Goron Link's curled-up ball (the ground pound's fall),
+// 3 his punch's flame. (MM's type 2, the spiked ball's, is never marked.)
 typedef struct {
     MtxF mf;
+    u8 type;
     u8 alpha;
-} ComboFlameGhost;
+} ComboAfterimage;
 
 static struct {
-    u8 mark;  // set by each frame of a flaming punch (MM unk_3D0.unk_00 = 3)
+    u8 mark;  // the type the next recorded frame leaves (MM unk_3D0.unk_00)
     s8 index; // MM unk_3D0.unk_01
-    ComboFlameGhost ghosts[4];
+    ComboAfterimage ghosts[4];
 } sComboGoronFlame;
 
-void Combo_Player_GoronFlameMark(void) {
-    sComboGoronFlame.mark = true;
+static const ALIGN_ASSET(2) char sComboGoronCurledGhostDL[] = "__OTR__@mm:objects/object_link_goron/gLinkGoronCurledDL";
+
+void Combo_Player_AfterimageMark(u8 type) {
+    sComboGoronFlame.mark = type;
 }
 
-// Each frame (MM func_80122C20): the afterimages fade by a third.
+void Combo_Player_GoronFlameMark(void) {
+    Combo_Player_AfterimageMark(3);
+}
+
+// MM func_80122BA4: a frame marked with this type leaves an afterimage where the current matrix is.
+void Combo_Player_AfterimageRecord(u8 type, u8 alpha) {
+    if (sComboGoronFlame.mark != type) {
+        return;
+    }
+    if (--sComboGoronFlame.index < 0) {
+        sComboGoronFlame.index = 3;
+    }
+    sComboGoronFlame.ghosts[sComboGoronFlame.index].type = type;
+    sComboGoronFlame.ghosts[sComboGoronFlame.index].alpha = alpha;
+    Matrix_Get(&sComboGoronFlame.ghosts[sComboGoronFlame.index].mf);
+    sComboGoronFlame.mark = 0;
+}
+
+// Each frame (MM func_80122C20): the flame's afterimages fade by a third, the ball's by a fifth.
 void Combo_Player_GoronFlameUpdate(void) {
     s32 i;
 
     for (i = 0; i < ARRAY_COUNT(sComboGoronFlame.ghosts); i++) {
         u8* alpha = &sComboGoronFlame.ghosts[i].alpha;
+        u8 fade = (sComboGoronFlame.ghosts[i].type == 3) ? (255 / 3) : (255 / 5);
 
-        *alpha = (*alpha <= (255 / 3)) ? 0 : (*alpha - (255 / 3));
+        *alpha = (*alpha <= fade) ? 0 : (*alpha - fade);
     }
 }
 
@@ -2271,15 +2295,7 @@ static void Combo_Player_DrawGoronFlame(PlayState* play, Player* this, s32 hand)
     gSPDisplayList(POLY_XLU_DISP++, (Gfx*)sComboGoronPunchFlameDL);
     CLOSE_DISPS(play->state.gfxCtx);
 
-    // MM func_80122BA4: the marked frame leaves an afterimage here.
-    if (sComboGoronFlame.mark) {
-        if (--sComboGoronFlame.index < 0) {
-            sComboGoronFlame.index = 3;
-        }
-        sComboGoronFlame.ghosts[sComboGoronFlame.index].alpha = alpha;
-        Matrix_Get(&sComboGoronFlame.ghosts[sComboGoronFlame.index].mf);
-        sComboGoronFlame.mark = false;
-    }
+    Combo_Player_AfterimageRecord(3, alpha); // MM func_80122BA4: the marked frame leaves an afterimage here
 }
 
 // After his skeleton (MM func_80122D44): the fading afterimages, with MM's translucent render mode in segment 0x0C
@@ -2290,15 +2306,17 @@ void Combo_Player_DrawGoronFlameGhosts(PlayState* play, Gfx* cullDList) {
     OPEN_DISPS(play->state.gfxCtx);
     Matrix_Push();
     for (i = 0; i < ARRAY_COUNT(sComboGoronFlame.ghosts); i++) {
-        ComboFlameGhost* ghost = &sComboGoronFlame.ghosts[i];
+        ComboAfterimage* ghost = &sComboGoronFlame.ghosts[i];
 
         if ((ghost->alpha != 0) && (ghost->alpha != 255)) {
+            s32 ball = (ghost->type == 1); // MM D_801BFDD0: the ball pale blue, the flame red
+
             Matrix_Put(&ghost->mf);
             gDPPipeSync(POLY_XLU_DISP++);
             gSPSegment(POLY_XLU_DISP++, 0x0C, sComboXluSingleCycleDL);
-            gDPSetEnvColor(POLY_XLU_DISP++, 255, 0, 0, ghost->alpha);
+            gDPSetEnvColor(POLY_XLU_DISP++, ball ? 180 : 255, ball ? 200 : 0, ball ? 255 : 0, ghost->alpha);
             gSPMatrix(POLY_XLU_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
-            gSPDisplayList(POLY_XLU_DISP++, (Gfx*)sComboGoronPunchFlameDL);
+            gSPDisplayList(POLY_XLU_DISP++, ball ? (Gfx*)sComboGoronCurledGhostDL : (Gfx*)sComboGoronPunchFlameDL);
         }
     }
     gSPSegment(POLY_XLU_DISP++, 0x0C, cullDList);

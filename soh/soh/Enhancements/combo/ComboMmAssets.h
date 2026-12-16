@@ -36,6 +36,7 @@ static const ALIGN_ASSET(2) char gComboMmIconFierceDeityMaskTex[] =
 // Interface_DrawBButtonIcons): its label (48x16 IA4, OOT's do-action format; MM has these in English only) or, for
 // Fierce Deity Link, his sword's icon.
 static const ALIGN_ASSET(2) char gComboMmDoActionPunchTex[] = COMBO_MM_ASSET("do_action_static/gDoActionPunchENGTex");
+static const ALIGN_ASSET(2) char gComboMmDoActionPoundTex[] = COMBO_MM_ASSET("do_action_static/gDoActionPoundENGTex");
 static const ALIGN_ASSET(2) char gComboMmDoActionDiveTex[] = COMBO_MM_ASSET("do_action_static/gDoActionDiveENGTex");
 static const ALIGN_ASSET(2) char gComboMmDoActionShootTex[] = COMBO_MM_ASSET("do_action_static/gDoActionShootENGTex");
 static const ALIGN_ASSET(2) char gComboMmIconFierceDeitySwordTex[] =

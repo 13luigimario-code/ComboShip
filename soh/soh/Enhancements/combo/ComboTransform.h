@@ -123,6 +123,8 @@ int Combo_Player_IsDekuSpinning(struct Player* player);
 int Combo_Player_IsDekuLaunching(struct Player* player);
 // Goron Link's spiked roll (z_player.c; MM PLAYER_STATE3_80000), which has MM's dash camera (z_camera.c).
 int Combo_Player_IsGoronSpiked(struct Player* player);
+// Goron Link rolling, curled up (z_player.c; MM PLAYER_STATE3_1000): B ground-pounds.
+int Combo_Player_IsGoronRolling(struct Player* player);
 // code_800EC960.c (OOT's ocarina): MM's instrument for the current form where MM plays one in place of the ocarina
 // (Deku pipes, Goron drums, Zora guitar: MM's sPlayerFormOcarinaInstruments), or 0 (human Link and Fierce Deity, whose
 // MM instrument is the ocarina, play OOT's).

@@ -3825,4 +3825,10 @@ curl played backwards).
   OOT's normal camera with MM's values for them: on the ground close behind and low (distance 160-255, y offset 50,
   pitch -2 degrees, field of view 92); in the air pulled back and level (160-400, -10, 0 degrees, 80), barely following
   the ball up and down (MM `NORMAL1_FLAG_3`).
-- **Not yet:** the ground pound (B while rolling) and the roll's tracks in soft ground.
+- **The ground pound** (B while rolling, MM `func_80857640`): the ball jumps up, hangs at the top, drifts down, then
+  slams down leaving pale blue afterimages (MM's type 1). Landing shakes the ground as OOT's Megaton Hammer does (quake,
+  rumble, and the enemies' hammer reactions), with MM's punch sound and white shockwave, and hits all around him as
+  the hammer's jump attack (4 damage, radius 60). The ball turns blue and sits squashed for 10 frames, then rolls on.
+  The B button reads "Pound" while rolling and nothing with the spikes out, as in MM.
+- **Not yet:** the pound's crater marks (MM's `En_Test`, which OOT doesn't have) and the roll's tracks in soft
+  ground.
