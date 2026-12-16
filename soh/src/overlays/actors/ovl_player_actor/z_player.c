@@ -12535,6 +12535,7 @@ static ComboZoraSwim sComboZoraSwim;
 
 void Combo_Player_Action_ZoraSwim(Player* this, PlayState* play);
 void Combo_Player_Action_ZoraLeap(Player* this, PlayState* play);
+void func_8084B000(Player* this); // OOT's swimming buoyancy (MM func_808475B4), defined further down
 
 static void Combo_ZoraSwim_StopLoop(void) {
     if (sComboZoraSwim.looping) {
