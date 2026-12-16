@@ -4965,6 +4965,9 @@ void func_80837948(PlayState* play, Player* this, s32 arg2) {
     // ComboShip (transformation masks): Zora Link's punches and kicks hit as the Kokiri Sword (MM: his B is the
     // Kokiri Sword's item, ITEM_SWORD_KOKIRI), his jump kick as its jump attack.
     if (Combo_IsZora(this)) {
+        // B pressed during this attack (Player_Action_808502D0), cleared as for Goron Link: the next punch keeps the
+        // action, whose setup would otherwise clear it, so one press chained punches forever (MM func_80833864).
+        this->av2.actionVar2 = 0;
         temp = (PLAYER_IA_SWORD_KOKIRI - PLAYER_IA_FISHING_POLE) - 1; // D_80854488's Kokiri Sword row
         if ((arg2 == PLAYER_MWA_ZORA_JUMPKICK_START) || (arg2 == PLAYER_MWA_ZORA_JUMPKICK_FINISH)) {
             arg2 = PLAYER_MWA_JUMPSLASH_START; // (for the flags below only)
