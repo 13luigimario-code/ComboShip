@@ -4949,7 +4949,16 @@ void func_80837948(PlayState* play, Player* this, s32 arg2) {
         && (arg2 != PLAYER_MWA_ZORA_JUMPKICK_START)
 #endif
     ) {
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): Goron and Zora Link's attacks are MM's animations, started as MM starts
+        // them (func_80833864: ANIM_FLAG_1 | ANIM_FLAG_ENABLE_MOVEMENT | ANIM_FLAG_NOMOVE): from where the root is,
+        // its first frame not moving him. OOT's 0x209 measures the first frame from OOT Link's own root position,
+        // which MM's animations don't start from: each attack began with a step forward of that difference.
+        Player_StartAnimMovement(play, this,
+                                 (Combo_IsGoron(this) || Combo_IsZora(this)) ? (1 | 8 | ANIM_FLAG_NOMOVE) : 0x209);
+#else
         Player_StartAnimMovement(play, this, 0x209);
+#endif
     }
 
     this->yaw = this->actor.shape.rot.y;
