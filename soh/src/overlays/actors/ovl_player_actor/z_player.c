@@ -4472,6 +4472,14 @@ s32 Player_CalcSpeedAndYawFromControlStick(PlayState* play, Player* this, f32* o
             *outSpeedTarget *= 0.8f;
         }
 
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): Fierce Deity Link moves half again as fast for the same stick (MM
+        // Player_CalcSpeedAndYawFromControlStick), up to his speed cap.
+        if (Combo_IsFierceDeity(this)) {
+            *outSpeedTarget *= 1.5f;
+        }
+#endif
+
         if (sControlStickMagnitude != 0.0f) {
             sinFloorPitch = Math_SinS(this->floorPitch);
             speedCap = this->unk_880;
@@ -5543,7 +5551,13 @@ s32 Player_ActionHandler_12(Player* this, PlayState* play) {
         sp3C = 0;
 
         if (func_808332B8(this)) {
+#ifdef COMBO_BUILD
+            // ComboShip (transformation masks): Fierce Deity Link, taller, climbs out of water as if wading up to 80
+            // deep (MM Player_ActionHandler_12).
+            if (this->actor.yDistToWater < (Combo_IsFierceDeity(this) ? 80.0f : 50.0f)) {
+#else
             if (this->actor.yDistToWater < 50.0f) {
+#endif
                 if ((this->ledgeClimbType < PLAYER_LEDGE_CLIMB_2) ||
                     (this->yDistToLedge > this->ageProperties->unk_10)) {
                     return 0;
