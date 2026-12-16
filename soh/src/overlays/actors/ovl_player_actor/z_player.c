@@ -5259,6 +5259,14 @@ s32 Player_ActionHandler_12(Player* this, PlayState* play) {
     f32 wallPolyNormalZ;
     f32 sp24;
 
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): Goron Link climbs nothing: no pulling himself up ledges, no vines or ladders
+    // (MM Player_ActionHandler_12).
+    if (Combo_IsGoron(this)) {
+        return 0;
+    }
+#endif
+
     if (!(this->stateFlags1 & PLAYER_STATE1_CARRYING_ACTOR) && (this->ledgeClimbType >= 2) &&
         (!(this->stateFlags1 & PLAYER_STATE1_IN_WATER) || (this->ageProperties->unk_14 > this->yDistToLedge))) {
         sp3C = 0;
@@ -6042,6 +6050,12 @@ void func_8083A5C4(PlayState* play, Player* this, CollisionPoly* arg2, f32 arg3,
 }
 
 s32 func_8083A6AC(Player* this, PlayState* play) {
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): Goron and Deku Link don't catch the ledge they walk off (MM func_80837DEC).
+    if (Combo_IsGoron(this) || Combo_IsDeku(this)) {
+        return 0;
+    }
+#endif
     //! @bug `floorPitch` and `floorPitchAlt` are cleared to 0 before this function is called, because the player
     //! left the ground. The angles will always be zero and therefore will always pass these checks.
     //! The intention seems to be to prevent ledge hanging or vine grabbing when walking off of a steep enough slope.
@@ -6162,7 +6176,13 @@ void func_8083AA10(Player* this, PlayState* play) {
 
                 this->floorSfxOffset = this->prevFloorSfxOffset;
 
-                if ((this->actor.bgCheckFlags & BGCHECKFLAG_GROUND_LEAVE) &&
+#ifdef COMBO_BUILD
+                // ComboShip (transformation masks): Goron Link drops off a ledge without the automatic jump (MM).
+                if (!Combo_IsGoron(this) &&
+#else
+                if (
+#endif
+                    (this->actor.bgCheckFlags & BGCHECKFLAG_GROUND_LEAVE) &&
                     !(this->stateFlags1 & PLAYER_STATE1_IN_WATER) && (sPrevFloorProperty != FLOOR_PROPERTY_6) &&
                     (sPrevFloorProperty != FLOOR_PROPERTY_9) && (sYDistToFloor > 20.0f) &&
                     (this->meleeWeaponState == 0) && (ABS(sp5C) < 0x2000) && (this->linearVelocity > 3.0f)) {
