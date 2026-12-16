@@ -12,6 +12,7 @@ extern "C" {
 
 struct PlayState;
 struct Player;
+struct Actor;
 struct PlayerAgeProperties;
 
 typedef enum ComboForm {
@@ -154,6 +155,15 @@ typedef enum {
     COMBO_GORON_ATTACK_POUND,  // MM DMG_GORON_POUND
 } ComboGoronAttack;
 int Combo_Player_GoronAttack(struct Player* player, const void* hitInfo);
+// Which of Zora Link's attacks a hit came from (z_player.c; z_collision_check.c reads MM's damage for it): the
+// attacker is the player for his punches and barrier, or the fin he threw (En_Boom).
+typedef enum {
+    COMBO_ZORA_ATTACK_NONE,
+    COMBO_ZORA_ATTACK_PUNCH,   // MM DMG_ZORA_PUNCH
+    COMBO_ZORA_ATTACK_FINS,    // MM DMG_ZORA_BOOMERANG
+    COMBO_ZORA_ATTACK_BARRIER, // MM DMG_ZORA_BARRIER
+} ComboZoraAttack;
+int Combo_Player_ZoraAttack(struct Actor* attacker, const void* hitInfo);
 // code_800EC960.c (OOT's ocarina): MM's instrument for the current form where MM plays one in place of the ocarina
 // (Deku pipes, Goron drums, Zora guitar: MM's sPlayerFormOcarinaInstruments), or 0 (human Link and Fierce Deity, whose
 // MM instrument is the ocarina, play OOT's).
