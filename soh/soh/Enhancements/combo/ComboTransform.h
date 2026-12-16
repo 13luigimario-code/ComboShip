@@ -125,6 +125,15 @@ int Combo_Player_IsDekuLaunching(struct Player* player);
 int Combo_Player_IsGoronSpiked(struct Player* player);
 // Goron Link rolling, curled up (z_player.c; MM PLAYER_STATE3_1000): B ground-pounds.
 int Combo_Player_IsGoronRolling(struct Player* player);
+// Which of Goron Link's attacks a hit of his came from (z_player.c; z_collision_check.c reads MM's damage for it).
+typedef enum {
+    COMBO_GORON_ATTACK_NONE,
+    COMBO_GORON_ATTACK_PUNCH,  // MM DMG_GORON_PUNCH
+    COMBO_GORON_ATTACK_ROLL,   // MM DMG_NORMAL_ROLL
+    COMBO_GORON_ATTACK_SPIKES, // MM DMG_GORON_SPIKES
+    COMBO_GORON_ATTACK_POUND,  // MM DMG_GORON_POUND
+} ComboGoronAttack;
+int Combo_Player_GoronAttack(struct Player* player, const void* hitInfo);
 // code_800EC960.c (OOT's ocarina): MM's instrument for the current form where MM plays one in place of the ocarina
 // (Deku pipes, Goron drums, Zora guitar: MM's sPlayerFormOcarinaInstruments), or 0 (human Link and Fierce Deity, whose
 // MM instrument is the ocarina, play OOT's).

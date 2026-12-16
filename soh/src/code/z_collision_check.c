@@ -85,6 +85,74 @@ static s32 Combo_FormAttackDamageIndex(Collider* collider, ColliderInfo* info, s
 }
 #endif
 
+// ComboShip (transformation masks): Goron Link's attacks hit as MM's do. MM's damage tables give each enemy's damage
+// from them against a sword hit (1 on nearly all): his punch 1, or 2 on tougher ones; his plain roll nothing (it bumps,
+// only Stalchildren take 4); his spiked roll 1; his ground pound 0 to 4. On each enemy with an MM counterpart he does
+// that many of OOT's Kokiri Sword slashes (with the slash's effect), nothing where MM's is 0. Elsewhere his punch,
+// spikes and pound keep their OOT stand-ins (the Megaton Hammer's swing and jump attack) and the plain roll bumps.
+static s32 Combo_GoronAttackDamage(Collider* collider, ColliderInfo* info, DamageTable* tbl, f32* damage) {
+    static const struct {
+        s16 actorId;
+        s8 dmg[4]; // MM's punch, roll, spikes, pound entries
+    } sMm[] = {
+        { ACTOR_EN_AM, { 1, 0, 1, 1 } },         // Armos (MM En_Am)
+        { ACTOR_EN_BB, { 1, 0, 1, 1 } },         // Bubble (En_Bb)
+        { ACTOR_EN_CROW, { 1, 0, 1, 1 } },       // Guay (En_Crow)
+        { ACTOR_EN_DEKUBABA, { 2, 0, 1, 4 } },   // Deku Baba (En_Dekubaba)
+        { ACTOR_EN_DEKUNUTS, { 1, 0, 1, 1 } },   // Mad Scrub (En_Dekunuts)
+        { ACTOR_EN_DODONGO, { 2, 0, 1, 3 } },    // Dodongo (En_Dodongo)
+        { ACTOR_EN_FIREFLY, { 1, 0, 1, 1 } },    // Keese (En_Firefly)
+        { ACTOR_EN_FLOORMAS, { 1, 0, 1, 1 } },   // Floormaster (En_Floormas)
+        { ACTOR_EN_FZ, { 2, 0, 1, 3 } },         // Freezard (En_Fz)
+        { ACTOR_EN_IK, { 2, 0, 0, 3 } },         // Iron Knuckle (En_Ik, armored: the spikes can't hurt it)
+        { ACTOR_EN_KAREBABA, { 2, 0, 1, 1 } },   // Withered Deku Baba (En_Karebaba)
+        { ACTOR_EN_OKUTA, { 1, 0, 1, 0 } },      // Octorok (En_Okuta)
+        { ACTOR_EN_PEEHAT, { 1, 0, 1, 1 } },     // Peahat (En_Peehat)
+        { ACTOR_EN_PO_SISTERS, { 1, 0, 1, 0 } }, // Poe Sisters (En_Po_Sisters)
+        { ACTOR_EN_POH, { 1, 0, 1, 0 } },        // Poe (En_Poh)
+        { ACTOR_EN_RD, { 1, 0, 1, 1 } },         // ReDead / Gibdo (En_Rd)
+        { ACTOR_EN_RR, { 1, 0, 2, 3 } },         // Like Like (En_Rr)
+        { ACTOR_EN_SB, { 0, 0, 0, 0 } },         // Shell Blade (En_Sb)
+        { ACTOR_EN_SKB, { 2, 4, 1, 1 } },        // Stalchild (En_Skb)
+        { ACTOR_EN_ST, { 1, 0, 1, 0 } },         // Skulltula (En_St)
+        { ACTOR_EN_SW, { 1, 0, 1, 2 } },         // Skullwalltula (En_Sw)
+        { ACTOR_EN_TITE, { 1, 0, 1, 0 } },       // Tektite (En_Tite)
+        { ACTOR_EN_VM, { 0, 0, 0, 0 } },         // Beamos (En_Vm)
+        { ACTOR_EN_WALLMAS, { 1, 0, 1, 1 } },    // Wallmaster (En_Wallmas)
+        { ACTOR_EN_WF, { 2, 0, 1, 3 } },         // Wolfos (En_Wf)
+        { ACTOR_EN_REEBA, { 1, 0, 1, 1 } },      // Leever (En_Neo_Reeba)
+        { ACTOR_EN_ZF, { 1, 0, 1, 1 } },         // Lizalfos / Dinolfos (En_Dinofos)
+    };
+    Actor* attacker = collider->ac;
+    s32 attack;
+    s32 slash;
+    u32 i;
+
+    if ((attacker == NULL) || (attacker->id != ACTOR_PLAYER)) {
+        return false;
+    }
+    attack = Combo_Player_GoronAttack((Player*)attacker, info->acHitInfo);
+    if (attack == COMBO_GORON_ATTACK_NONE) {
+        return false;
+    }
+    for (i = 0; i < ARRAY_COUNT(sMm); i++) {
+        if (sMm[i].actorId == collider->actor->id) {
+            s32 mm = sMm[i].dmg[attack - COMBO_GORON_ATTACK_PUNCH];
+
+            slash = tbl->table[8]; // DMG_SLASH_KOKIRI (1 << 8)
+            *damage = mm * (slash & 0xF);
+            collider->actor->colChkInfo.damageEffect = (mm != 0) ? ((slash >> 4) & 0xF) : 0;
+            return true;
+        }
+    }
+    if (attack == COMBO_GORON_ATTACK_ROLL) { // MM's DMG_NORMAL_ROLL bumps nearly everything
+        *damage = 0;
+        collider->actor->colChkInfo.damageEffect = 0;
+        return true;
+    }
+    return false;
+}
+
 typedef s32 (*ColChkResetFunc)(PlayState*, Collider*);
 typedef void (*ColChkBloodFunc)(PlayState*, Collider*, Vec3f*);
 typedef void (*ColChkApplyFunc)(PlayState*, CollisionCheckContext*, Collider*);
@@ -3076,6 +3144,9 @@ void CollisionCheck_ApplyDamage(PlayState* play, CollisionCheckContext* colChkCt
                                 ColliderInfo* info) {
     DamageTable* tbl;
     f32 damage;
+#ifdef COMBO_BUILD
+    s32 comboGoronHit = false;
+#endif
 
     if (collider->actor == NULL || !(collider->acFlags & AC_HIT)) {
         return;
@@ -3103,7 +3174,10 @@ void CollisionCheck_ApplyDamage(PlayState* play, CollisionCheckContext* colChkCt
 
 #ifdef COMBO_BUILD
         i = (i < 0x20) ? Combo_FormAttackDamageIndex(collider, info, i) : i;
-        if (i < 0) {
+        comboGoronHit = Combo_GoronAttackDamage(collider, info, tbl, &damage);
+        if (comboGoronHit) {
+            // ComboShip (transformation masks): Goron Link's attacks, as MM's (damage and effect set there)
+        } else if (i < 0) {
             damage = 0;
             collider->actor->colChkInfo.damageEffect = 0;
         } else
@@ -3115,7 +3189,9 @@ void CollisionCheck_ApplyDamage(PlayState* play, CollisionCheckContext* colChkCt
     }
 #ifdef COMBO_BUILD
     // ComboShip (cross-game items): Razor/Gilded Sword upgrades of the Kokiri Sword (ComboChildSwords.cpp).
-    damage = Combo_ChildSwordDamage(info->acHitInfo->toucher.dmgFlags, damage);
+    if (!comboGoronHit) { // (his roll carries the Kokiri slash's flag, not a sword)
+        damage = Combo_ChildSwordDamage(info->acHitInfo->toucher.dmgFlags, damage);
+    }
 #endif
     if (!(collider->acFlags & AC_HARD)) {
         collider->actor->colChkInfo.damage += damage;
