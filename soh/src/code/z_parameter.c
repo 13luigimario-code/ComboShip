@@ -2787,8 +2787,9 @@ void Interface_LoadActionLabel(InterfaceContext* interfaceCtx, u16 action, s16 l
     static void* sDoActionTextures[] = { gAttackDoActionENGTex, gCheckDoActionENGTex };
 #ifdef COMBO_BUILD
     // ComboShip (transformation masks): MM's labels for a transformed Link (English only in MM).
-    if (action == COMBO_DO_ACTION_MM_SURFACE) {
-        interfaceCtx->doActionSegment[loadOffset] = (char*)gComboMmDoActionSurfaceTex;
+    if ((action == COMBO_DO_ACTION_MM_SURFACE) || (action == COMBO_DO_ACTION_MM_SWIM)) {
+        interfaceCtx->doActionSegment[loadOffset] =
+            (action == COMBO_DO_ACTION_MM_SURFACE) ? (char*)gComboMmDoActionSurfaceTex : (char*)gComboMmDoActionSwimTex;
         gSegments[7] = interfaceCtx->doActionSegment[loadOffset];
         return;
     }

@@ -4006,6 +4006,26 @@ Zora Link guards with his fins on R, as in MM, where he guards as human Link doe
   sinking, landing and rising, with MM's movement values for his dive (MM's in-water row: gravity -140). So what reacts
   to the Iron Boots reacts to his dive too (the Water Temple's whirlpools, the Shadow Temple's fans), as a heavy Zora
   on the bottom. A form change puts back the equipped boots.
-- **Not yet:** on the surface, A is still OOT's short dive; MM's fast swim replaces it next. The electric barrier (R)
-  comes after.
+- **Not yet:** the electric barrier (R).
+
+## Transformation masks in Ocarina of Time: Zora Link's fast swim (2026-12-16)
+
+- **Start:** swimming, A held rolls him into MM's fast swim (`Player_Action_56`: `pz_waterroll`, then the `pz_fishswim`
+  loop, MM's dash and swimming sounds). A on the surface reads "Swim" (MM's label) in place of OOT's "Dive"; Zora Link
+  has no OOT duck dive.
+- **Steering:** while A is held, the stick's up and down tilts him (MM's default: up swims up) and its sideways turns
+  him, rolling his body; pushed hard sideways, he spins all the way round (MM's roll sound).
+  - Near the surface he stays just under it.
+  - He bounces off the bottom, kicking up silt.
+- **Leaping:** steering steeply up at the surface, he leaps out (MM `Player_Action_28`), flying in an arc in the
+  swimming pose.
+  - Back in the water, he swims on.
+  - Landing on ground, he rolls; diving steeply onto it hurts.
+  - A running jump into deep water starts the fast swim too (MM `func_8083B930`).
+- **Ending:** letting go of A, he slows into the swim's idle (`pz_swimtowait`); A again rolls him back in. B dives (the
+  previous section) and ends it.
+- **Look:** his body tilts (OOT's swim pitch, `unk_6C2`, MM's `unk_AAA`) and rolls (MM's `unk_B86[1]`) with the swim.
+  His arm fins fold away as he rolls in, and MM's swept-back swim fins (`object_link_zora_DL_010868` / `010978`) spread
+  with his roll's speed, then fold back as he slows (MM's scale keys).
+- **Not yet:** MM's camera for the fast swim and its fin trails; bonking into walls (he slides along them).
 

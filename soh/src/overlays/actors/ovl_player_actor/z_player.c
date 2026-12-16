@@ -47,6 +47,10 @@ static s32 Combo_IsGoron(Player* this);
 static s32 Combo_IsZora(Player* this);
 static void Combo_Player_SetupGoronRoll(PlayState* play, Player* this);
 static void Combo_Player_GoronRollReset(PlayState* play, Player* this, PlayerActionFunc next);
+static void Combo_Player_ZoraSwimReset(Player* this, PlayerActionFunc next);
+static s32 Combo_Player_ZoraSwimStart(PlayState* play, Player* this);
+static s32 Combo_Player_ZoraSwimEnterWater(PlayState* play, Player* this);
+void Combo_Player_Action_ZoraSwim(Player* this, PlayState* play);
 static void Combo_TireMark_End(void);
 s32 Combo_Player_DrawGoronBall(PlayState* play, Player* this);
 // ComboShip (transformation masks): the forms hold up what they get with MM's animations: Deku Link his own (pn_getA /
@@ -105,6 +109,9 @@ COMBO_ZORA_ANIM(pz_cutterwaitC)
 COMBO_ZORA_ANIM(pz_cutterwaitanim)
 COMBO_ZORA_ANIM(pz_cutterattack)
 COMBO_ZORA_ANIM(pz_cuttercatch)
+COMBO_ZORA_ANIM(pz_waterroll)
+COMBO_ZORA_ANIM(pz_fishswim)
+COMBO_ZORA_ANIM(pz_swimtowait)
 #undef COMBO_ZORA_ANIM
 #define COMBO_MM_SE_PL_CHANGE_ARMS 0x835
 #define COMBO_MM_SE_IT_SHIELD_REMOVE 0x1826
@@ -3753,6 +3760,7 @@ s32 Player_SetupAction(PlayState* play, Player* this, PlayerActionFunc actionFun
     Combo_Player_DekuFlyReset(this, actionFunc); // ... and the glide's state (MM Player_SetAction)
     // ... and the Goron roll's shadow and turn
     Combo_Player_GoronRollReset(play, this, actionFunc);
+    Combo_Player_ZoraSwimReset(this, actionFunc); // ... and Zora Link's fast swim's
 #endif
 
     if (Player_Action_8084E3C4 == this->actionFunc) {
@@ -7529,6 +7537,9 @@ void func_8083D0A8(PlayState* play, Player* this, f32 arg2) {
 s32 func_8083D12C(PlayState* play, Player* this, Input* arg2) {
     if (!(this->stateFlags1 & PLAYER_STATE1_GETTING_ITEM) && !(this->stateFlags2 & PLAYER_STATE2_UNDERWATER)) {
         if ((arg2 == NULL) || (CHECK_BTN_ALL(arg2->press.button, BTN_A) && (ABS(this->unk_6C2) < 12000) &&
+#ifdef COMBO_BUILD
+                               !Combo_IsZora(this) && // ComboShip: Zora Link's A is his fast swim (MM func_8083B3B4)
+#endif
                                (this->currentBoots != PLAYER_BOOTS_IRON))) {
 
             Player_SetupAction(play, this, Player_Action_8084DC48, 0);
@@ -7601,7 +7612,13 @@ void func_8083D36C(PlayState* play, Player* this) {
     if ((this->currentBoots != PLAYER_BOOTS_IRON) || !(this->actor.bgCheckFlags & BGCHECKFLAG_GROUND)) {
         func_80832564(play, this);
 
-        if ((this->currentBoots != PLAYER_BOOTS_IRON) && (this->stateFlags2 & PLAYER_STATE2_UNDERWATER)) {
+#ifdef COMBO_BUILD
+        if (Combo_Player_ZoraSwimEnterWater(play, this)) {
+            // ComboShip (transformation masks): Zora Link's leap or run-jump goes on as his fast swim (MM
+            // func_8083B930)
+        } else
+#endif
+            if ((this->currentBoots != PLAYER_BOOTS_IRON) && (this->stateFlags2 & PLAYER_STATE2_UNDERWATER)) {
             this->stateFlags2 &= ~PLAYER_STATE2_UNDERWATER;
             func_8083D12C(play, this, 0);
             this->av1.actionVar1 = 1;
@@ -7995,7 +8012,11 @@ void func_8083D53C(PlayState* play, Player* this) {
                  (Player_Action_8084E30C != this->actionFunc) && (Player_Action_8084E368 != this->actionFunc) &&
                  (Player_Action_8084D610 != this->actionFunc) && (Player_Action_8084D84C != this->actionFunc) &&
                  (Player_Action_8084DAB4 != this->actionFunc) && (Player_Action_8084DC48 != this->actionFunc) &&
-                 (Player_Action_8084E1EC != this->actionFunc) && (Player_Action_8084D7C4 != this->actionFunc))) {
+                 (Player_Action_8084E1EC != this->actionFunc) && (Player_Action_8084D7C4 != this->actionFunc)
+#ifdef COMBO_BUILD
+                 && (Combo_Player_Action_ZoraSwim != this->actionFunc) // ComboShip: Zora Link's fast swim (MM's list)
+#endif
+                 )) {
                 func_8083D36C(play, this);
                 return;
             }
@@ -12491,6 +12512,300 @@ s32 Combo_Player_DrawGoronBall(PlayState* play, Player* this) {
 }
 #endif
 
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks): Zora Link's fast swim (MM Player_Action_56). Swimming, A held rolls him into it
+// (pz_waterroll, then pz_fishswim) and he swims on while it's held: the stick's up and down tilts him up and down
+// (MM's: up swims up), its sideways turns him, rolling his body (and spins him all the way round, pushed hard). Near
+// the surface he stays just under it, unless steering steeply up: then he leaps out (MM Player_Action_28), flying in
+// an arc as he swims and diving back into the fast swim, or landing in a roll (hurt, diving steeply onto ground).
+// Letting go of A, he slows into the swim's idle (pz_swimtowait). His tilt is OOT's swim pitch (unk_6C2, MM unk_AAA,
+// drawn already); his roll is MM's unk_B86[1] (drawn by z_player_lib.c). MM's own fields kept here.
+#define COMBO_MM_SE_PL_ZORA_SWIM_DASH 0x8EC
+#define COMBO_MM_SE_PL_ZORA_SWIM_LV 0x8ED
+#define COMBO_MM_SE_PL_ZORA_SWIM_ROLL 0x8EE
+
+typedef struct {
+    f32 speed;     // MM unk_B48
+    s16 roll;      // MM unk_B86[1]
+    s16 rollSpeed; // MM unk_B8A
+    s8 floorBump;  // MM unk_B8C: frames he can't steer down after bouncing off the bottom
+    u8 ending;     // MM unk_B86[0]: slowing into the swim's idle
+    u8 active;     // MM PLAYER_STATE3_8000
+    u8 looping;    // MM's swim sound playing
+} ComboZoraSwim;
+
+static ComboZoraSwim sComboZoraSwim;
+
+void Combo_Player_Action_ZoraSwim(Player* this, PlayState* play);
+void Combo_Player_Action_ZoraLeap(Player* this, PlayState* play);
+void func_8084B000(Player* this); // OOT's swimming buoyancy (MM func_808475B4), defined further down
+
+static void Combo_ZoraSwim_StopLoop(void) {
+    if (sComboZoraSwim.looping) {
+        sComboZoraSwim.looping = false;
+        Combo_MmSfx_StopById(COMBO_MM_SE_PL_ZORA_SWIM_LV);
+    }
+}
+
+// Anything but the swim or its leap ends it (MM Player_SetAction's state flags).
+static void Combo_Player_ZoraSwimReset(Player* this, PlayerActionFunc next) {
+    if ((next != Combo_Player_Action_ZoraSwim) && (next != Combo_Player_Action_ZoraLeap)) {
+        Combo_ZoraSwim_StopLoop();
+        sComboZoraSwim.active = false;
+        sComboZoraSwim.roll = 0;
+        sComboZoraSwim.rollSpeed = 0;
+    }
+}
+
+// z_player_lib.c: his body's roll and its speed while the swim is on.
+int Combo_Player_ZoraSwimRoll(Player* this, s16* roll, s16* rollSpeed) {
+    if (!Combo_IsZora(this) || !sComboZoraSwim.active) {
+        return false;
+    }
+    *roll = sComboZoraSwim.roll;
+    *rollSpeed = sComboZoraSwim.rollSpeed;
+    return true;
+}
+
+// z_player_lib.c's fins: 0 the roll in, 1 the swim, 2 slowing out.
+void* Combo_Player_ZoraSwimAnim(s32 which) {
+    return (which == 0)   ? (void*)sComboZoraAnim_pz_waterroll
+           : (which == 1) ? (void*)sComboZoraAnim_pz_fishswim
+                          : (void*)sComboZoraAnim_pz_swimtowait;
+}
+
+// MM func_8083B850
+static void Combo_Player_ZoraSwimEnter(PlayState* play, Player* this) {
+    f32 speed = sqrtf(SQ(this->linearVelocity) + SQ(this->actor.velocity.y));
+
+    Player_SetupAction(play, this, Combo_Player_Action_ZoraSwim, 0);
+    sComboZoraSwim.speed = speed;
+}
+
+// MM func_80850734: A held (not diving) rolls him into the swim.
+static s32 Combo_Player_ZoraSwimStart(PlayState* play, Player* this) {
+    LinkAnimationHeader* roll = (LinkAnimationHeader*)sComboZoraAnim_pz_waterroll;
+
+    if (!Combo_IsZora(this) || (this->currentBoots == PLAYER_BOOTS_IRON) ||
+        !CHECK_BTN_ALL(sControlInput->cur.button, BTN_A)) {
+        return false;
+    }
+    Combo_Player_ZoraSwimEnter(play, this);
+    this->stateFlags2 |= PLAYER_STATE2_UNDERWATER;
+    LinkAnimation_Change(play, &this->skelAnime, roll, PLAYER_ANIM_ADJUSTED_SPEED, 4.0f, Animation_GetLastFrame(roll),
+                         ANIMMODE_ONCE, -6.0f);
+    this->av2.actionVar2 = 5;
+    sComboZoraSwim.ending = false;
+    sComboZoraSwim.speed = this->linearVelocity;
+    this->actor.velocity.y = 0.0f;
+    Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_ZORA_SWIM_DASH, true);
+    return true;
+}
+
+// MM func_8083B930: back in the water from his leap he swims on; a running jump in starts the swim (pz_fishswim).
+static s32 Combo_Player_ZoraSwimEnterWater(PlayState* play, Player* this) {
+    if (!Combo_IsZora(this)) {
+        return false;
+    }
+    if (Combo_Player_Action_ZoraLeap == this->actionFunc) {
+        Combo_Player_ZoraSwimEnter(play, this);
+    } else if (Player_Action_80844A44 == this->actionFunc) {
+        Combo_Player_ZoraSwimEnter(play, this);
+        Player_AnimPlayLoopAdjusted(play, this, (LinkAnimationHeader*)sComboZoraAnim_pz_fishswim);
+    } else {
+        return false;
+    }
+    sComboZoraSwim.active = true;
+    sComboZoraSwim.ending = false;
+    return true;
+}
+
+// MM func_80850BF8: speeding up or slowing to the target, the stick's sideways turning him.
+static void Combo_ZoraSwim_Steer(Player* this, f32 speedTarget) {
+    s8 stickX = sControlInput->rel.stick_x;
+    s16 turn;
+
+    Math_AsymStepToF(&sComboZoraSwim.speed, speedTarget, 1.0f, (fabsf(sComboZoraSwim.speed) * 0.01f) + 0.4f);
+    turn = (s16)(((stickX >= 0) ? 1 : -1) * (1.0f - Math_CosS(stickX * 0x10E)) * -1100.0f);
+    this->yaw += CLAMP(turn, -0x1F40, 0x1F40);
+}
+
+// MM func_80850BA8: his speed along his tilt.
+static void Combo_ZoraSwim_Velocity(Player* this) {
+    this->linearVelocity = Math_CosS(this->unk_6C2) * sComboZoraSwim.speed;
+    this->actor.velocity.y = -Math_SinS(this->unk_6C2) * sComboZoraSwim.speed;
+}
+
+// MM func_80850D20: silt off the bottom.
+static void Combo_ZoraSwim_Silt(PlayState* play, Player* this) {
+    Actor_SpawnFloorDustRing(play, &this->actor, &this->actor.world.pos, 12.0f, 0, 1.0f, 160, 20, true);
+}
+
+// MM func_8083B3B4 (its surfacing half, which is all of it for Zora Link): near the surface steering steeply up, he
+// leaps out swimming, or (no longer swimming fast) surfaces as OOT does.
+static s32 Combo_ZoraSwim_Surface(PlayState* play, Player* this) {
+    if (!(this->stateFlags2 & PLAYER_STATE2_UNDERWATER) || (this->unk_6C2 >= -0x1555) ||
+        ((this->actor.yDistToWater - this->actor.velocity.y) >= this->ageProperties->unk_30)) {
+        return false;
+    }
+    this->stateFlags2 &= ~PLAYER_STATE2_UNDERWATER;
+    func_80832340(play, this);
+    func_8083CFA8(play, this, this->actor.velocity.y, 500);
+    if (sComboZoraSwim.active) {
+        s16 roll = sComboZoraSwim.roll;
+        f32 speed = CLAMP_MAX(sComboZoraSwim.speed * 1.5f, 13.5f);
+
+        Player_SetupAction(play, this, Combo_Player_Action_ZoraLeap, 1);
+        sComboZoraSwim.roll = roll;
+        this->stateFlags1 &= ~PLAYER_STATE1_IN_WATER;
+        this->linearVelocity = Math_CosS(this->unk_6C2) * speed;
+        this->actor.velocity.y = -Math_SinS(this->unk_6C2) * speed;
+        Player_PlaySfx(this, NA_SE_EV_JUMP_OUT_WATER);
+        return true;
+    }
+    Player_PlaySfx(this, NA_SE_PL_FACE_UP);
+    Player_SetupAction(play, this, Player_Action_8084E1EC, 1);
+    this->av2.actionVar2 = 2;
+    Player_AnimChangeOnceMorph(play, this, &gPlayerAnim_link_swimer_swim_deep_end);
+    return true;
+}
+
+// MM Player_Action_56
+void Combo_Player_Action_ZoraSwim(Player* this, PlayState* play) {
+    ComboZoraSwim* swim = &sComboZoraSwim;
+    s8 stickX = sControlInput->rel.stick_x;
+    s8 stickY = -sControlInput->rel.stick_y; // MM: up on the stick swims up
+    f32 speedTarget = 0.0f;
+    s16 yawTarget;
+    s32 held = CHECK_BTN_ALL(sControlInput->cur.button, BTN_A) && (this->currentBoots != PLAYER_BOOTS_IRON);
+    s32 loop = false;
+
+    this->stateFlags2 |= PLAYER_STATE2_DISABLE_ROTATION_Z_TARGET;
+    func_8084B000(this);
+
+    if (Player_TryActionHandlerList(play, this, sActionHandlerList11, false) || Combo_ZoraSwim_Surface(play, this)) {
+        Combo_ZoraSwim_StopLoop();
+        return;
+    }
+
+    if (this->av2.actionVar2 != 0) { // rolling into it
+        if (!held) {
+            swim->ending = true;
+        }
+        if (LinkAnimation_Update(play, &this->skelAnime) && (DECR(this->av2.actionVar2) == 0)) {
+            if (swim->ending) {
+                swim->active = false;
+                Player_AnimPlayOnceAdjusted(play, this, (LinkAnimationHeader*)sComboZoraAnim_pz_swimtowait);
+            } else {
+                Player_AnimPlayLoopAdjusted(play, this, (LinkAnimationHeader*)sComboZoraAnim_pz_fishswim);
+            }
+        } else {
+            Player_GetMovementSpeedAndYaw(this, &speedTarget, &yawTarget, SPEED_MODE_LINEAR, play);
+            Math_ScaledStepToS(&this->yaw, yawTarget, 0x640);
+            if (this->skelAnime.curFrame >= 13.0f) {
+                speedTarget = 12.0f;
+                if (LinkAnimation_OnFrame(&this->skelAnime, 13.0f)) {
+                    swim->speed = 16.0f;
+                }
+                swim->active = true;
+            } else {
+                speedTarget = 0.0f;
+            }
+        }
+        Math_SmoothStepToS(&swim->roll, stickX * 0xC8, 0xA, 0x3E8, 0x64);
+    } else if (!swim->ending) { // swimming
+        s16 pitchTarget;
+        s16 rollTarget;
+
+        LinkAnimation_Update(play, &this->skelAnime);
+        if (!held) {
+            swim->active = false;
+            Player_AnimPlayOnceAdjusted(play, this, (LinkAnimationHeader*)sComboZoraAnim_pz_swimtowait);
+            swim->ending = true;
+        } else {
+            speedTarget = 9.0f;
+            loop = true;
+        }
+
+        pitchTarget = stickY * 0xC8;
+        if (swim->floorBump != 0) {
+            swim->floorBump--;
+            pitchTarget = CLAMP_MAX(pitchTarget, (s16)(this->floorPitch - 0xFA0));
+        }
+        if ((this->unk_6C2 >= -0x1555) && (this->actor.yDistToWater < (this->ageProperties->unk_24 + 10.0f))) {
+            pitchTarget = CLAMP_MIN(pitchTarget, 0x7D0); // just under the surface
+        }
+        Math_SmoothStepToS(&this->unk_6C2, pitchTarget, 4, 0xFA0, 0x190);
+
+        rollTarget = stickX * 0x64;
+        if (Math_ScaledStepToS(&swim->rollSpeed, rollTarget, 0x384) && (rollTarget == 0)) {
+            Math_SmoothStepToS(&swim->roll, 0, 4, 0x5DC, 0x64);
+        } else {
+            s16 prevRoll = swim->roll;
+            s16 upsideDown = (swim->rollSpeed < 0) ? -0x3A98 : 0x3A98;
+
+            swim->roll += swim->rollSpeed;
+            if ((ABS(swim->rollSpeed) > 0xFA0) &&
+                ((((prevRoll + swim->rollSpeed) - upsideDown) * (prevRoll - upsideDown)) <= 0)) {
+                Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_ZORA_SWIM_ROLL, true);
+            }
+        }
+        if (sYDistToFloor < 20.0f) {
+            Combo_ZoraSwim_Silt(play, this);
+        }
+    } else { // slowing into the swim's idle; A again rolls him back into it
+        Math_SmoothStepToS(&swim->roll, 0, 4, 0xFA0, 0x190);
+        if ((this->skelAnime.curFrame <= 5.0f) || !Combo_Player_ZoraSwimStart(play, this)) {
+            if (LinkAnimation_Update(play, &this->skelAnime)) {
+                func_80838F18(play, this);
+                return;
+            }
+        }
+    }
+
+    if (loop) {
+        swim->looping = true;
+        Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_ZORA_SWIM_LV, true);
+    } else {
+        Combo_ZoraSwim_StopLoop();
+    }
+
+    // Bouncing off the bottom
+    if ((swim->floorBump < 8) && (this->actor.bgCheckFlags & BGCHECKFLAG_GROUND)) {
+        this->unk_6C2 += (s16)((-this->floorPitch - this->unk_6C2) * 2);
+        swim->floorBump = 15;
+        Combo_ZoraSwim_Silt(play, this);
+        Player_PlaySfx(this, NA_SE_PL_BODY_BOUND);
+    }
+
+    Combo_ZoraSwim_Steer(this, speedTarget);
+    Combo_ZoraSwim_Velocity(this);
+}
+
+// MM Player_Action_28: out of the water, his swim flies on in an arc.
+void Combo_Player_Action_ZoraLeap(Player* this, PlayState* play) {
+    this->stateFlags2 |= PLAYER_STATE2_DISABLE_ROTATION_Z_TARGET;
+
+    if (LinkAnimation_Update(play, &this->skelAnime)) {
+        Player_AnimPlayLoopAdjusted(play, this, (LinkAnimationHeader*)sComboZoraAnim_pz_fishswim);
+    }
+    Math_SmoothStepToS(&sComboZoraSwim.roll, 0, 6, 0x7D0, 0x190);
+
+    if (this->actor.bgCheckFlags & BGCHECKFLAG_GROUND) {
+        if (this->unk_6C2 > 0x36B0) { // nose down onto the ground: hurt
+            this->actor.colChkInfo.damage = 0x10;
+            func_80837C0C(play, this, PLAYER_HIT_RESPONSE_KNOCKBACK_LARGE, 4.0f, 5.0f, this->actor.shape.rot.y, 20);
+        } else {
+            Player_SetupRoll(this, play);
+        }
+        this->unk_6C2 = 0;
+    } else {
+        this->actor.gravity = -1.0f;
+        this->unk_6C2 = Combo_Atan2S_XY(this->linearVelocity, -this->actor.velocity.y);
+    }
+}
+#endif
+
 void Player_Action_Roll(Player* this, PlayState* play) {
     Actor* ocCollidedActor;
     s32 interruptResult;
@@ -13893,6 +14208,11 @@ void Player_UpdateInterface(PlayState* play, Player* this) {
                     doAction = sDiveNumberDoActions[sp24];
                 } else if (sp1C && !(this->stateFlags2 & PLAYER_STATE2_UNDERWATER)) {
                     doAction = DO_ACTION_DIVE;
+#ifdef COMBO_BUILD
+                    if (Combo_IsZora(this)) {
+                        doAction = COMBO_DO_ACTION_MM_SWIM; // ComboShip: Zora Link's A is his fast swim (MM)
+                    }
+#endif
                 } else if (!sp1C && (!(this->stateFlags1 & PLAYER_STATE1_SHIELDING) || Player_IsZTargeting(this) ||
                                      !Player_IsChildWithHylianShield(this))) {
                     if ((!(this->stateFlags1 & PLAYER_STATE1_CLIMBING_LEDGE) &&
@@ -16742,7 +17062,11 @@ void Player_Action_8084D610(Player* this, PlayState* play) {
     func_8084B000(this);
 
     if (!Player_IsTalking(play) && !Player_TryActionHandlerList(play, this, sActionHandlerList11, true) &&
-        !func_8083D12C(play, this, sControlInput)) {
+        !func_8083D12C(play, this, sControlInput)
+#ifdef COMBO_BUILD
+        && !Combo_Player_ZoraSwimStart(play, this) // ComboShip: Zora Link's A (MM func_80850734)
+#endif
+    ) {
         if (this->unk_6AD != 1) {
             this->unk_6AD = 0;
         }
@@ -16801,7 +17125,11 @@ void Player_Action_8084D84C(Player* this, PlayState* play) {
     func_8084B000(this);
 
     if (!Player_TryActionHandlerList(play, this, sActionHandlerList11, true) &&
-        !func_8083D12C(play, this, sControlInput)) {
+        !func_8083D12C(play, this, sControlInput)
+#ifdef COMBO_BUILD
+        && !Combo_Player_ZoraSwimStart(play, this)
+#endif
+    ) {
         Player_GetMovementSpeedAndYaw(this, &sp34, &sp32, SPEED_MODE_LINEAR, play);
 
         temp = this->actor.shape.rot.y - sp32;
@@ -16861,7 +17189,11 @@ void Player_Action_8084DAB4(Player* this, PlayState* play) {
     func_8084B000(this);
 
     if (!Player_TryActionHandlerList(play, this, sActionHandlerList11, true) &&
-        !func_8083D12C(play, this, sControlInput)) {
+        !func_8083D12C(play, this, sControlInput)
+#ifdef COMBO_BUILD
+        && !Combo_Player_ZoraSwimStart(play, this)
+#endif
+    ) {
         Player_GetMovementSpeedAndYaw(this, &sp2C, &sp2A, SPEED_MODE_LINEAR, play);
 
         if (sp2C == 0.0f) {
@@ -17104,6 +17436,13 @@ s32 func_8084DFF4(PlayState* play, Player* this) {
 
 void Player_Action_8084E1EC(Player* this, PlayState* play) {
     this->stateFlags2 |= PLAYER_STATE2_DISABLE_ROTATION_Z_TARGET;
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): Zora Link's A swims off from his first breath on (MM Player_Action_60)
+    if (!(this->stateFlags1 & PLAYER_STATE1_GETTING_ITEM) && (this->skelAnime.curFrame > 1.0f) &&
+        Combo_Player_ZoraSwimStart(play, this)) {
+        return;
+    }
+#endif
 
     if (LinkAnimation_Update(play, &this->skelAnime)) {
         if (!(this->stateFlags1 & PLAYER_STATE1_GETTING_ITEM) || func_8084DFF4(play, this)) {
