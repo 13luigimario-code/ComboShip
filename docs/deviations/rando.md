@@ -4195,3 +4195,17 @@ x3 or x4). Fierce Deity Link's sword hits with the swords' flag, so its multipli
   effect do; it still hits switches and anything that isn't an enemy.
 - Bosses that judge what hit them themselves (Gohma, King Dodongo, Phantom Ganon, Volvagia, Morpha, Twinrova,
   Ganondorf, Ganon) still see the Biggoron's Sword and a Master Sword spin attack.
+
+## Transformation masks in Ocarina of Time, stage 6a: logic, Goron Link's heat and strength (2026-12-16)
+
+With the Goron Mask (`RG_COMBO_MASK_GORON`), logic counts what Goron Link does:
+
+- **Heat:** the mask stands in for the Goron Tunic (`CanUse(RG_GORON_TUNIC)`, so `FireTimer()` too): no heat timer
+  for Goron Link, and lava floors don't hurt him. Where logic also needs an item in the heat (the Hookshot in the Fire
+  Temple, say), he turns human for it: OOT then starts its heat timer afresh (health / 2 seconds) and stops it when he
+  changes back, so each such moment has the tunic-less timer, far more than an item's use.
+- **Strength:** it stands in for the Goron's Bracelet (`HasItem(RG_GORONS_BRACELET)`: bomb flowers, rocks, the
+  bracelet's blocks) and the Silver Gauntlets (`CanUse(RG_SILVER_GAUNTLETS)`: silver rocks and blocks), at either age
+  (`Player_GetStrength`, also behind OOT's pushable blocks). Not the Golden Gauntlets.
+- The few places that take the tunic as an alternative to taking damage (Shadow Temple's spike floors, MQ Dodongo's
+  Cavern's lava room boulders, the Thieves' Hideout soup) accept the mask too; each also accepts taking the damage.
