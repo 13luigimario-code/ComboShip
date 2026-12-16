@@ -37,7 +37,11 @@ void Entrance::SetCondition(ConditionFn newCondition) {
 bool Entrance::GetConditionsMet() const {
     auto ctx = Rando::Context::GetInstance();
     if (ctx->GetOption(RSK_NO_LOGIC).Is(RO_GENERIC_OFF)) {
+#ifdef COMBO_BUILD
+        return logic->ComboEvalWithForms(condition_function); // ComboShip: or as a form
+#else
         return condition_function();
+#endif
     }
     return true;
 }
@@ -220,8 +224,7 @@ void Entrance::BindTwoWay(Entrance* otherEntrance) {
 }
 
 Entrance* Entrance::GetNewTarget() {
-    RegionTable(RR_ROOT)->AddExit(
-        RR_ROOT, connectedRegion, [] { return true; }, "true");
+    RegionTable(RR_ROOT)->AddExit(RR_ROOT, connectedRegion, [] { return true; }, "true");
     Entrance* targetEntrance = RegionTable(RR_ROOT)->GetExit(connectedRegion);
     targetEntrance->SetReplacement(this);
     targetEntrance->SetName(RegionTable(RR_ROOT)->regionName + " -> " + GetConnectedRegion()->regionName);

@@ -1,4 +1,5 @@
-﻿#include "soh/OTRGlobals.h"
+﻿#include "soh/Enhancements/combo/ComboTransform.h"
+#include "soh/OTRGlobals.h"
 
 #include <ship/window/Window.h>
 
@@ -2960,6 +2961,10 @@ f32 triforcePieceScale;
 void RandomizerOnPlayerUpdateHandler() {
     if ((GET_PLAYER(gPlayState)->stateFlags1 & PLAYER_STATE1_IN_WATER) && !Flags_GetRandomizerInf(RAND_INF_CAN_SWIM) &&
         CUR_EQUIP_VALUE(EQUIP_TYPE_BOOTS) != EQUIP_VALUE_BOOTS_IRON &&
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): Zora Link swims without the swimming item (logic counts him).
+        !(Combo_Transform_IsTransformed(GET_PLAYER(gPlayState)) && (Combo_Transform_Form() == COMBO_FORM_ZORA)) &&
+#endif
         gPlayState->transitionTrigger == TRANS_TRIGGER_OFF) {
         // if you void out in water temple without swim you get instantly kicked out to prevent softlocks
         if (gPlayState->sceneNum == SCENE_WATER_TEMPLE) {

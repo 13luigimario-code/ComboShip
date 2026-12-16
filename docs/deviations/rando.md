@@ -4209,3 +4209,25 @@ With the Goron Mask (`RG_COMBO_MASK_GORON`), logic counts what Goron Link does:
   (`Player_GetStrength`, also behind OOT's pushable blocks). Not the Golden Gauntlets.
 - The few places that take the tunic as an alternative to taking damage (Shadow Temple's spike floors, MQ Dodongo's
   Cavern's lava room boulders, the Thieves' Hideout soup) accept the mask too; each also accepts taking the damage.
+
+## Transformation masks in Ocarina of Time, stage 6b: logic, the forms' own pass, and Zora Link underwater (2026-12-16)
+
+**Evaluating as a form.** Some form abilities can't be mixed with Link's items in one go: Zora Link sinking to the
+bottom of the Water Temple can't fire the Hookshot there. So every logic condition (events, locations, entrances) that
+fails as human Link is evaluated again as each form whose mask Link can use (`Logic::ComboEvalWithForms`). In that pass
+`CanUse` answers only what the form can do (`Logic::ComboFormCanUse`): its own abilities, plus what every form does as
+Link does (its instrument for the ocarina's songs, bottles, changing masks), and none of Link's swords, shields, tools,
+boots or spells. No form crawls; Goron and Deku Link don't climb, Zora Link does. A condition that passes as human Link
+isn't evaluated again, so this costs time only where it can matter.
+
+**Zora Link underwater:**
+
+- **Swimming:** as Zora Link, `HasItem(RG_BRONZE_SCALE)` ("can swim", for the swim shuffle) is true; in-game, the swim
+  shuffle no longer voids Zora Link out of water he can't swim in without the item. Deku and Goron Link can't swim in
+  their pass.
+- **Diving:** as Zora Link, the scales (`HasItem(RG_SILVER_SCALE)`, `RG_GOLDEN_SCALE`) and the Iron Boots
+  (`CanUse(RG_IRON_BOOTS)`, which OOT's logic only ever needs in water) are true: his B dive takes him to the bottom
+  and holds him there as the boots do, and he swims back up.
+- **No drowning:** the Zora Tunic (`CanUse(RG_ZORA_TUNIC)`, so `WaterTimer()`) is true as Zora Link, and also as human
+  Link with the mask: turning human underwater (in Iron Boots), he gets OOT's underwater timer afresh, as with no
+  tunic, and it stops when he changes back.

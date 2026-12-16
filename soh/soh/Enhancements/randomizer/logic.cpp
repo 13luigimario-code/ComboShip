@@ -31,6 +31,21 @@ extern "C" int gComboOracleCrossIn;
 namespace Rando {
 
 bool Logic::HasItem(RandomizerGet itemName) {
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): as a form (ComboEvalWithForms), swimming and diving are the form's: Zora Link
+    // swims and dives to any depth (his B dive), Deku and Goron Link can't swim (Deku Link hops off water, Goron Link
+    // sinks), Fierce Deity Link swims as Link.
+    if ((ComboFormMask != RG_NONE) && (ComboFormMask != RG_COMBO_MASK_FIERCE_DEITY)) {
+        switch (itemName) {
+            case RG_BRONZE_SCALE:
+            case RG_SILVER_SCALE:
+            case RG_GOLDEN_SCALE:
+                return ComboFormMask == RG_COMBO_MASK_ZORA;
+            default:
+                break;
+        }
+    }
+#endif
     switch (itemName) {
         case RG_FAIRY_OCARINA:
             return CheckInventory(ITEM_OCARINA_FAIRY, false);
@@ -578,12 +593,21 @@ bool Logic::BAllowed() {
 // RANDOTODO catch magic items explicitly and add an assert on miss.
 bool Logic::CanUse(RandomizerGet itemName) {
 #ifdef COMBO_BUILD
-    // ComboShip (transformation masks): what a form stands in for.
+    if (ComboFormMask != RG_NONE) {
+        return ComboFormCanUse(itemName); // evaluating as a form (ComboEvalWithForms)
+    }
+    // ComboShip (transformation masks): what a form stands in for, even with human items in the same condition.
     switch (itemName) {
         case RG_GORON_TUNIC:      // Goron Link takes the heat (no heat timer, lava floors don't hurt him); turning
                                   // human for an item, he gets OOT's full heat timer each time, as with no tunic
         case RG_SILVER_GAUNTLETS: // and has the Silver Gauntlets' strength at any age (Player_GetStrength)
             if (CanUse(RG_COMBO_MASK_GORON)) {
+                return true;
+            }
+            break;
+        case RG_ZORA_TUNIC: // Zora Link never drowns; turning human underwater (in Iron Boots), he gets OOT's full
+                            // underwater timer each time, as with no tunic
+            if (CanUse(RG_COMBO_MASK_ZORA)) {
                 return true;
             }
             break;
@@ -3439,4 +3463,89 @@ void Logic::Reset(bool resetSaveContext /*= true*/) {
 
     StopPerformanceTimer(PT_LOGIC_RESET);
 }
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks): see logic.h. A condition that passes as human Link is never evaluated again.
+bool Logic::ComboEvalWithForms(bool (*condition)()) {
+    // The forms a condition is tried as, in order (their masks).
+    static const RandomizerGet sForms[] = { RG_COMBO_MASK_ZORA };
+
+    if (condition()) {
+        return true;
+    }
+    if (ComboFormMask != RG_NONE) {
+        return false; // already evaluating as a form
+    }
+    for (RandomizerGet mask : sForms) {
+        bool met;
+
+        if (!CanUse(mask)) {
+            continue;
+        }
+        ComboFormMask = mask;
+        met = condition();
+        ComboFormMask = RG_NONE;
+        if (met) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// What a form can use, evaluated as it (ComboEvalWithForms): its own abilities, and the few things every form does
+// as Link does (play its instrument for the ocarina's songs, use bottles, change masks). Nothing else of Link's: no
+// swords, shields, tools, boots or spells. No form crawls; Zora Link climbs as Link does.
+bool Logic::ComboFormCanUse(RandomizerGet itemName) {
+    const RandomizerGet form = ComboFormMask;
+    bool human;
+
+    switch (itemName) {
+        // Zora Link: never drowns, and his B dive takes him to the bottom and holds him there as the Iron Boots do
+        // (in water, which is where logic wants the boots).
+        case RG_ZORA_TUNIC:
+        case RG_IRON_BOOTS:
+            return form == RG_COMBO_MASK_ZORA;
+        case RG_CLIMB:
+        // What every form uses as Link does.
+        case RG_FAIRY_OCARINA:
+        case RG_OCARINA_OF_TIME:
+        case RG_ZELDAS_LULLABY:
+        case RG_EPONAS_SONG:
+        case RG_PRELUDE_OF_LIGHT:
+        case RG_SARIAS_SONG:
+        case RG_SUNS_SONG:
+        case RG_SONG_OF_TIME:
+        case RG_BOLERO_OF_FIRE:
+        case RG_REQUIEM_OF_SPIRIT:
+        case RG_SONG_OF_STORMS:
+        case RG_MINUET_OF_FOREST:
+        case RG_SERENADE_OF_WATER:
+        case RG_NOCTURNE_OF_SHADOW:
+        case RG_EMPTY_BOTTLE:
+        case RG_BOTTLE_WITH_BIG_POE:
+        case RG_BOTTLE_WITH_BLUE_FIRE:
+        case RG_BOTTLE_WITH_BLUE_POTION:
+        case RG_BOTTLE_WITH_BUGS:
+        case RG_BOTTLE_WITH_FAIRY:
+        case RG_BOTTLE_WITH_FISH:
+        case RG_BOTTLE_WITH_GREEN_POTION:
+        case RG_BOTTLE_WITH_MILK:
+        case RG_BOTTLE_WITH_POE:
+        case RG_BOTTLE_WITH_RED_POTION:
+        case RG_RUTOS_LETTER:
+        case RG_COMBO_MASK_DEKU:
+        case RG_COMBO_MASK_GORON:
+        case RG_COMBO_MASK_ZORA:
+            if ((itemName == RG_CLIMB) && (form != RG_COMBO_MASK_ZORA)) {
+                return false;
+            }
+            ComboFormMask = RG_NONE;
+            human = CanUse(itemName);
+            ComboFormMask = form;
+            return human;
+        default:
+            return false;
+    }
+}
+#endif
+
 } // namespace Rando

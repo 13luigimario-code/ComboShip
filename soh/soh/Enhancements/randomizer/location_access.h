@@ -21,8 +21,7 @@ extern std::shared_ptr<Rando::Logic> logic;
 class Region;
 
 #define EVENT_ACCESS(event, condition) \
-    EventAccess(                       \
-        event, #event, [] { return condition; }, CleanConditionString(#condition))
+    EventAccess(event, #event, [] { return condition; }, CleanConditionString(#condition))
 
 class EventAccess {
   public:
@@ -34,7 +33,11 @@ class EventAccess {
     bool ConditionsMet() const {
         auto ctx = Rando::Context::GetInstance();
         if (ctx->GetOption(RSK_NO_LOGIC).Is(RO_GENERIC_OFF)) {
+#ifdef COMBO_BUILD
+            return logic->ComboEvalWithForms(condition_function); // ComboShip: or as a form
+#else
             return condition_function();
+#endif
         }
         return true;
     }
@@ -66,9 +69,7 @@ class EventAccess {
 
 std::string CleanConditionString(std::string condition);
 
-#define LOCATION(check, condition) \
-    LocationAccess(                \
-        check, [] { return condition; }, CleanConditionString(#condition))
+#define LOCATION(check, condition) LocationAccess(check, [] { return condition; }, CleanConditionString(#condition))
 
 // this class is meant to hold an item location with a boolean function to determine its accessibility from a specific
 // area
@@ -85,7 +86,11 @@ class LocationAccess {
     bool GetConditionsMet() const {
         auto ctx = Rando::Context::GetInstance();
         if (ctx->GetOption(RSK_NO_LOGIC).Is(RO_GENERIC_OFF)) {
+#ifdef COMBO_BUILD
+            return logic->ComboEvalWithForms(condition_function); // ComboShip: or as a form
+#else
             return condition_function();
+#endif
         }
         return true;
     }
