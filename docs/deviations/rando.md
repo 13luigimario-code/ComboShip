@@ -3875,8 +3875,9 @@ He keeps the sidehops and backflips (MM gives them to him too).
 ## Transformation masks in Ocarina of Time: Goron Link's strength (2026-12-15)
 
 Goron Link has a Goron's strength, as in MM (where he lifts big rocks and powder kegs without gauntlets): OOT's Silver
-Gauntlets' (whose silver rocks are MM's big rocks), or human Link's gauntlets if those are stronger (the Golden
-Gauntlets). With it he lifts bomb flowers and silver rocks.
+Gauntlets' (whose silver rocks are MM's big rocks), or the gauntlets' if those are stronger (the Golden Gauntlets). With
+it he lifts bomb flowers and silver rocks. He has no age, so the Golden Gauntlets count at either age (2026-12-16:
+before, child Link's gauntlets only counted as a bracelet, leaving a child Goron Link at Silver strength).
 
 ## Transformation masks in Ocarina of Time: Goron Link's damage (2026-12-15)
 
@@ -3896,6 +3897,26 @@ the slash's effect, or nothing where MM's is 0:
 | Octorok, Poe, Poe Sisters, Skulltula, Tektite | 1 | 0 | 1 | 0 |
 | Armos, Bubble, Guay, Mad Scrub, Keese, Floormaster, Peahat, ReDead, Wallmaster, Leever, Lizalfos | 1 | 0 | 1 | 1 |
 | Shell Blade, Beamos | 0 | 0 | 0 | 0 |
+
+**Bosses, minibosses and OOT-only enemies (2026-12-16).** Those without an MM counterpart take their nearest MM
+equivalent's numbers. Where there's none, they take MM's bosses' (Odolwa, Goht and Majora all take 1, 0, 1, 1) or MM's
+usual small-enemy values (Bad Bat, Real Bombchu, Hiploop, Takkuri: also 1, 0, 1, 1):
+
+| Enemy (MM equivalent) | Punch | Plain roll | Spiked roll | Ground pound |
+| --- | --- | --- | --- | --- |
+| Bongo Bongo, Barinade, Big Octo (MM's bosses) | 1 | 0 | 1 | 1 |
+| Stalfos (Garo), Dark Link (Garo Master), Dead Hand (ReDead) | 1 | 0 | 1 | 1 |
+| Gerudo fighter (Gerudo pirate), Big Poe and field Poes (Big Poe), Cursed Skulltula (Skulltula) | 1 | 0 | 1 | 0 |
+| Flare Dancer and its core (Fire Wizrobe) | 1 | 0 | 0 | 3 |
+| Biri, Bari (Chuchu: blunt hits bounce off the jelly) | 0 | 0 | 1 | 0 |
+| Dead Hand's hands (Dexihand) | 0 | 0 | 0 | 0 |
+| Shabom, Baby Dodongo, Torch Slug, Stingers, Moblins, Spike, Electric Tailpasaran, Skull Kid (MM's usual) | 1 | 0 | 1 | 1 |
+
+MM's numbers are in Kokiri Sword hits. Enemies child Link never meets (Freezard, Red Bubble, Torch Slug, Spike) have 0
+for the Kokiri Sword, so there the unit is half the Master Sword's, with its effect. Before, Goron Link couldn't hurt
+Freezards or Red Bubbles. Anubis keeps OOT's rules (only fire hurts it). Bosses that check what hit them themselves
+(Gohma, King Dodongo, Phantom Ganon, Volvagia, Morpha, Twinrova, Ganondorf, Ganon) still treat his attacks as the
+hammer's.
 
 Elsewhere his punch and spiked roll keep hitting as the Megaton Hammer's swing, his pound as its jump attack, and his
 plain roll bumps. The Razor and Gilded Swords' damage doesn't carry over to his roll.
