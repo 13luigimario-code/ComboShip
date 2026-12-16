@@ -7593,6 +7593,41 @@ static void Combo_Deku_DeepWater(PlayState* play, Player* this) {
         play->haltAllActors = true;
     }
 }
+
+// ComboShip (transformation masks): Goron Link can't swim (MM func_8083BB4C). In water deeper than he can stand in he
+// goes down (MM func_80834140: the "swim down" animation, frames 0-84) and, 10 frames on, voids out back to where he
+// came in (MM Player_Action_77), as OOT's own void out does.
+static void Combo_Player_Action_GoronSink(Player* this, PlayState* play) {
+    this->stateFlags3 |= PLAYER_STATE3_MIDAIR; // OOT's fall action would take him otherwise (func_8083AA10)
+    LinkAnimation_Update(play, &this->skelAnime);
+    Player_DecelerateToZero(this);
+
+    if ((this->av2.actionVar2++ >= 9) && (play->transitionTrigger == TRANS_TRIGGER_OFF) &&
+        (play->transitionMode == TRANS_MODE_OFF)) {
+        if (GameInteractor_Should(VB_TRIGGER_VOIDOUT, true, this)) {
+            Play_TriggerVoidOut(play);
+        }
+        play->transitionType = TRANS_TYPE_FADE_BLACK_FAST;
+        Sfx_PlaySfxCentered(NA_SE_OC_ABYSS);
+    }
+}
+
+static void Combo_Goron_DeepWater(PlayState* play, Player* this) {
+    if (this->actionFunc == Combo_Player_Action_GoronSink) {
+        return;
+    }
+    Player_SetupAction(play, this, Combo_Player_Action_GoronSink, 0);
+    LinkAnimation_Change(play, &this->skelAnime, &gPlayerAnim_link_swimer_swim_down, 1.0f, 0.0f, 84.0f, ANIMMODE_ONCE,
+                         -6.0f);
+    this->linearVelocity = 0.0f;
+    // MM func_8083B8D0: the splash going in, and a cry if he fell from high up.
+    if (func_8083CFA8(play, this, this->actor.velocity.y, 500)) {
+        Player_PlaySfx(this, NA_SE_EV_DIVE_INTO_WATER);
+        if (this->fallDistance > 800) {
+            Player_PlayVoiceSfx(this, NA_SE_VO_LI_CLIMB_END);
+        }
+    }
+}
 #endif
 
 void func_8083D53C(PlayState* play, Player* this) {
@@ -7616,6 +7651,10 @@ void func_8083D53C(PlayState* play, Player* this) {
 #ifdef COMBO_BUILD
             if (Combo_IsDeku(this)) {
                 Combo_Deku_DeepWater(play, this);
+                return;
+            }
+            if (Combo_IsGoron(this)) {
+                Combo_Goron_DeepWater(play, this);
                 return;
             }
 #endif
