@@ -4041,3 +4041,16 @@ Zora Link guards with his fins on R, as in MM, where he guards as human Link doe
   electric attack, so it hits as a Deku Nut: a stun without damage, close to MM's barrier, which stuns most enemies
   without hurting them. MM's own barrier damage comes with Zora Link's damage table.
 
+
+## Transformation masks in Ocarina of Time: Zora Link's fast swim, polish (2026-12-16)
+
+- **Camera:** swimming fast in open water, the camera is MM's dash camera for it (MM `CAM_MODE_GORONDASH` in the
+  water setting, `sSetNormal3ModeGoronDashData`): close behind him, nearly level and wider (field of view 80). Leaping
+  out of the water, it's OOT's free-fall camera (MM `CAM_MODE_FREEFALL`). Water with a camera of its own (some
+  dungeon rooms) keeps it.
+- **Fin trails:** in the water, each of his swept-back swim fins leaves a pale blue trail for 8 frames (MM's sword
+  trails recolored by `Player_OverrideBlureColors(1, 8)`). OOT's player has only his sword's trail, so the fins get
+  two of their own. SoH's trail duration setting applies to them.
+- **Walls:** swimming fast head-on into a wall (or a tree, or a big crate), he bonks off it as MM's does
+  (`func_80840A30` in `Player_Action_56`): a quake, a rumble and the thud, then he drifts back at a fifth of his speed
+  (`link_swimer_swim_hit`, MM `Player_Action_61`) into the swim's idle.

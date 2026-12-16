@@ -2457,6 +2457,41 @@ static const ALIGN_ASSET(2) char sComboZoraSwimFinDLs[2][64] = {
     "__OTR__@mm:objects/object_link_zora/object_link_zora_DL_010978",
 };
 
+// MM func_80126BD0: in the water, each swim fin leaves a trail from its tip and base (D_801C0AC4 / D_801C0ADC, at the
+// fin's matrix) while it moves (func_80126440). A frame without the fin breaks its trail.
+static void Combo_Player_ZoraSwimFinTrail(PlayState* play, Player* this, s32 fin) {
+    static const Vec3f sTips[2] = { { 5400.0f, 1700.0f, 1800.0f }, { 5400.0f, 1700.0f, -1800.0f } };
+    static const Vec3f sBases[2] = { { 5250.0f, 570.0f, 2400.0f }, { 5250.0f, 570.0f, -2400.0f } };
+    static struct {
+        Vec3f tip;
+        Vec3f base;
+        u32 frame;
+        u8 active;
+    } sLast[2];
+    EffectBlure* trail = (EffectBlure*)Combo_Player_ZoraFinTrail(fin);
+    Vec3f tip;
+    Vec3f base;
+
+    if ((trail == NULL) || !(this->stateFlags1 & PLAYER_STATE1_IN_WATER)) {
+        return;
+    }
+    Matrix_MultVec3f(&sTips[fin], &tip);
+    Matrix_MultVec3f(&sBases[fin], &base);
+    if (sLast[fin].active && (sLast[fin].frame + 1 != play->gameplayFrames)) {
+        EffectBlure_AddSpace(trail);
+        sLast[fin].active = false;
+    }
+    if (!sLast[fin].active || (tip.x != sLast[fin].tip.x) || (tip.y != sLast[fin].tip.y) ||
+        (tip.z != sLast[fin].tip.z) || (base.x != sLast[fin].base.x) || (base.y != sLast[fin].base.y) ||
+        (base.z != sLast[fin].base.z)) {
+        EffectBlure_AddVertex(trail, &tip, &base);
+    }
+    sLast[fin].tip = tip;
+    sLast[fin].base = base;
+    sLast[fin].frame = play->gameplayFrames;
+    sLast[fin].active = true;
+}
+
 // MM func_80126BD0's second half: the swim fins grow as he rolls into the swim (D_801C05C8), spread with his roll's
 // speed
 // (|unk_B8A| * 0.00003 + 0.5) and fold away as he slows out of it (D_801C05F0, from where they were).
@@ -2490,6 +2525,7 @@ static void Combo_Player_ZoraSwimFins(PlayState* play, Player* this, s32 fin) {
     Matrix_Scale(scale.x, scale.y, scale.z, MTXMODE_APPLY);
     gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
     gSPDisplayList(POLY_OPA_DISP++, (Gfx*)sComboZoraSwimFinDLs[fin]);
+    Combo_Player_ZoraSwimFinTrail(play, this, fin);
     Matrix_Pop();
     CLOSE_DISPS(play->state.gfxCtx);
 }
