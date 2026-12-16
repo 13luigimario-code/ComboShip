@@ -2980,9 +2980,14 @@ s32 func_80834758(PlayState* play, Player* this) {
 
     if (!(this->stateFlags1 & (PLAYER_STATE1_SHIELDING | PLAYER_STATE1_ON_HORSE | PLAYER_STATE1_IN_CUTSCENE)) &&
         (play->shootingGalleryStatus == 0) && (this->heldItemAction == this->itemAction) &&
-        (this->currentShield != PLAYER_SHIELD_NONE) && !Player_IsChildWithHylianShield(this) &&
 #ifdef COMBO_BUILD
-        !Combo_IsDeku(this) && // ComboShip: Deku Link guards with his whole body (handler 11), never this way
+        // ComboShip (transformation masks): Zora Link guards with his fins locked on too, unless they're thrown (MM
+        // func_80830B88); Deku Link guards with his whole body (handler 11), never this way.
+        ((this->currentShield != PLAYER_SHIELD_NONE) ||
+         (Combo_IsZora(this) && !(this->stateFlags1 & PLAYER_STATE1_BOOMERANG_THROWN))) &&
+        !Player_IsChildWithHylianShield(this) && !Combo_IsDeku(this) &&
+#else
+        (this->currentShield != PLAYER_SHIELD_NONE) && !Player_IsChildWithHylianShield(this) &&
 #endif
         Player_IsZTargeting(this) && CHECK_BTN_ALL(sControlInput->cur.button, BTN_R)) {
 
@@ -7135,13 +7140,16 @@ s32 Player_ActionHandler_11(Player* this, PlayState* play) {
 
 #ifdef COMBO_BUILD
     // ComboShip (transformation masks): Deku and Goron Link always guard, shield or not, locked on or not (MM
-    // Player_ActionHandler_11: Player_IsGoronOrDeku).
+    // Player_ActionHandler_11: Player_IsGoronOrDeku). Zora Link guards with his fins, as human Link with a shield,
+    // unless they're thrown (MM).
     s32 comboDeku = Combo_IsDeku(this) || Combo_IsGoron(this);
+    s32 comboZora = Combo_IsZora(this) && !(this->stateFlags1 & PLAYER_STATE1_BOOMERANG_THROWN);
 #else
     s32 comboDeku = false;
+    s32 comboZora = false;
 #endif
 
-    if ((play->shootingGalleryStatus == 0) && ((this->currentShield != PLAYER_SHIELD_NONE) || comboDeku) &&
+    if ((play->shootingGalleryStatus == 0) && ((this->currentShield != PLAYER_SHIELD_NONE) || comboDeku || comboZora) &&
         CHECK_BTN_ALL(sControlInput->cur.button, BTN_R) &&
         (comboDeku || Player_IsChildWithHylianShield(this) ||
          (!Player_FriendlyLockOnOrParallel(this) && (this->focusActor == NULL)))) {
@@ -13566,6 +13574,8 @@ void Player_ComboRebuildModel(Player* this, PlayState* play) {
     if (transformed) {
         this->currentMask = PLAYER_MASK_NONE;
     }
+    // No form carries human Link's shield (MM), the guards are their own: back again as human Link.
+    this->currentShield = transformed ? PLAYER_SHIELD_NONE : SHIELD_EQUIP_TO_PLAYER(CUR_EQUIP_VALUE(EQUIP_TYPE_SHIELD));
     // Hands empty across a change either way (a form's item actions, Deku Link's bubble among them, aren't human
     // Link's).
     if (this->heldItemAction != PLAYER_IA_NONE) {

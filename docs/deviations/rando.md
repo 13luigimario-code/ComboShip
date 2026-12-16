@@ -3981,3 +3981,17 @@ the Stalfos). The crater opens and fades, and 20 rocks fly out of it, as in MM.
 - **Difference:** in MM, Zora Link's fins also stay open after his punches until he puts them away (his B is an item
   he draws). Here they open only while readied, thrown and caught.
 
+## Transformation masks in Ocarina of Time: Zora Link's guard (2026-12-16)
+
+Zora Link guards with his fins on R, as in MM, where he guards as human Link does with a shield:
+- **Standing:** R gives OOT's full-body guard, when not locked on.
+- **Locked on:** the upper-body guard.
+- **Fins thrown:** no guard until they're back.
+- **Look:** his right fin becomes MM's guard fin (`object_link_zora_DL_0110A8`) and his right hand a fist (MM's
+  shield hand model for Zora is the closed hand).
+- **Collider:** the guard is OOT's shield collider on that hand. It's metal, as MM's is: sparks, no burning, no
+  reflecting.
+- **No form carries human Link's shield:** as in MM, Deku, Goron and Zora Link have no shield equipped while
+  transformed; it's back when he's human again. So Zora Link's guard is never the Deku Shield (no burning) or the Mirror
+  Shield (no reflected light). Before, a shield on Link's back also covered Deku and Goron Link from behind.
+
