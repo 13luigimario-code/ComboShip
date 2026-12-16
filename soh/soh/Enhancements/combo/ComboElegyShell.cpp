@@ -116,12 +116,21 @@ static void Shell_Update(Actor* thisx, PlayState* play) {
 }
 
 static void Shell_Draw(Actor* thisx, PlayState* play) {
+    // MM Scene_SetRenderModeXlu's lists, all four commands each: MM's models also call them at their third command
+    // (G_DL_INDEX 2), which must not run past the end (it crashed Goron Link's curled-up ball).
     static Gfx sRenderModeNoneDL[] = {
+        gsSPEndDisplayList(),
+        gsSPEndDisplayList(),
+        gsSPEndDisplayList(),
         gsSPEndDisplayList(),
     };
     static Gfx sRenderModeXluDL[] = {
         gsDPSetRenderMode(AA_EN | Z_CMP | IM_RD | CLR_ON_CVG | CVG_DST_WRAP | ZMODE_XLU | FORCE_BL |
                               GBL_c1(G_BL_CLR_IN, G_BL_0, G_BL_CLR_IN, G_BL_1),
+                          G_RM_AA_ZB_XLU_SURF2),
+        gsSPEndDisplayList(),
+        gsDPSetRenderMode(AA_EN | Z_CMP | IM_RD | CLR_ON_CVG | CVG_DST_WRAP | ZMODE_XLU | FORCE_BL |
+                              GBL_c1(G_BL_CLR_FOG, G_BL_A_SHADE, G_BL_CLR_IN, G_BL_1MA),
                           G_RM_AA_ZB_XLU_SURF2),
         gsSPEndDisplayList(),
     };

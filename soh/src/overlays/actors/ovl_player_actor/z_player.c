@@ -11394,12 +11394,17 @@ static void Combo_Goron_BallBodyParts(Player* this) {
 // MM Player_Draw (PLAYER_STATE3_1000): the curled-up ball in place of his skeleton, squashed by its bounce, leaning
 // and wobbling, turned by its spin.
 s32 Combo_Player_DrawGoronBall(PlayState* play, Player* this) {
-    static Gfx sNoRenderModeDL[] = { gsSPEndDisplayList() }; // MM Scene_SetRenderModeXlu(play, 0, 1)
+    // MM Scene_SetRenderModeXlu(play, 0, 1)'s list, all four commands: the ball's model calls it at its third
+    // (G_DL_INDEX 2), which with only the first here ran into whatever followed it and crashed the game.
+    static Gfx sNoRenderModeDL[] = {
+        gsSPEndDisplayList(),
+        gsSPEndDisplayList(),
+        gsSPEndDisplayList(),
+        gsSPEndDisplayList(),
+    };
     ComboGoronRoll* r = &sComboGoronRoll;
-    Mtx* limbMtx;
     f32 stretch;
     f32 widen;
-    s32 i;
 
     if (!Combo_Player_IsGoronRolling(this)) {
         return false;
@@ -11411,12 +11416,6 @@ s32 Combo_Player_DrawGoronBall(PlayState* play, Player* this) {
     OPEN_DISPS(play->state.gfxCtx);
     Matrix_Push();
     Gfx_SetupDL_25Opa(play->state.gfxCtx);
-    // Drawn without his skeleton, the ball would find whatever the segments his models use last held, often a
-    // pointer into an earlier frame's graphics (MM's own frame always had them set): it crashed the game. Each gets
-    // something valid: 0x07 his hilite, 0x08 / 0x09 his eyes and mouth, 0x0C MM's render mode, 0x0D (limb matrices)
-    // the ball's own matrix.
-    func_8002EBCC(&this->actor, play, 1);
-    Combo_Transform_SetupDraw(play, this, 0, 0);
     gSPSegment(POLY_OPA_DISP++, 0x0C, sNoRenderModeDL);
 
     Matrix_Translate(this->actor.world.pos.x, this->actor.world.pos.y + (1200.0f * this->actor.scale.y * stretch),
@@ -11431,12 +11430,6 @@ s32 Combo_Player_DrawGoronBall(PlayState* play, Player* this) {
     Matrix_Scale(this->actor.scale.x * widen * 1.15f, this->actor.scale.y * stretch * 1.15f,
                  CLAMP_MIN(stretch, widen) * this->actor.scale.z * 1.15f, MTXMODE_APPLY);
     Matrix_RotateX(BINANG_TO_RAD(this->actor.shape.rot.x), MTXMODE_APPLY);
-
-    limbMtx = Graph_Alloc(play->state.gfxCtx, sizeof(Mtx) * 32); // more than any skeleton of his has limbs
-    for (i = 0; i < 32; i++) {
-        MATRIX_TOMTX(&limbMtx[i]);
-    }
-    gSPSegment(POLY_OPA_DISP++, 0x0D, limbMtx);
 
     gDPSetEnvColor(POLY_OPA_DISP++, 255, 255, 255, 255); // MM D_8085D580 (blue only after a ground pound)
     gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
