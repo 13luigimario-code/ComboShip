@@ -1122,6 +1122,13 @@ void func_8008EC70(Player* this) {
 void Player_SetEquipmentData(PlayState* play, Player* this) {
     if (this->csAction != 0x56) {
         this->currentShield = SHIELD_EQUIP_TO_PLAYER(CUR_EQUIP_VALUE(EQUIP_TYPE_SHIELD));
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): no form carries human Link's shield (MM); Zora Link guards with his fins
+        // as with no shield (a metal guard: no Deku Shield burning, no Mirror Shield reflecting).
+        if (Combo_Transform_IsTransformed(this)) {
+            this->currentShield = PLAYER_SHIELD_NONE;
+        }
+#endif
         this->currentTunic = TUNIC_EQUIP_TO_PLAYER(CUR_EQUIP_VALUE(EQUIP_TYPE_TUNIC));
         this->currentBoots = BOOTS_EQUIP_TO_PLAYER(CUR_EQUIP_VALUE(EQUIP_TYPE_BOOTS));
         this->currentSwordItemId = B_BTN_ITEM;
@@ -2403,6 +2410,9 @@ static const ALIGN_ASSET(2) char sComboZoraFinDLs[2][64] = {
     "__OTR__@mm:objects/object_link_zora/object_link_zora_DL_00CDA0",
 };
 
+static const ALIGN_ASSET(2) char sComboZoraFinGuardDL[] =
+    "__OTR__@mm:objects/object_link_zora/object_link_zora_DL_0110A8";
+
 static void Combo_Player_ZoraFins(PlayState* play, Player* this, s32 limbIndex, Gfx** dList) {
     static const ComboScaleKey sGuitarStart[] = {
         { 0, { 100, 100, 100 } }, { 9, { 100, 100, 100 } }, { 10, { 150, 150, 150 } },
@@ -2449,6 +2459,14 @@ static void Combo_Player_ZoraFins(PlayState* play, Player* this, s32 limbIndex, 
         return; // MM: not while he plays the guitar
     }
     fin = (limbIndex == PLAYER_LIMB_R_FOREARM);
+    // Guarding, the right fin is his guard (MM: object_link_zora_DL_0110A8, unscaled).
+    if ((fin == 1) && (this->stateFlags1 & PLAYER_STATE1_SHIELDING)) {
+        OPEN_DISPS(play->state.gfxCtx);
+        gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+        gSPDisplayList(POLY_OPA_DISP++, (Gfx*)sComboZoraFinGuardDL);
+        CLOSE_DISPS(play->state.gfxCtx);
+        return;
+    }
     // A thrown fin is off his arm until it's back (MM: the left fin is params 0, the right 1).
     if (this->stateFlags1 & PLAYER_STATE1_BOOMERANG_THROWN) {
         Actor* thrown = this->boomerangActor;

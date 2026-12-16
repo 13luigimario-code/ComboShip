@@ -299,6 +299,11 @@ void RegisterComboTransform() {
                 path = sHandClosed[sForm][1].get();
             }
         }
+        // Zora Link's guarding hand is a fist (MM: PLAYER_MODELTYPE_RH_SHIELD is gPlayerRightHandClosedDLs).
+        if ((sForm == COMBO_FORM_ZORA) && (limbIndex == PLAYER_LIMB_R_HAND) &&
+            (player->stateFlags1 & PLAYER_STATE1_SHIELDING)) {
+            path = sHandClosed[sForm][1].get();
+        }
         *dList = (Gfx*)path;
     });
 
