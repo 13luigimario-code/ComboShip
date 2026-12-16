@@ -183,7 +183,7 @@ static void EnBoom_ComboZoraWater(EnBoom* this, PlayState* play) {
             splashPos.z = this->actor.prevPos.z + (diff.z * t);
             EffectSsGSplash_Spawn(play, &splashPos, NULL, NULL, 0, 300);
         }
-        Actor_PlaySfx(&this->actor, NA_SE_EV_DIVE_INTO_WATER_L);
+        Audio_PlayActorSound2(&this->actor, NA_SE_EV_DIVE_INTO_WATER_L);
         EffectSsGRipple_Spawn(play, &splashPos, 100, 500, 0);
         EffectSsGRipple_Spawn(play, &splashPos, 100, 500, 4);
         EffectSsGRipple_Spawn(play, &splashPos, 100, 500, 8);
