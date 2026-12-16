@@ -3946,3 +3946,21 @@ the Stalfos). The crater opens and fades, and 20 rocks fly out of it, as in MM.
 - **Differences:** MM spawns an actor for each crater. Here Player owns a pool of 4, updated and drawn with him; a
   fifth replaces the oldest. A new area starts with none. MM's snow crater (`gameplay_keep_Matanimheader_06B730`)
   isn't used, as OOT has no snow floors.
+
+## Transformation masks in Ocarina of Time: Zora Link's fins and attacks (2026-12-16)
+
+- **Fins:** Zora Link's forearm fins are drawn, as in MM (`func_80126BD0`: MM draws them apart from his skeleton, so
+  they were missing). They're folded (MM's 0.4, 0.6, 0.7) and open with MM's keys while he gets the guitar out and
+  through the jump kick. They're hidden while he plays the guitar. The fin guard, the thrown fins and the swimming fins
+  come with those moves.
+- **Punches:** B punches with nothing in hand (never the sword), as Goron Link does: MM's punch, second punch and kick
+  (`pz_attackA/B/C`, each with its end and its locked-on end). B during either punch queues the next. The punches hit
+  off the fins (MM's left fin for the first, right for the second) and the kick off his right shin, with the sword's
+  white trail. The kick whooshes with MM's punch swing sound.
+- **Jump kick:** his jump attack (B in a jump, or the locked-on A jump attack) is MM's jump kick (`pz_jumpAT` then
+  `pz_jumpATend` on landing), a little longer (×1.1) and lower (×0.9), with MM's lighter gravity (-0.8). It has no
+  voice, as in MM.
+- **Damage:** MM's Zora B is the Kokiri Sword's item, so his punches and kicks hit as the Kokiri Sword's slash and the
+  jump kick as its jump attack. MM's own Zora damage table comes in a later change.
+- **Not yet:** holding B after a punch readies the boomerang fins in MM; that comes with the fins' throw.
+
