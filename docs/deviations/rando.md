@@ -3957,6 +3957,9 @@ the Stalfos). The crater opens and fades, and 20 rocks fly out of it, as in MM.
   (`pz_attackA/B/C`, each with its end and its locked-on end). B during either punch queues the next. The punches hit
   off the fins (MM's left fin for the first, right for the second) and the kick off his right shin, with the sword's
   white trail. The kick whooshes with MM's punch swing sound.
+- **Their step:** the attacks move him as MM's do. They start as MM starts them (`func_80833864`: from where his
+  root is, the first frame not moving him), not as OOT's 0x209, which measured that first frame from OOT Link's root
+  and added a step forward to every punch, kick and Goron punch (2026-12-16).
 - **Jump kick:** his jump attack (B in a jump, or the locked-on A jump attack) is MM's jump kick (`pz_jumpAT` then
   `pz_jumpATend` on landing), a little longer (×1.1) and lower (×0.9), with MM's lighter gravity (-0.8). It has no
   voice, as in MM.
