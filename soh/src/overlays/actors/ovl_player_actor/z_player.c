@@ -2728,8 +2728,11 @@ void Player_ProcessItemButtons(Player* this, PlayState* play) {
                 }
             }
 #ifdef COMBO_BUILD
-            // ComboShip (transformation masks): Deku Link's bubble is on B though B shows his sword.
+            // ComboShip (transformation masks): Deku Link's bubble is on B though B shows his sword; so is Fierce
+            // Deity Link's sword (the Biggoron's Sword item action), whichever sword B shows. Otherwise it's put
+            // away as soon as it's out, and he takes it out again, over and over.
             hasOnDpad |= Combo_IsDeku(this) && (this->itemAction == PLAYER_IA_SLINGSHOT);
+            hasOnDpad |= Combo_IsFierceDeity(this) && (this->itemAction == PLAYER_IA_SWORD_BIGGORON);
 #endif
             if (!Player_ItemIsInUse(this, B_BTN_ITEM) && !Player_ItemIsInUse(this, C_BTN_ITEM(0)) &&
                 !Player_ItemIsInUse(this, C_BTN_ITEM(1)) && !Player_ItemIsInUse(this, C_BTN_ITEM(2)) && !hasOnDpad) {
