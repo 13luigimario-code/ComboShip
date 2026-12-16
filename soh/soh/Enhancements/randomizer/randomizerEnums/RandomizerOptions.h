@@ -525,6 +525,12 @@ RANDO_ENUM_ITEM(RO_MQ_SET_MQ)
 RANDO_ENUM_ITEM(RO_MQ_SET_RANDOM)
 RANDO_ENUM_END(RandoOptionMQSet)
 
+// ComboShip (transformation masks): where the Fierce Deity's Mask works (Boss Rooms, Anywhere)
+RANDO_ENUM_BEGIN(RandoOptionComboFierceDeityWhere)
+RANDO_ENUM_ITEM(RO_COMBO_FIERCE_DEITY_BOSS_ROOMS)
+RANDO_ENUM_ITEM(RO_COMBO_FIERCE_DEITY_ANYWHERE)
+RANDO_ENUM_END(RandoOptionComboFierceDeityWhere)
+
 #ifdef RANDO_ENUM_BEGIN_CLEANUP
 #undef RANDO_ENUM_BEGIN
 #undef RANDO_ENUM_BEGIN_CLEANUP

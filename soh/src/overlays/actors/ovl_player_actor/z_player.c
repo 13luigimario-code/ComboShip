@@ -10,6 +10,7 @@
 #include "overlays/actors/ovl_Bg_Heavy_Block/z_bg_heavy_block.h"
 #include "overlays/actors/ovl_Door_Shutter/z_door_shutter.h"
 #include "overlays/actors/ovl_En_Boom/z_en_boom.h"
+#include "overlays/actors/ovl_En_M_Thunder/z_en_m_thunder.h"
 #include "overlays/actors/ovl_En_Arrow/z_en_arrow.h"
 #include "overlays/actors/ovl_En_Box/z_en_box.h"
 #include "overlays/actors/ovl_En_Door/z_en_door.h"
@@ -4471,6 +4472,14 @@ s32 Player_CalcSpeedAndYawFromControlStick(PlayState* play, Player* this, f32* o
             *outSpeedTarget *= 0.8f;
         }
 
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): Fierce Deity Link moves half again as fast for the same stick (MM
+        // Player_CalcSpeedAndYawFromControlStick), up to his speed cap.
+        if (Combo_IsFierceDeity(this)) {
+            *outSpeedTarget *= 1.5f;
+        }
+#endif
+
         if (sControlStickMagnitude != 0.0f) {
             sinFloorPitch = Math_SinS(this->floorPitch);
             speedCap = this->unk_880;
@@ -5542,7 +5551,13 @@ s32 Player_ActionHandler_12(Player* this, PlayState* play) {
         sp3C = 0;
 
         if (func_808332B8(this)) {
+#ifdef COMBO_BUILD
+            // ComboShip (transformation masks): Fierce Deity Link, taller, climbs out of water as if wading up to 80
+            // deep (MM Player_ActionHandler_12).
+            if (this->actor.yDistToWater < (Combo_IsFierceDeity(this) ? 80.0f : 50.0f)) {
+#else
             if (this->actor.yDistToWater < 50.0f) {
+#endif
                 if ((this->ledgeClimbType < PLAYER_LEDGE_CLIMB_2) ||
                     (this->yDistToLedge > this->ageProperties->unk_10)) {
                     return 0;
@@ -7740,6 +7755,68 @@ static s32 Combo_IsZora(Player* this) {
 
 static s32 Combo_IsFierceDeity(Player* this) {
     return Combo_Transform_IsTransformed(this) && (Combo_Transform_Form() == COMBO_FORM_FIERCE_DEITY);
+}
+
+// ComboShip (transformation masks): Fierce Deity Link's sword beam (MM Player_ActionHandler_7 / func_808332A0): a
+// slash while locked on fires one from his waist, pitched towards what he's locked on to, for 1 unit of magic taken
+// at once (MM MAGIC_CONSUME_DEITY_BEAM: while no other magic is being used; the Lens of Truth goes off). With no magic
+// there's no beam, the slash still hits.
+static void Combo_Player_FierceDeityBeam(PlayState* play, Player* this) {
+    Vec3f* waist = &this->bodyPartsPos[PLAYER_BODYPART_WAIST];
+    s16 pitch = 0;
+    Actor* beam;
+
+    if (!gSaveContext.isMagicAcquired || (gSaveContext.magic == 0)) {
+        return;
+    }
+    if (this->focusActor != NULL) {
+        pitch = Math_Vec3f_Pitch(waist, &this->focusActor->focus.pos);
+    }
+    beam = Actor_Spawn(&play->actorCtx, play, ACTOR_EN_M_THUNDER, waist->x, waist->y, waist->z, pitch, 0, 0,
+                       COMBO_EN_M_THUNDER_FD_BEAM);
+    if (beam == NULL) {
+        return;
+    }
+    if ((gSaveContext.magicState == MAGIC_STATE_IDLE) || (gSaveContext.magicState == MAGIC_STATE_CONSUME_LENS)) {
+        if (gSaveContext.magicState == MAGIC_STATE_CONSUME_LENS) {
+            play->actorCtx.lensActive = false;
+        }
+        gSaveContext.magic -= 1;
+    } else {
+        Sfx_PlaySfxCentered(NA_SE_SY_ERROR);
+    }
+}
+
+// MM func_80844D80: while he's locked on, his blade sparkles (two pale cyan sparkles a frame along it, drifting out
+// from a third of the way up).
+static void Combo_Player_FierceDeitySparkles(PlayState* play, Player* this) {
+    static Color_RGBA8 sPrim = { 100, 255, 255, 0 };
+    static Color_RGBA8 sEnv = { 0, 100, 100, 0 };
+    Vec3f* tip = &this->meleeWeaponInfo[0].tip;
+    Vec3f* base = &this->meleeWeaponInfo[0].base;
+    Vec3f blade = { tip->x - base->x, tip->y - base->y, tip->z - base->z };
+    Vec3f center = { base->x + (blade.x * 0.3f), base->y + (blade.y * 0.3f), base->z + (blade.z * 0.3f) };
+    s32 i;
+
+    for (i = 0; i < 2; i++) {
+        f32 t = Rand_ZeroOne();
+        Vec3f pos = { base->x + (blade.x * t) + Rand_CenteredFloat(30.0f),
+                      base->y + (blade.y * t) + Rand_CenteredFloat(30.0f),
+                      base->z + (blade.z * t) + Rand_CenteredFloat(30.0f) };
+        Vec3f velocity = { pos.x - center.x, pos.y - center.y, pos.z - center.z };
+        f32 dist = sqrtf(SQ(velocity.x) + SQ(velocity.y) + SQ(velocity.z));
+        Vec3f accel;
+
+        if (dist != 0.0f) {
+            velocity.x *= 1.7f / dist;
+            velocity.y *= 1.7f / dist;
+            velocity.z *= 1.7f / dist;
+        }
+        accel.x = velocity.x * 0.01f;
+        accel.y = velocity.y * 0.01f;
+        accel.z = velocity.z * 0.01f;
+        EffectSsKiraKira_SpawnDispersed(play, &pos, &velocity, &accel, &sPrim, &sEnv, Rand_S16Offset(-20, -120), 15);
+    }
 }
 
 // Zora Link's jump kick's animations (z_player_lib.c's fins): its start, or its end.
@@ -15373,6 +15450,10 @@ void Player_UpdateCommon(Player* this, PlayState* play, Input* input) {
     sControlInput = input;
 #ifdef COMBO_BUILD
     Combo_Player_ZoraDive(play, this);
+    if (Combo_IsFierceDeity(this) && (this->heldItemAction == PLAYER_IA_SWORD_BIGGORON) &&
+        (Player_CheckHostileLockOn(this) || Player_FriendlyLockOnOrParallel(this))) {
+        Combo_Player_FierceDeitySparkles(play, this);
+    }
     // ComboShip (transformation masks): Deku Link is too light to press floor switches (MM Player_Init: no
     // ACTOR_FLAG_CAN_PRESS_SWITCHES for him).
     if (Combo_IsDeku(this)) {
@@ -19082,6 +19163,12 @@ s32 Player_ActionHandler_7(Player* this, PlayState* play) {
             s32 sp24 = func_80837818(this);
 
             func_80837948(play, this, sp24);
+#ifdef COMBO_BUILD
+            if ((sp24 < PLAYER_MWA_SPIN_ATTACK_1H) && Combo_IsFierceDeity(this) &&
+                (Player_CheckHostileLockOn(this) || Player_FriendlyLockOnOrParallel(this))) {
+                Combo_Player_FierceDeityBeam(play, this);
+            }
+#endif
 
             if (sp24 >= PLAYER_MWA_SPIN_ATTACK_1H) {
                 this->stateFlags2 |= PLAYER_STATE2_SPIN_ATTACKING;

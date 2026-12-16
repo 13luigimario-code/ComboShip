@@ -4137,3 +4137,36 @@ His sword beams, speed and damage table come in the next steps.
 - **Zora Link's barrier on land:** guarding (R) with B held puts it up, as in MM (`func_8082F164(BTN_R | BTN_B)`).
 - **Zora Link's leap** out of his fast swim keeps its arc and his swimming pose: OOT's fall (`func_8083AA10`) took any
   airborne action without its mid-air flag, and turned the leap into a fall with arms out.
+
+## Transformation masks in Ocarina of Time: Fierce Deity Link's sword beams (2026-12-16)
+
+- **Beams.** A slash while locked on (Z-targeting an enemy or anything else, or parallel) fires a sword beam from his
+  waist, pitched towards what he's locked on to (MM `Player_ActionHandler_7` / `func_808332A0`). It costs 1 unit of
+  magic, taken at once while no other magic is in use (MM `MAGIC_CONSUME_DEITY_BEAM`; the Lens of Truth goes off).
+  With no magic, or no magic meter, there's no beam and the slash still hits.
+- **The beam** is MM's (`En_M_Thunder`'s sword-beam subtype, as a mode of OOT's `En_M_Thunder`): 80 units a frame,
+  growing to scale 12 as it fades over 20 frames, lighting the room like a spin attack, drawn with MM's
+  `gSwordBeamDL` in the colors of MM's great-spin beam. Until his damage table comes, it hits as a Master Sword spin
+  attack (MM's `DMG_SWORD_BEAM` has no OOT counterpart).
+- **Sparkles.** While he's locked on, his blade sparkles pale cyan (MM `func_80844D80`): his blade's tip and base are
+  tracked even when he isn't swinging it, as MM does for him.
+
+## Transformation masks in Ocarina of Time: Fierce Deity Link's movement (2026-12-16)
+
+- **Speed.** For the same stick, he moves half again as fast as the other forms, up to his speed cap (MM
+  `Player_CalcSpeedAndYawFromControlStick`: walking, running, rolling, swimming targets all go through it).
+- **Wading.** He climbs out of water onto a ledge as if wading in water up to 80 deep (human Link: 50; MM
+  `Player_ActionHandler_12`), his height being half again Link's. His swimming depths were MM's already.
+
+## Transformation masks in Ocarina of Time: where the Fierce Deity's Mask works (2026-12-16)
+
+A seed setting next to the mask, "Fierce Deity's Mask Usable" (`RSK_COMBO_FIERCE_DEITY_WHERE`):
+
+- **Boss Rooms** (default, as in MM): the mask only works in a boss's room: Gohma's, King Dodongo's, Barinade's,
+  Phantom Ganon's, Volvagia's, Morpha's, Twinrova's, Bongo Bongo's, Ganondorf's and Ganon's. Elsewhere it gives the
+  error sound. Leaving such a room (a blue warp, a door, Ganon's Castle collapsing), Fierce Deity Link turns back into
+  himself as soon as he can change, as MM takes the mask off.
+- **Anywhere:** wherever the other transformation masks work.
+
+Outside a randomizer seed (the Dev Tools picker) it works anywhere. Logic will read this setting with the forms'
+logic.

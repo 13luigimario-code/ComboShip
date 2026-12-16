@@ -1560,6 +1560,17 @@
                     "While transformed, Link can only use the ocarina and bottles. Not considered by logic."
                 ]
             },
+            "combo_fierce_deity_where": {
+                "name": "Fierce Deity's Mask Usable",
+                "description": [
+                    "Where the Fierce Deity's Mask (MM Transformation in OoT) works.\n",
+                    "\n",
+                    "Boss Rooms - As in Majora's Mask: only in a boss's room (the eight dungeon bosses, Ganondorf ",
+                    "and Ganon). Link turns back into himself when he leaves one.\n",
+                    "\n",
+                    "Anywhere - Wherever the other transformation masks work."
+                ]
+            },
             "combo_mm_songs": {
                 "name": "MM Songs in OoT",
                 "description": [

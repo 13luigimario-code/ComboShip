@@ -2985,6 +2985,16 @@ void Player_PostLimbDrawGameplay(PlayState* play, s32 limbIndex, Gfx** dList, Ve
             }
         } else if ((this->actor.scale.y >= 0.0f) && (this->meleeWeaponState != 0) && Combo_Player_ZoraAttacking(this)) {
             // Zora Link hits off his fins and shin (Combo_Player_ZoraFins), not his hand
+        } else if ((this->actor.scale.y >= 0.0f) && (this->meleeWeaponState == 0) &&
+                   (this->leftHandType == PLAYER_MODELTYPE_LH_BGS) && Combo_Transform_IsTransformed(this) &&
+                   (Combo_Transform_Form() == COMBO_FORM_FIERCE_DEITY)) {
+            // Fierce Deity Link's blade is tracked even when he isn't swinging it (MM func_8012669C), for its
+            // sparkles while he's locked on: its tip (MM D_801C0994, his sword 5500 long) and base (D_801C0970).
+            static Vec3f sTip = { 5500.0f, 400.0f, 0.0f };
+            static Vec3f sBase = { 0.0f, 400.0f, 0.0f };
+
+            Matrix_MultVec3f(&sTip, &this->meleeWeaponInfo[0].tip);
+            Matrix_MultVec3f(&sBase, &this->meleeWeaponInfo[0].base);
 #endif
         } else if ((this->actor.scale.y >= 0.0f) && (this->meleeWeaponState != 0)) {
             Vec3f spE4[3];

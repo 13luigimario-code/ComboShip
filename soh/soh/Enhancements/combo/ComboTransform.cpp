@@ -19,6 +19,7 @@
 #include "ComboMmSfx.h"
 #include "soh/ShipInit.hpp"
 #include "soh/OTRGlobals.h"
+#include "soh/Enhancements/randomizer/randomizer.h"
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 #include <libultraship/bridge/consolevariablebridge.h>
@@ -196,6 +197,31 @@ bool FormAllowsItem(s32 item) {
            (item >= ITEM_NONE_FE);
 }
 
+// Where the Fierce Deity's Mask works this seed (RSK_COMBO_FIERCE_DEITY_WHERE): anywhere, or as in MM only in a boss's
+// room (OOT's eight dungeon bosses, Ganondorf's and Ganon's). Outside a randomizer seed it works anywhere.
+bool FierceDeityAllowedHere() {
+    if (!IS_RANDO || (gPlayState == nullptr) ||
+        (OTRGlobals::Instance->gRandomizer->GetRandoSettingValue(RSK_COMBO_FIERCE_DEITY_WHERE) ==
+         RO_COMBO_FIERCE_DEITY_ANYWHERE)) {
+        return true;
+    }
+    switch (gPlayState->sceneNum) {
+        case SCENE_DEKU_TREE_BOSS:
+        case SCENE_DODONGOS_CAVERN_BOSS:
+        case SCENE_JABU_JABU_BOSS:
+        case SCENE_FOREST_TEMPLE_BOSS:
+        case SCENE_FIRE_TEMPLE_BOSS:
+        case SCENE_WATER_TEMPLE_BOSS:
+        case SCENE_SPIRIT_TEMPLE_BOSS:
+        case SCENE_SHADOW_TEMPLE_BOSS:
+        case SCENE_GANONDORF_BOSS:
+        case SCENE_GANON_BOSS:
+            return true;
+        default:
+            return false;
+    }
+}
+
 // The form to change into on Link's next update (a mask used, or the Dev Tools picker), or -1.
 int sPendingForm = -1;
 // The Dev Tools picker's value last seen: only a change to it asks for a form.
@@ -227,6 +253,10 @@ void OnPlayerUpdate() {
     if (dev != sLastDevForm) {
         sLastDevForm = dev;
         sPendingForm = dev;
+    }
+    // Out of a boss's room (the boss-rooms setting), Fierce Deity Link turns back into himself (MM).
+    if ((sForm == COMBO_FORM_FIERCE_DEITY) && (sPendingForm < 0) && !FierceDeityAllowedHere()) {
+        sPendingForm = COMBO_FORM_HUMAN;
     }
     if ((sPendingForm >= 0) && CanChangeNow(player)) {
         const int want = sPendingForm;
@@ -271,6 +301,10 @@ void RegisterComboTransform() {
             return;
         }
         const int form = COMBO_FORM_DEKU + (item - ITEM_COMBO_MASK_DEKU);
+        if ((form == COMBO_FORM_FIERCE_DEITY) && (sForm != COMBO_FORM_FIERCE_DEITY) && !FierceDeityAllowedHere()) {
+            Sfx_PlaySfxCentered(NA_SE_SY_ERROR); // not here (the boss-rooms setting)
+            return;
+        }
         sPendingForm = (form == sForm) ? COMBO_FORM_HUMAN : form;
     });
 
