@@ -10038,6 +10038,7 @@ s32 func_80842DF4(PlayState* play, Player* this) {
                         if (Combo_IsGoron(this)) {
                             func_80832630(play);
                             func_80842A28(play, this);
+                            Combo_Crater_SpawnOnSurface(play, &sp5C, sp78); // MM: a small crater where it hit
                             if (sp74 != BGCHECK_SCENE) {
                                 DynaPolyActor* dyna = DynaPoly_GetActor(&play->colCtx, sp74);
 
@@ -11349,6 +11350,7 @@ static void Combo_Goron_PoundLand(PlayState* play, Player* this) {
     EffectSsBlast_SpawnWhiteShockwave(play, &this->actor.world.pos, &sZero, &sZero);
     this->av2.actionVar2 = 0;
     sComboGoronRoll.speed = 0.0f;
+    Combo_Crater_SpawnOnFloor(play, &this->actor.world.pos); // MM: En_Test, a crater where he landed
 }
 
 // MM Player_SetCylinderForAttack(DMG_GORON_POUND, 4, 60): the landing hits all around him as OOT's Megaton Hammer
@@ -13266,6 +13268,7 @@ void Player_InitCommon(Player* this, PlayState* play, FlexSkeletonHeader* skelHe
 #ifdef COMBO_BUILD
     Combo_Player_DekuFlyReset(this, NULL); // no glide carried over from another scene
     Combo_TireMark_Reset();                // nor tracks
+    Combo_Crater_Reset();                  // nor craters
     Collider_InitCylinder(play, &sComboDekuGuardCylinder);
     Collider_SetCylinder(play, &sComboDekuGuardCylinder, &this->actor, &sComboDekuGuardCylinderInit);
 #endif
@@ -14664,6 +14667,7 @@ void Player_UpdateCommon(Player* this, PlayState* play, Input* input) {
 #ifdef COMBO_BUILD
         Combo_Player_GoronFlameUpdate(); // ComboShip (transformation masks): the fist flame's afterimages fade (MM)
         Combo_TireMark_Update();         // ... and Goron Link's tracks
+        Combo_Crater_Update();           // ... and craters
 #endif
 
         if (this->skelAnime.movementFlags & 8) {
@@ -15106,8 +15110,10 @@ void Player_Draw(Actor* thisx, PlayState* play2) {
         }
 
 #ifdef COMBO_BUILD
-        // ComboShip (transformation masks): the tracks Goron Link's ball leaves, drawn before Link's own setup below
+        // ComboShip (transformation masks): the tracks Goron Link's ball leaves and his craters, drawn before Link's
+        // own setup below
         Combo_TireMark_Draw(play);
+        Combo_Crater_Draw(play);
 #endif
         func_80093C80(play);
         Gfx_SetupDL_25Xlu(play->state.gfxCtx);

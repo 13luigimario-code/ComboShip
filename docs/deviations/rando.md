@@ -3836,7 +3836,6 @@ curl played backwards).
   (the charge takes 8 more a frame), "Goron Rolling Ignores Magic" and "Goron Rolling Spikes Require Shield".
 - **Sounds:** the charging and skidding sounds are MM's continuous ones, which MM stops the first frame they aren't
   asked for again; here they're stopped then too, and whenever the roll ends.
-- **Not yet:** the pound's crater marks (MM's `En_Test`, which OOT doesn't have).
 
 ## Transformation masks in Ocarina of Time: Goron Link sinks (2026-12-15)
 
@@ -3909,3 +3908,20 @@ frames (MM's 63, capped at 62 as MM's effect does), following the floor's folds.
 plain roll only on soft ground. MM's soft ground is dirt, sand, shallow dirt and snow. OOT has no snow, and its floor
 type 3 (MM's shallow dirt) is Jabu-Jabu's flesh, so here it's dirt and sand. The strip breaks when the ball leaves the
 ground, stops rolling or is on something that moves, as in MM, and a new area starts with none.
+
+## Transformation masks in Ocarina of Time: Goron Link's craters (2026-12-16)
+
+Goron Link's pound and punches leave MM's crater (`En_Test`; OOT has no such actor, and its own `ACTOR_EN_TEST` is
+the Stalfos). The crater opens and fades, and 20 rocks fly out of it, as in MM.
+
+- **Where:** the pound leaves a full-size crater on the floor under him, tilted to the floor (MM `func_80857AEC`). A
+  punch into a wall or the floor leaves a half-size one where it hit, tilted to the surface (MM `func_808401F4`,
+  params 500).
+- **How:** the crater is MM's keyframe skeleton and animation from gameplay_keep, with its animated material stepped
+  by the animation's frame, and the rocks are MM's rock model. OOT has neither MM's keyframe system nor its animated
+  materials, so the parts the crater uses are ported (`ComboGoronCrater.c`). The data comes from MM's own resource
+  manager (`ResourceMgr_LoadRoutedData`). The skeleton's display lists are drawn inside a `gSPComboRMPush("mm")`
+  bracket, so what they reference resolves in MM's archive.
+- **Differences:** MM spawns an actor for each crater. Here Player owns a pool of 4, updated and drawn with him; a
+  fifth replaces the oldest. A new area starts with none. MM's snow crater (`gameplay_keep_Matanimheader_06B730`)
+  isn't used, as OOT has no snow floors.
