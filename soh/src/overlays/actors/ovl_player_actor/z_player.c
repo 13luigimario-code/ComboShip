@@ -11048,6 +11048,10 @@ s32 Combo_Player_IsGoronRolling(Player* this) {
     return (this->actionFunc == Combo_Player_Action_GoronRoll) && (this->av1.actionVar1 != 0);
 }
 
+int Combo_Player_IsGoronSpiked(Player* this) {
+    return Combo_Player_IsGoronRolling(this) && sComboGoronRoll.spiked;
+}
+
 // MM func_80836AD8 + func_80836B3C: curls up (the roll's first frames), then rolls.
 static void Combo_Player_SetupGoronRoll(PlayState* play, Player* this) {
     this->yaw = this->actor.shape.rot.y;
