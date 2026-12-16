@@ -249,6 +249,12 @@ typedef enum PlayerMeleeWeaponAnimation {
     PLAYER_MWA_GORON_PUNCH_LEFT,
     PLAYER_MWA_GORON_PUNCH_RIGHT,
     PLAYER_MWA_GORON_PUNCH_BUTT,
+    // Zora Link's punch, second punch and kick, and his jump kick (its start, then its finish on landing).
+    PLAYER_MWA_ZORA_PUNCH_LEFT,
+    PLAYER_MWA_ZORA_PUNCH_COMBO,
+    PLAYER_MWA_ZORA_PUNCH_KICK,
+    PLAYER_MWA_ZORA_JUMPKICK_START,
+    PLAYER_MWA_ZORA_JUMPKICK_FINISH,
 #endif
     /* 24 */ PLAYER_MWA_SPIN_ATTACK_1H,
     /* 25 */ PLAYER_MWA_SPIN_ATTACK_2H,

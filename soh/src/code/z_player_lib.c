@@ -2350,23 +2350,129 @@ void Combo_Player_DrawGoronFlameGhosts(PlayState* play, Gfx* cullDList) {
     CLOSE_DISPS(play->state.gfxCtx);
 }
 
-static void Combo_Player_GoronFistQuads(PlayState* play, Player* this) {
-    static Vec3f sTips[3] = { { 0.0f, 750.0f, 750.0f },
-                              { 1500.0f, 1500.0f, 1500.0f },
-                              { -2500.0f, -2000.0f, -3000.0f } };
+// MM func_8012669C: the attack's hit quads from the current limb's matrix (tips and bases), with the sword's trail
+// off the first pair if asked.
+static void Combo_Player_MeleeQuads(PlayState* play, Player* this, Vec3f* tipsSrc, Vec3f* basesSrc, s32 trail) {
     Vec3f tips[3];
     Vec3f bases[3];
     s32 i;
 
     for (i = 0; i < 3; i++) {
-        Matrix_MultVec3f(&sTips[i], &tips[i]);
-        Matrix_MultVec3f(&D_801260A4[i], &bases[i]);
+        Matrix_MultVec3f(&tipsSrc[i], &tips[i]);
+        Matrix_MultVec3f(&basesSrc[i], &bases[i]);
     }
-    func_80090480(play, NULL, &this->meleeWeaponInfo[0], &tips[0], &bases[0]);
+    if (trail) { // MM's default trail colours (Player_OverrideBlureColors type 0)
+        EffectBlureShip_ChangeType(Effect_GetByIndex(this->meleeWeaponEffectIndex), TRAIL_TYPE_KOKIRI_SWORD);
+    }
+    if (func_80090480(play, NULL, &this->meleeWeaponInfo[0], &tips[0], &bases[0]) && trail &&
+        !(this->stateFlags1 & PLAYER_STATE1_SHIELDING) &&
+        !CVarGetInteger(CVAR_ENHANCEMENT("DisableLinkSwordTrail"), 0)) {
+        EffectBlure_AddVertex(Effect_GetByIndex(this->meleeWeaponEffectIndex), &this->meleeWeaponInfo[0].tip,
+                              &this->meleeWeaponInfo[0].base);
+    }
     if (this->meleeWeaponState > 0) {
         func_80090480(play, &this->meleeWeaponQuads[0], &this->meleeWeaponInfo[1], &tips[1], &bases[1]);
         func_80090480(play, &this->meleeWeaponQuads[1], &this->meleeWeaponInfo[2], &tips[2], &bases[2]);
     }
+}
+
+static void Combo_Player_GoronFistQuads(PlayState* play, Player* this) {
+    static Vec3f sTips[3] = { { 0.0f, 750.0f, 750.0f },
+                              { 1500.0f, 1500.0f, 1500.0f },
+                              { -2500.0f, -2000.0f, -3000.0f } };
+
+    Combo_Player_MeleeQuads(play, this, sTips, D_801260A4, false);
+}
+
+// ComboShip (transformation masks): Zora Link's attacks (MM func_80126BD0 and the right shin's post-limb draw).
+static s32 Combo_Player_ZoraAttacking(Player* this) {
+    return Combo_Transform_IsTransformed(this) && (Combo_Transform_Form() == COMBO_FORM_ZORA) &&
+           (this->meleeWeaponAnimation >= PLAYER_MWA_ZORA_PUNCH_LEFT) &&
+           (this->meleeWeaponAnimation <= PLAYER_MWA_ZORA_JUMPKICK_FINISH);
+}
+
+void* Combo_Player_ZoraJumpKickAnim(s32 end); // z_player.c
+
+// Zora Link's fins (MM func_80126BD0, D_801C0AB4), drawn on his forearms apart from his skeleton: folded (0.4, 0.6,
+// 0.7) unless an animation opens them (MM's keys: getting the guitar out, the jump kick). His first punch hits off the
+// left fin, his second off the right (D_801C0A00 / D_801C09DC), his kicks off his right shin (D_801C0A48 /
+// D_801C0A24), all with the sword's trail.
+static const ALIGN_ASSET(2) char sComboZoraFinDLs[2][64] = {
+    "__OTR__@mm:objects/object_link_zora/object_link_zora_DL_00CC38",
+    "__OTR__@mm:objects/object_link_zora/object_link_zora_DL_00CDA0",
+};
+
+static void Combo_Player_ZoraFins(PlayState* play, Player* this, s32 limbIndex, Gfx** dList) {
+    static const ComboScaleKey sGuitarStart[] = {
+        { 0, { 100, 100, 100 } }, { 9, { 100, 100, 100 } }, { 10, { 150, 150, 150 } },
+        { 12, { 0, 0, 0 } },      { 14, { 0, 0, 0 } },
+    }; // MM D_801C0580
+    static const ComboScaleKey sJumpKick[] = {
+        { 0, { 100, 100, 100 } },
+        { 7, { 100, 100, 100 } },
+        { 12, { 40, 60, 70 } },
+    }; // MM D_801C0820
+    static const ComboScaleKey sJumpKickEnd[] = {
+        { 0, { 40, 60, 70 } },
+        { 7, { 40, 60, 70 } },
+        { 12, { 100, 100, 100 } },
+    }; // MM D_801C0838
+    static Vec3f sFinTips[3] = { { -2500.0f, 1400.0f, 1100.0f },
+                                 { -2900.0f, 1000.0f, 1500.0f },
+                                 { -2100.0f, 1800.0f, 700.0f } };
+    static Vec3f sFinBases[3] = { { 900.0f, 300.0f, 100.0f },
+                                  { 1300.0f, 700.0f, -300.0f },
+                                  { 500.0f, -100.0f, 500.0f } };
+    static Vec3f sKickTips[3] = { { 2000.0f, 0.0f, 0.0f }, { 2800.0f, -800.0f, -800.0f }, { 2800.0f, 800.0f, 800.0f } };
+    static Vec3f sKickBases[3] = { { 0.0f, 0.0f, 0.0f }, { -800.0f, 800.0f, 800.0f }, { -800.0f, -800.0f, -800.0f } };
+    void* anim = this->skelAnime.animation;
+    Vec3f scale;
+    s32 fin;
+
+    if (!Combo_Transform_IsTransformed(this) || (Combo_Transform_Form() != COMBO_FORM_ZORA) ||
+        (this->actor.scale.y < 0.0f) || (*dList == NULL)) {
+        return;
+    }
+    if (limbIndex == PLAYER_LIMB_R_SHIN) {
+        if ((this->meleeWeaponState != 0) && ((this->meleeWeaponAnimation == PLAYER_MWA_ZORA_PUNCH_KICK) ||
+                                              (this->meleeWeaponAnimation == PLAYER_MWA_ZORA_JUMPKICK_START) ||
+                                              (this->meleeWeaponAnimation == PLAYER_MWA_ZORA_JUMPKICK_FINISH))) {
+            Combo_Player_MeleeQuads(play, this, sKickTips, sKickBases, true);
+        }
+        return;
+    }
+    if ((limbIndex != PLAYER_LIMB_L_FOREARM) && (limbIndex != PLAYER_LIMB_R_FOREARM)) {
+        return;
+    }
+    if (Combo_Player_IsInstrumentAnim(this, COMBO_INSTRUMENT_ANIM_PLAY)) {
+        return; // MM: not while he plays the guitar
+    }
+    fin = (limbIndex == PLAYER_LIMB_R_FOREARM);
+
+    if (Combo_Player_IsInstrumentAnim(this, COMBO_INSTRUMENT_ANIM_START)) {
+        Combo_ScaleFromKeys(sGuitarStart, ARRAY_COUNT(sGuitarStart), this->skelAnime.curFrame, &scale);
+    } else if (anim == Combo_Player_ZoraJumpKickAnim(false)) {
+        Combo_ScaleFromKeys(sJumpKick, ARRAY_COUNT(sJumpKick), this->skelAnime.curFrame, &scale);
+    } else if (anim == Combo_Player_ZoraJumpKickAnim(true)) {
+        Combo_ScaleFromKeys(sJumpKickEnd, ARRAY_COUNT(sJumpKickEnd), this->skelAnime.curFrame, &scale);
+    } else {
+        scale.x = 0.4f;
+        scale.y = 0.6f;
+        scale.z = 0.7f;
+    }
+
+    OPEN_DISPS(play->state.gfxCtx);
+    Matrix_Push();
+    Matrix_Scale(scale.x, scale.y, scale.z, MTXMODE_APPLY);
+    gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+    gSPDisplayList(POLY_OPA_DISP++, (Gfx*)sComboZoraFinDLs[fin]);
+    if ((this->meleeWeaponState != 0) &&
+        (((this->meleeWeaponAnimation == PLAYER_MWA_ZORA_PUNCH_LEFT) && (fin == 0)) ||
+         ((this->meleeWeaponAnimation == PLAYER_MWA_ZORA_PUNCH_COMBO) && (fin == 1)))) {
+        Combo_Player_MeleeQuads(play, this, sFinTips, sFinBases, true);
+    }
+    Matrix_Pop();
+    CLOSE_DISPS(play->state.gfxCtx);
 }
 #endif
 
@@ -2656,6 +2762,7 @@ void Player_PostLimbDrawGameplay(PlayState* play, s32 limbIndex, Gfx** dList, Ve
         ((limbIndex == PLAYER_LIMB_L_HAND) || (limbIndex == PLAYER_LIMB_R_HAND))) {
         Combo_Player_DekuPropeller(play, this, (limbIndex == PLAYER_LIMB_L_HAND) ? 0 : 1);
     }
+    Combo_Player_ZoraFins(play, this, limbIndex, dList);
 #endif
 
     if (limbIndex == PLAYER_LIMB_L_HAND) {
@@ -2698,6 +2805,8 @@ void Player_PostLimbDrawGameplay(PlayState* play, s32 limbIndex, Gfx** dList, Ve
             if (this->meleeWeaponAnimation != PLAYER_MWA_GORON_PUNCH_RIGHT) {
                 Combo_Player_GoronFistQuads(play, this);
             }
+        } else if ((this->actor.scale.y >= 0.0f) && (this->meleeWeaponState != 0) && Combo_Player_ZoraAttacking(this)) {
+            // Zora Link hits off his fins and shin (Combo_Player_ZoraFins), not his hand
 #endif
         } else if ((this->actor.scale.y >= 0.0f) && (this->meleeWeaponState != 0)) {
             Vec3f spE4[3];

@@ -44,6 +44,7 @@ static void Combo_Player_DekuFlyReset(Player* this, PlayerActionFunc next);
 static s32 Combo_Deku_TrySpin(PlayState* play, Player* this);
 static s32 Combo_IsDeku(Player* this);
 static s32 Combo_IsGoron(Player* this);
+static s32 Combo_IsZora(Player* this);
 static void Combo_Player_SetupGoronRoll(PlayState* play, Player* this);
 static void Combo_Player_GoronRollReset(PlayState* play, Player* this, PlayerActionFunc next);
 static void Combo_TireMark_End(void);
@@ -81,6 +82,24 @@ static const ALIGN_ASSET(2) char sComboGoronPunchAnims[3][3][64] = {
       "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pg_punchCend",
       "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pg_punchCendR" },
 };
+// ComboShip (transformation masks): Zora Link's attacks (MM sMeleeAttackAnimInfo): his punch, second punch and kick,
+// each with its end and its end while locked on, and his jump kick. Named, as z_player_lib.c's fins tell them apart.
+#define COMBO_ZORA_ANIM(name) \
+    static const ALIGN_ASSET(2) char sComboZoraAnim_##name[] = "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_" #name;
+COMBO_ZORA_ANIM(pz_attackA)
+COMBO_ZORA_ANIM(pz_attackAend)
+COMBO_ZORA_ANIM(pz_attackAendR)
+COMBO_ZORA_ANIM(pz_attackB)
+COMBO_ZORA_ANIM(pz_attackBend)
+COMBO_ZORA_ANIM(pz_attackBendR)
+COMBO_ZORA_ANIM(pz_attackC)
+COMBO_ZORA_ANIM(pz_attackCend)
+COMBO_ZORA_ANIM(pz_attackCendR)
+COMBO_ZORA_ANIM(pz_jumpAT)
+COMBO_ZORA_ANIM(pz_jumpATend)
+COMBO_ZORA_ANIM(pz_wait)
+COMBO_ZORA_ANIM(link_normal_waitR_free)
+#undef COMBO_ZORA_ANIM
 #define COMBO_MM_SE_PL_CHANGE_ARMS 0x835
 #define COMBO_MM_SE_IT_SHIELD_REMOVE 0x1826
 // ComboShip (transformation masks): Goron Link's guard, curled up (MM: gLinkGoronShieldingSkel in Player->unk_2C8,
@@ -1582,6 +1601,21 @@ static struct_80854190 D_80854190[PLAYER_MWA_MAX] = {
     /* PLAYER_MWA_GORON_PUNCH_BUTT */
     { (LinkAnimationHeader*)sComboGoronPunchAnims[2][0], (LinkAnimationHeader*)sComboGoronPunchAnims[2][1],
       (LinkAnimationHeader*)sComboGoronPunchAnims[2][2], 8, 14 },
+    /* PLAYER_MWA_ZORA_PUNCH_LEFT */
+    { (LinkAnimationHeader*)sComboZoraAnim_pz_attackA, (LinkAnimationHeader*)sComboZoraAnim_pz_attackAend,
+      (LinkAnimationHeader*)sComboZoraAnim_pz_attackAendR, 2, 5 },
+    /* PLAYER_MWA_ZORA_PUNCH_COMBO */
+    { (LinkAnimationHeader*)sComboZoraAnim_pz_attackB, (LinkAnimationHeader*)sComboZoraAnim_pz_attackBend,
+      (LinkAnimationHeader*)sComboZoraAnim_pz_attackBendR, 3, 8 },
+    /* PLAYER_MWA_ZORA_PUNCH_KICK */
+    { (LinkAnimationHeader*)sComboZoraAnim_pz_attackC, (LinkAnimationHeader*)sComboZoraAnim_pz_attackCend,
+      (LinkAnimationHeader*)sComboZoraAnim_pz_attackCendR, 3, 10 },
+    /* PLAYER_MWA_ZORA_JUMPKICK_START */
+    { (LinkAnimationHeader*)sComboZoraAnim_pz_jumpAT, (LinkAnimationHeader*)sComboZoraAnim_pz_jumpATend,
+      (LinkAnimationHeader*)sComboZoraAnim_pz_jumpATend, 8, 99 },
+    /* PLAYER_MWA_ZORA_JUMPKICK_FINISH */
+    { (LinkAnimationHeader*)sComboZoraAnim_pz_jumpATend, (LinkAnimationHeader*)sComboZoraAnim_pz_wait,
+      (LinkAnimationHeader*)sComboZoraAnim_link_normal_waitR_free, 1, 2 },
 #endif
     /* PLAYER_MWA_SPIN_ATTACK_1H */
     { &gPlayerAnim_link_fighter_rolling_kiru, &gPlayerAnim_link_fighter_rolling_kiru_end,
@@ -2468,9 +2502,9 @@ void func_80833A20(Player* this, s32 newMeleeWeaponState) {
         }
 #ifdef COMBO_BUILD
         // ComboShip (transformation masks): Goron Link's punch whooshes (MM func_8082FA5C).
-        if (Combo_IsGoron(this)) {
+        if (Combo_IsGoron(this) || (Combo_IsZora(this) && (this->meleeWeaponAnimation == PLAYER_MWA_ZORA_PUNCH_KICK))) {
             itemSfx = 0;
-            Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_IT_GORON_PUNCH_SWING, true);
+            Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_IT_GORON_PUNCH_SWING, true); // Zora Link's kick too
         }
 #endif
 
@@ -2489,8 +2523,16 @@ void func_80833A20(Player* this, s32 newMeleeWeaponState) {
             func_808328EC(this, itemSfx);
         }
 
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): nor on Zora Link's jump kick (MM func_8082FA5C)
+        if (!((this->meleeWeaponAnimation >= PLAYER_MWA_FLIPSLASH_START) &&
+              (this->meleeWeaponAnimation <= PLAYER_MWA_JUMPSLASH_FINISH)) &&
+            !((this->meleeWeaponAnimation >= PLAYER_MWA_ZORA_JUMPKICK_START) &&
+              (this->meleeWeaponAnimation <= PLAYER_MWA_ZORA_JUMPKICK_FINISH))) {
+#else
         if (!((this->meleeWeaponAnimation >= PLAYER_MWA_FLIPSLASH_START) &&
               (this->meleeWeaponAnimation <= PLAYER_MWA_JUMPSLASH_FINISH))) {
+#endif
             Player_PlayVoiceSfx(this, voiceSfx);
         }
 
@@ -2683,9 +2725,10 @@ void Player_ProcessItemButtons(Player* this, PlayState* play) {
         item = Player_GetItemOnButton(play, i);
         GameInteractor_Should(VB_OVERRIDE_BUTTON_ITEM_USED, true, &i, this, &item);
 #ifdef COMBO_BUILD
-        // ComboShip (transformation masks): Goron Link's B punches, with nothing in hand (MM: the B button's use with
-        // no item, which Player_ActionHandler_7 takes as his punch); never the sword.
-        if (Combo_IsGoron(this) && ((i == 0) || CHECK_BTN_ALL(sControlInput->cur.button, BTN_B))) {
+        // ComboShip (transformation masks): Goron and Zora Link's B punches, with nothing in hand (MM: the B button's
+        // use with no item, which Player_ActionHandler_7 takes as their punch); never the sword.
+        if ((Combo_IsGoron(this) || Combo_IsZora(this)) &&
+            ((i == 0) || CHECK_BTN_ALL(sControlInput->cur.button, BTN_B))) {
             if (i == 0) {
                 this->heldItemButton = 0;
                 sUseHeldItem = true;
@@ -4617,12 +4660,15 @@ s32 func_80837818(Player* this) {
     // right, then the butt slam; func_80837948 counts them in unk_845 as MM does). After the butt slam MM sets its
     // signed count to -1, so the next punch counts from 0 again; OOT's unk_845 is unsigned, where that's 0xFF
     // (func_80837948 keeps it rather than resetting).
-    if (Combo_IsGoron(this)) {
-        static const s8 sPunches[3] = { PLAYER_MWA_GORON_PUNCH_LEFT, PLAYER_MWA_GORON_PUNCH_RIGHT,
-                                        PLAYER_MWA_GORON_PUNCH_BUTT };
+    // Zora Link's punch, second punch and kick likewise (MM D_8085D094).
+    if (Combo_IsGoron(this) || Combo_IsZora(this)) {
+        static const s8 sPunches[2][3] = {
+            { PLAYER_MWA_GORON_PUNCH_LEFT, PLAYER_MWA_GORON_PUNCH_RIGHT, PLAYER_MWA_GORON_PUNCH_BUTT },
+            { PLAYER_MWA_ZORA_PUNCH_LEFT, PLAYER_MWA_ZORA_PUNCH_COMBO, PLAYER_MWA_ZORA_PUNCH_KICK },
+        };
         s32 count = (this->unk_845 < 3) ? this->unk_845 : 0;
 
-        sp18 = sPunches[count];
+        sp18 = sPunches[Combo_IsZora(this)][count];
         if (count != 0) {
             this->meleeWeaponAnimation = sp18;
             if (count >= 2) {
@@ -4697,13 +4743,18 @@ void func_80837948(PlayState* play, Player* this, s32 arg2) {
 
     Player_SetupAction(play, this, Player_Action_808502D0, 0);
     this->unk_844 = 8;
+#ifdef COMBO_BUILD
+    if (!((arg2 >= PLAYER_MWA_FLIPSLASH_FINISH) && (arg2 <= PLAYER_MWA_JUMPSLASH_FINISH)) &&
+        (arg2 != PLAYER_MWA_ZORA_JUMPKICK_FINISH)) {
+#else
     if (!((arg2 >= PLAYER_MWA_FLIPSLASH_FINISH) && (arg2 <= PLAYER_MWA_JUMPSLASH_FINISH))) {
+#endif
         func_80832318(this);
     }
 
 #ifdef COMBO_BUILD
     if (((arg2 != this->meleeWeaponAnimation) || !(this->unk_845 < 3)) &&
-        !(Combo_IsGoron(this) && (this->unk_845 == 0xFF))) {
+        !((Combo_IsGoron(this) || Combo_IsZora(this)) && (this->unk_845 == 0xFF))) {
 #else
     if ((arg2 != this->meleeWeaponAnimation) || !(this->unk_845 < 3)) {
 #endif
@@ -4719,13 +4770,17 @@ void func_80837948(PlayState* play, Player* this, s32 arg2) {
 
     Player_AnimPlayOnceAdjusted(play, this, D_80854190[arg2].unk_00);
 #ifdef COMBO_BUILD
-    // ComboShip (transformation masks): Goron Link's combo lasts through the whole punch and 4 frames after (MM
-    // unk_ADC: the animation's length + 4); OOT's 8 frames would run out mid-punch and start the combo over.
-    if (Combo_IsGoron(this)) {
+    // ComboShip (transformation masks): Goron and Zora Link's combo lasts through the whole punch and 4 frames after
+    // (MM unk_ADC: the animation's length + 4); OOT's 8 frames would run out mid-punch and start the combo over.
+    if (Combo_IsGoron(this) || Combo_IsZora(this)) {
         this->unk_844 = (s8)CLAMP_MAX(this->skelAnime.animLength + 4.0f, 127.0f);
     }
 #endif
-    if ((arg2 != PLAYER_MWA_FLIPSLASH_START) && (arg2 != PLAYER_MWA_JUMPSLASH_START)) {
+    if ((arg2 != PLAYER_MWA_FLIPSLASH_START) && (arg2 != PLAYER_MWA_JUMPSLASH_START)
+#ifdef COMBO_BUILD
+        && (arg2 != PLAYER_MWA_ZORA_JUMPKICK_START)
+#endif
+    ) {
         Player_StartAnimMovement(play, this, 0x209);
     }
 
@@ -4746,6 +4801,16 @@ void func_80837948(PlayState* play, Player* this, s32 arg2) {
     } else {
         temp = Player_GetMeleeWeaponHeld(this) - 1;
     }
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): Zora Link's punches and kicks hit as the Kokiri Sword (MM: his B is the
+    // Kokiri Sword's item, ITEM_SWORD_KOKIRI), his jump kick as its jump attack.
+    if (Combo_IsZora(this)) {
+        temp = (PLAYER_IA_SWORD_KOKIRI - PLAYER_IA_FISHING_POLE) - 1; // D_80854488's Kokiri Sword row
+        if ((arg2 == PLAYER_MWA_ZORA_JUMPKICK_START) || (arg2 == PLAYER_MWA_ZORA_JUMPKICK_FINISH)) {
+            arg2 = PLAYER_MWA_JUMPSLASH_START; // (for the flags below only)
+        }
+    }
+#endif
 
     if ((arg2 >= PLAYER_MWA_FLIPSLASH_START) && (arg2 <= PLAYER_MWA_JUMPSLASH_FINISH)) {
         if (CVarGetInteger(CVAR_GENERAL("RestoreQPA"), 1) && temp == -1) {
@@ -6662,6 +6727,15 @@ s32 Player_ActionHandler_0(Player* this, PlayState* play) {
 }
 
 void func_8083BA90(PlayState* play, Player* this, s32 arg2, f32 xzVelocity, f32 yVelocity) {
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): Zora Link's jump attack is his jump kick, a little longer and lower (MM
+    // func_808395F0).
+    if (Combo_IsZora(this)) {
+        arg2 = PLAYER_MWA_ZORA_JUMPKICK_START;
+        xzVelocity *= 1.1f;
+        yVelocity *= 0.9f;
+    }
+#endif
     func_80837948(play, this, arg2);
     Player_SetupAction(play, this, Player_Action_80844AF4, 0);
 
@@ -6682,7 +6756,7 @@ s32 func_8083BB20(Player* this) {
 #ifdef COMBO_BUILD
     // ComboShip (transformation masks): Goron Link punches with nothing in hand (MM's check takes him too).
     if (!(this->stateFlags1 & PLAYER_STATE1_SHIELDING) &&
-        ((Player_GetMeleeWeaponHeld(this) != 0) || Combo_IsGoron(this))) {
+        ((Player_GetMeleeWeaponHeld(this) != 0) || Combo_IsGoron(this) || Combo_IsZora(this))) {
 #else
     if (!(this->stateFlags1 & PLAYER_STATE1_SHIELDING) && (Player_GetMeleeWeaponHeld(this) != 0)) {
 #endif
@@ -7411,6 +7485,15 @@ static s32 Combo_IsDeku(Player* this) {
 
 static s32 Combo_IsGoron(Player* this) {
     return Combo_Transform_IsTransformed(this) && (Combo_Transform_Form() == COMBO_FORM_GORON);
+}
+
+static s32 Combo_IsZora(Player* this) {
+    return Combo_Transform_IsTransformed(this) && (Combo_Transform_Form() == COMBO_FORM_ZORA);
+}
+
+// Zora Link's jump kick's animations (z_player_lib.c's fins): its start, or its end.
+void* Combo_Player_ZoraJumpKickAnim(s32 end) {
+    return end ? (void*)sComboZoraAnim_pz_jumpATend : (void*)sComboZoraAnim_pz_jumpAT;
 }
 
 // The punch's animation (z_player_lib.c's fist flame).
@@ -12358,10 +12441,22 @@ void Player_Action_80844AF4(Player* this, PlayState* play) {
     this->stateFlags2 |= PLAYER_STATE2_DISABLE_ROTATION_Z_TARGET;
 
     this->actor.gravity = -1.2f;
+#ifdef COMBO_BUILD
+    if (Combo_IsZora(this)) {
+        this->actor.gravity = -0.8f; // MM Player_Action_29
+    }
+#endif
     LinkAnimation_Update(play, &this->skelAnime);
 
     if (!func_80842DF4(play, this)) {
-        func_8084285C(this, 6.0f, 7.0f, 99.0f);
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): Zora Link's jump kick hits from its own frame (MM: the attack's entry)
+        if (Combo_IsZora(this)) {
+            func_8084285C(this, 6.0f, D_80854190[this->meleeWeaponAnimation].unk_0C,
+                          D_80854190[this->meleeWeaponAnimation].unk_0D);
+        } else
+#endif
+            func_8084285C(this, 6.0f, 7.0f, 99.0f);
 
         if (!(this->actor.bgCheckFlags & BGCHECKFLAG_GROUND)) {
             Player_GetMovementSpeedAndYaw(this, &speedTarget, &yawTarget, SPEED_MODE_LINEAR, play);
@@ -12370,7 +12465,13 @@ void Player_Action_80844AF4(Player* this, PlayState* play) {
         }
 
         if (func_80843E64(play, this) >= 0) {
-            this->meleeWeaponAnimation += 2;
+#ifdef COMBO_BUILD
+            // ComboShip (transformation masks): Zora Link's jump kick lands into its own finish (MM: start + 3)
+            if (this->meleeWeaponAnimation == PLAYER_MWA_ZORA_JUMPKICK_START) {
+                this->meleeWeaponAnimation = PLAYER_MWA_ZORA_JUMPKICK_FINISH;
+            } else
+#endif
+                this->meleeWeaponAnimation += 2;
             func_80837948(play, this, this->meleeWeaponAnimation);
             this->unk_845 = 3;
             Player_PlayLandingSfx(this);
@@ -18031,7 +18132,7 @@ void Player_Action_808502D0(Player* this, PlayState* play) {
 
         if (LinkAnimation_Update(play, &this->skelAnime)) {
 #ifdef COMBO_BUILD
-            if (Combo_IsGoron(this)) {
+            if (Combo_IsGoron(this) || Combo_IsZora(this)) {
                 sUseHeldItem = this->av2.actionVar2; // B pressed during the punch throws the next (MM)
             }
 #endif
@@ -18059,9 +18160,11 @@ void Player_Action_808502D0(Player* this, PlayState* play) {
                 this->stateFlags3 |= PLAYER_STATE3_FINISHED_ATTACKING;
             }
 #ifdef COMBO_BUILD
-        } else if (Combo_IsGoron(this)) {
-            // MM Player_Action_84: B during the left and right punches queues the next one.
-            if (this->meleeWeaponAnimation != PLAYER_MWA_GORON_PUNCH_BUTT) {
+        } else if (Combo_IsGoron(this) || Combo_IsZora(this)) {
+            // MM Player_Action_84: B during the left and right punches (Zora Link's two punches) queues the next one.
+            if ((this->meleeWeaponAnimation != PLAYER_MWA_GORON_PUNCH_BUTT) &&
+                (this->meleeWeaponAnimation != PLAYER_MWA_ZORA_PUNCH_KICK) &&
+                (this->meleeWeaponAnimation != PLAYER_MWA_ZORA_JUMPKICK_FINISH)) {
                 this->av2.actionVar2 |= CHECK_BTN_ALL(sControlInput->press.button, BTN_B) ? 1 : 0;
             }
 #endif
