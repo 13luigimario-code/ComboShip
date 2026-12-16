@@ -95,7 +95,13 @@ bool Logic::HasItem(RandomizerGet itemName) {
         case RG_BIGGORON_SWORD:
             return CheckEquipment(EQUIP_FLAG_SWORD_BGS) && mSaveContext->bgsFlag;
         case RG_GORONS_BRACELET:
+#ifdef COMBO_BUILD
+            // ComboShip (transformation masks): Goron Link has a Goron's strength (Player_GetStrength): he lifts
+            // what the bracelet lifts (bomb flowers, rocks) and pushes its blocks.
+            return CurrentUpgrade(UPG_STRENGTH) || CanUse(RG_COMBO_MASK_GORON);
+#else
             return CurrentUpgrade(UPG_STRENGTH);
+#endif
         case RG_SILVER_GAUNTLETS:
             return CurrentUpgrade(UPG_STRENGTH) >= 2;
         case RG_GOLDEN_GAUNTLETS:
@@ -571,6 +577,20 @@ bool Logic::BAllowed() {
 // Can the passed in item be used?
 // RANDOTODO catch magic items explicitly and add an assert on miss.
 bool Logic::CanUse(RandomizerGet itemName) {
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): what a form stands in for.
+    switch (itemName) {
+        case RG_GORON_TUNIC:      // Goron Link takes the heat (no heat timer, lava floors don't hurt him); turning
+                                  // human for an item, he gets OOT's full heat timer each time, as with no tunic
+        case RG_SILVER_GAUNTLETS: // and has the Silver Gauntlets' strength at any age (Player_GetStrength)
+            if (CanUse(RG_COMBO_MASK_GORON)) {
+                return true;
+            }
+            break;
+        default:
+            break;
+    }
+#endif
     if (!HasItem(itemName))
         return false;
 
@@ -785,6 +805,13 @@ bool Logic::CanUse(RandomizerGet itemName) {
         case RG_FAIRY_OCARINA:
         case RG_OCARINA_OF_TIME:
             return true;
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): usable at either age, wherever items are.
+        case RG_COMBO_MASK_DEKU:
+        case RG_COMBO_MASK_GORON:
+        case RG_COMBO_MASK_ZORA:
+            return true;
+#endif
 
         default:
             SPDLOG_INFO("CanUse reached `default` for {}. using HasItem is a minor Optimisation.", itemName);
