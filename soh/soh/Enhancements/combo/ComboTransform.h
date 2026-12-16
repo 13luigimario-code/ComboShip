@@ -12,6 +12,7 @@ extern "C" {
 
 struct PlayState;
 struct Player;
+struct Actor;
 struct PlayerAgeProperties;
 
 typedef enum ComboForm {
@@ -154,6 +155,15 @@ typedef enum {
     COMBO_GORON_ATTACK_POUND,  // MM DMG_GORON_POUND
 } ComboGoronAttack;
 int Combo_Player_GoronAttack(struct Player* player, const void* hitInfo);
+// Which of Zora Link's attacks a hit came from (z_player.c; z_collision_check.c reads MM's damage for it): the
+// attacker is the player for his punches and barrier, or the fin he threw (En_Boom).
+typedef enum {
+    COMBO_ZORA_ATTACK_NONE,
+    COMBO_ZORA_ATTACK_PUNCH,   // MM DMG_ZORA_PUNCH
+    COMBO_ZORA_ATTACK_FINS,    // MM DMG_ZORA_BOOMERANG
+    COMBO_ZORA_ATTACK_BARRIER, // MM DMG_ZORA_BARRIER
+} ComboZoraAttack;
+int Combo_Player_ZoraAttack(struct Actor* attacker, const void* hitInfo);
 // Zora Link swimming fast in the water, not leaping (z_player.c; z_camera.c's Camera_Jump3 uses MM's dash camera).
 int Combo_Player_IsZoraFastSwimming(struct Player* player);
 // One of Zora Link's two swim fins' trails, an EffectBlure (z_player.c; NULL if there's none).

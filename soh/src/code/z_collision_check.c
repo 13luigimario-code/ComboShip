@@ -85,6 +85,18 @@ static s32 Combo_FormAttackDamageIndex(Collider* collider, ColliderInfo* info, s
 }
 #endif
 
+// MM's damage numbers are in Kokiri Sword hits: the entry of one (damage and effect). Enemies child Link never meets
+// have 0 there, so their unit is half the Master Sword's (with its effect). Entries 8 and 9: DMG_SLASH_KOKIRI and
+// DMG_SLASH_MASTER.
+static u8 Combo_FormSlashUnit(DamageTable* tbl) {
+    u8 slash = tbl->table[8];
+
+    if (((slash & 0xF) == 0) && ((tbl->table[9] & 0xF) != 0)) {
+        slash = (u8)((tbl->table[9] & 0xF0) | MAX((tbl->table[9] & 0xF) / 2, 1));
+    }
+    return slash;
+}
+
 // ComboShip (transformation masks): Goron Link's attacks hit as MM's do. MM's damage tables give each enemy's damage
 // from them against a sword hit (1 on nearly all): his punch 1, or 2 on tougher ones; his plain roll nothing (it bumps,
 // only Stalchildren take 4); his spiked roll 1; his ground pound 0 to 4. On each enemy with an MM counterpart he does
@@ -166,12 +178,7 @@ static s32 Combo_GoronAttackDamage(Collider* collider, ColliderInfo* info, Damag
         if (sMm[i].actorId == collider->actor->id) {
             s32 mm = sMm[i].dmg[attack - COMBO_GORON_ATTACK_PUNCH];
 
-            // MM's numbers are in Kokiri Sword hits. Enemies child Link never meets have 0 there, so their unit is
-            // half the Master Sword's (with its effect). Entries 8 and 9: DMG_SLASH_KOKIRI and DMG_SLASH_MASTER.
-            slash = tbl->table[8];
-            if (((slash & 0xF) == 0) && ((tbl->table[9] & 0xF) != 0)) {
-                slash = (tbl->table[9] & 0xF0) | MAX((tbl->table[9] & 0xF) / 2, 1);
-            }
+            slash = Combo_FormSlashUnit(tbl);
             *damage = mm * (slash & 0xF);
             collider->actor->colChkInfo.damageEffect = (mm != 0) ? ((slash >> 4) & 0xF) : 0;
             return true;
@@ -184,6 +191,118 @@ static s32 Combo_GoronAttackDamage(Collider* collider, ColliderInfo* info, Damag
     }
     return false;
 }
+
+// ComboShip (transformation masks): Zora Link's attacks hit as MM's do. MM's damage tables against a sword hit (1 on
+// nearly all): his punches and kicks 1 (2 on Like Likes); his thrown fins 1 on most, 3 on Stalchildren, only a stun on
+// a few; his barrier shocks without damage on most (stuns), hurts a few (Mad Scrubs, Chuchus, Like Likes...) and does
+// nothing to others. Per enemy with an MM counterpart: n Kokiri Sword slashes (with the slash's effect); STUN: no
+// damage, the reaction of his OOT stand-in (the Boomerang's entry for the fins, the Deku Nut's for the barrier, both
+// stun nearly everywhere); 0: nothing. A barrier that hurts also stuns as the Deku Nut does, where that entry has an
+// effect (MM's electric shock). Elsewhere the fins and barrier keep their OOT stand-ins, and the punches the Kokiri
+// Sword's slash (unchanged by the Razor and Gilded Swords, which they aren't).
+#define ZSTUN -1
+static s32 Combo_ZoraAttackDamage(Collider* collider, ColliderInfo* info, DamageTable* tbl, f32* damage) {
+    static const struct {
+        s16 actorId;
+        s8 dmg[3]; // MM's punch, fins, barrier entries
+    } sMm[] = {
+        { ACTOR_EN_AM, { 1, 0, 0 } },              // Armos (MM En_Am)
+        { ACTOR_EN_BB, { 1, 1, ZSTUN } },          // Bubble (En_Bb)
+        { ACTOR_EN_CROW, { 1, 1, ZSTUN } },        // Guay (En_Crow)
+        { ACTOR_EN_DEKUBABA, { 1, 1, ZSTUN } },    // Deku Baba (En_Dekubaba)
+        { ACTOR_EN_DEKUNUTS, { 1, 1, 1 } },        // Mad Scrub (En_Dekunuts)
+        { ACTOR_EN_DODONGO, { 1, ZSTUN, ZSTUN } }, // Dodongo (En_Dodongo)
+        { ACTOR_EN_FIREFLY, { 1, 1, ZSTUN } },     // Keese (En_Firefly)
+        { ACTOR_EN_FLOORMAS, { 1, 1, ZSTUN } },    // Floormaster (En_Floormas)
+        { ACTOR_EN_FZ, { 1, 0, 0 } },              // Freezard (En_Fz)
+        { ACTOR_EN_IK, { 0, 0, 0 } },              // Iron Knuckle (En_Ik, armored: immune to all three)
+        { ACTOR_EN_KAREBABA, { 1, 1, 1 } },        // Withered Deku Baba (En_Karebaba)
+        { ACTOR_EN_OKUTA, { 1, 1, 0 } },           // Octorok (En_Okuta)
+        { ACTOR_EN_PEEHAT, { 1, 1, ZSTUN } },      // Peahat (En_Peehat)
+        { ACTOR_EN_PO_SISTERS, { 1, 1, 0 } },      // Poe Sisters (En_Po_Sisters)
+        { ACTOR_EN_POH, { 1, 1, 0 } },             // Poe (En_Poh)
+        { ACTOR_EN_RD, { 1, ZSTUN, ZSTUN } },      // ReDead / Gibdo (En_Rd)
+        { ACTOR_EN_RR, { 2, ZSTUN, 2 } },          // Like Like (En_Rr)
+        { ACTOR_EN_SB, { 1, 1, 1 } },              // Shell Blade (En_Sb)
+        { ACTOR_EN_SKB, { 1, 3, ZSTUN } },         // Stalchild (En_Skb)
+        { ACTOR_EN_ST, { 1, 1, ZSTUN } },          // Skulltula (En_St)
+        { ACTOR_EN_SW, { 1, 1, 1 } },              // Skullwalltula (En_Sw)
+        { ACTOR_EN_TITE, { 1, 1, ZSTUN } },        // Tektite (En_Tite)
+        { ACTOR_EN_VM, { 0, 0, 0 } },              // Beamos (En_Vm)
+        { ACTOR_EN_WALLMAS, { 1, 1, ZSTUN } },     // Wallmaster (En_Wallmas)
+        { ACTOR_EN_WF, { 1, 1, ZSTUN } },          // Wolfos (En_Wf)
+        { ACTOR_EN_REEBA, { 1, 1, ZSTUN } },       // Leever (En_Neo_Reeba)
+        { ACTOR_EN_ZF, { 1, 1, ZSTUN } },          // Lizalfos / Dinolfos (En_Dinofos)
+        // Bosses and minibosses without an MM counterpart take what MM's bosses do (Odolwa, Goht, Majora: 1, 1, and
+        // a barrier that does nothing to them but sparks) or their nearest MM miniboss's.
+        { ACTOR_BOSS_SST, { 1, 1, 0 } },      // Bongo Bongo (MM's bosses)
+        { ACTOR_BOSS_VA, { 1, 1, 0 } },       // Barinade (MM's bosses)
+        { ACTOR_EN_BIGOKUTA, { 1, 1, 0 } },   // Big Octo (MM's bosses)
+        { ACTOR_EN_TEST, { 1, 1, ZSTUN } },   // Stalfos (Garo, En_Jso)
+        { ACTOR_EN_TORCH2, { 1, 1, ZSTUN } }, // Dark Link (Garo Master, En_Jso2)
+        { ACTOR_EN_GELDB, { 1, ZSTUN, 0 } },  // Gerudo fighter (Gerudo pirate, En_Kaizoku: guards the barrier)
+        { ACTOR_EN_PO_FIELD, { 1, 1, 0 } },   // Big Poe / field Poe (Big Poe, En_Bigpo)
+        { ACTOR_EN_DH, { 1, ZSTUN, ZSTUN } }, // Dead Hand (ReDead / Gibdo, En_Rd)
+        { ACTOR_EN_DHA, { 0, 1, 1 } },        // Dead Hand's hands (Dexihand, En_Wdhand)
+        { ACTOR_EN_FD, { 1, 1, 0 } },         // Flare Dancer (Fire Wizrobe, En_Wiz)
+        { ACTOR_EN_FW, { 1, 1, 0 } },         // Flare Dancer's core (Fire Wizrobe, En_Wiz)
+        // Other enemies without an MM counterpart take their nearest MM enemy's, or MM's usual small-enemy values
+        // (Bad Bat, Hiploop, Takkuri: 1, 1, a shock that stuns).
+        { ACTOR_EN_BILI, { 1, 1, 1 } },       // Biri (Chuchu, En_Slime)
+        { ACTOR_EN_VALI, { 1, 1, 1 } },       // Bari (Chuchu, En_Slime)
+        { ACTOR_EN_SSH, { 1, 1, ZSTUN } },    // Cursed Skulltula (Skulltula, En_St)
+        { ACTOR_EN_BUBBLE, { 1, 1, ZSTUN } }, // Shabom
+        { ACTOR_EN_DODOJR, { 1, 1, ZSTUN } }, // Baby Dodongo
+        { ACTOR_EN_BW, { 1, 1, ZSTUN } },     // Torch Slug
+        { ACTOR_EN_EIYER, { 1, 1, ZSTUN } },  // Stinger (floor)
+        { ACTOR_EN_WEIYER, { 1, 1, ZSTUN } }, // Stinger (water)
+        { ACTOR_EN_MB, { 1, 1, ZSTUN } },     // Moblin
+        { ACTOR_EN_NY, { 1, 1, ZSTUN } },     // Spike
+        { ACTOR_EN_TP, { 1, 1, ZSTUN } },     // Electric Tailpasaran
+        { ACTOR_EN_SKJ, { 1, 1, ZSTUN } },    // Skull Kid (Lost Woods)
+    };
+    s32 attack = Combo_Player_ZoraAttack(collider->ac, info->acHitInfo);
+    u8 slash;
+    u8 standIn;
+    s32 mm;
+    u32 i;
+
+    if (attack == COMBO_ZORA_ATTACK_NONE) {
+        return false;
+    }
+    // The OOT stand-ins' entries: DMG_BOOMERANG (4), DMG_DEKU_NUT (0).
+    standIn = tbl->table[(attack == COMBO_ZORA_ATTACK_FINS) ? 4 : 0];
+    slash = Combo_FormSlashUnit(tbl);
+    for (i = 0; i < ARRAY_COUNT(sMm); i++) {
+        if (sMm[i].actorId == collider->actor->id) {
+            break;
+        }
+    }
+    if (i == ARRAY_COUNT(sMm)) {
+        if (attack != COMBO_ZORA_ATTACK_PUNCH) {
+            return false; // the fins and barrier read their OOT stand-ins' entries
+        }
+        *damage = slash & 0xF;
+        collider->actor->colChkInfo.damageEffect = (slash >> 4) & 0xF;
+        return true;
+    }
+    mm = sMm[i].dmg[attack - COMBO_ZORA_ATTACK_PUNCH];
+    if (mm == ZSTUN) {
+        *damage = 0;
+        collider->actor->colChkInfo.damageEffect = (standIn >> 4) & 0xF;
+    } else {
+        *damage = mm * (slash & 0xF);
+        collider->actor->colChkInfo.damageEffect = 0;
+        if (mm != 0) {
+            collider->actor->colChkInfo.damageEffect = (slash >> 4) & 0xF;
+            if ((attack == COMBO_ZORA_ATTACK_BARRIER) && ((standIn >> 4) & 0xF)) {
+                collider->actor->colChkInfo.damageEffect = (standIn >> 4) & 0xF;
+            }
+        }
+    }
+    return true;
+}
+#undef ZSTUN
 
 typedef s32 (*ColChkResetFunc)(PlayState*, Collider*);
 typedef void (*ColChkBloodFunc)(PlayState*, Collider*, Vec3f*);
@@ -3206,9 +3325,10 @@ void CollisionCheck_ApplyDamage(PlayState* play, CollisionCheckContext* colChkCt
 
 #ifdef COMBO_BUILD
         i = (i < 0x20) ? Combo_FormAttackDamageIndex(collider, info, i) : i;
-        comboGoronHit = Combo_GoronAttackDamage(collider, info, tbl, &damage);
+        comboGoronHit = Combo_GoronAttackDamage(collider, info, tbl, &damage) ||
+                        Combo_ZoraAttackDamage(collider, info, tbl, &damage);
         if (comboGoronHit) {
-            // ComboShip (transformation masks): Goron Link's attacks, as MM's (damage and effect set there)
+            // ComboShip (transformation masks): Goron and Zora Link's attacks, as MM's (damage and effect set there)
         } else if (i < 0) {
             damage = 0;
             collider->actor->colChkInfo.damageEffect = 0;
@@ -3221,7 +3341,7 @@ void CollisionCheck_ApplyDamage(PlayState* play, CollisionCheckContext* colChkCt
     }
 #ifdef COMBO_BUILD
     // ComboShip (cross-game items): Razor/Gilded Sword upgrades of the Kokiri Sword (ComboChildSwords.cpp).
-    if (!comboGoronHit) { // (his roll carries the Kokiri slash's flag, not a sword)
+    if (!comboGoronHit) { // (Goron's roll and Zora's punches carry the Kokiri slash's flags, not a sword)
         damage = Combo_ChildSwordDamage(info->acHitInfo->toucher.dmgFlags, damage);
     }
 #endif

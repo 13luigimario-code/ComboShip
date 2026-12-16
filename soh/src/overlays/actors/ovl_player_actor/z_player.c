@@ -4950,7 +4950,16 @@ void func_80837948(PlayState* play, Player* this, s32 arg2) {
         && (arg2 != PLAYER_MWA_ZORA_JUMPKICK_START)
 #endif
     ) {
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): Goron and Zora Link's attacks are MM's animations, started as MM starts
+        // them (func_80833864: ANIM_FLAG_1 | ANIM_FLAG_ENABLE_MOVEMENT | ANIM_FLAG_NOMOVE): from where the root is,
+        // its first frame not moving him. OOT's 0x209 measures the first frame from OOT Link's own root position,
+        // which MM's animations don't start from: each attack began with a step forward of that difference.
+        Player_StartAnimMovement(play, this,
+                                 (Combo_IsGoron(this) || Combo_IsZora(this)) ? (1 | 8 | ANIM_FLAG_NOMOVE) : 0x209);
+#else
         Player_StartAnimMovement(play, this, 0x209);
+#endif
     }
 
     this->yaw = this->actor.shape.rot.y;
@@ -12918,6 +12927,27 @@ static ColliderCylinderInit sComboZoraBarrierCylinderInit = {
     },
     { 50, 80, 0, { 0, 0, 0 } },
 };
+
+int Combo_Player_ZoraAttack(Actor* attacker, const void* hitInfo) {
+    Player* this;
+
+    if ((attacker != NULL) && (attacker->id == ACTOR_EN_BOOM)) {
+        return (attacker->params & COMBO_EN_BOOM_ZORA_FIN) ? COMBO_ZORA_ATTACK_FINS : COMBO_ZORA_ATTACK_NONE;
+    }
+    if ((attacker == NULL) || (attacker->id != ACTOR_PLAYER) || !Combo_IsZora((Player*)attacker)) {
+        return COMBO_ZORA_ATTACK_NONE;
+    }
+    this = (Player*)attacker;
+    if (hitInfo == &sComboZoraBarrierCylinder.info) {
+        return COMBO_ZORA_ATTACK_BARRIER;
+    }
+    if (((hitInfo == &this->meleeWeaponQuads[0].info) || (hitInfo == &this->meleeWeaponQuads[1].info)) &&
+        (this->meleeWeaponAnimation >= PLAYER_MWA_ZORA_PUNCH_LEFT) &&
+        (this->meleeWeaponAnimation <= PLAYER_MWA_ZORA_JUMPKICK_FINISH)) {
+        return COMBO_ZORA_ATTACK_PUNCH;
+    }
+    return COMBO_ZORA_ATTACK_NONE;
+}
 
 static void Combo_Player_ZoraBarrierInit(PlayState* play, Player* this) {
     memset(&sComboZoraBarrier, 0, sizeof(sComboZoraBarrier));

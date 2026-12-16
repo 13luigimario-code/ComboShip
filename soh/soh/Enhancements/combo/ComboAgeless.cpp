@@ -18,6 +18,7 @@
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 #include "soh/Enhancements/randomizer/randomizer.h"
+#include "soh/Enhancements/combo/ComboTransform.h"
 
 #include <libultraship/bridge/consolevariablebridge.h>
 
@@ -130,8 +131,10 @@ Color_RGB8 sTunicColor = { 30, 105, 27 };
 // like SoH's other adult equipment on child Link when "Scale Adult Equipment as Child" is on), with the Deku Shield
 // over it; without it, his own sheath, matching the Kokiri Sword his hand shows.
 void OverrideChildAdultSwordSheath(s32 limbIndex, Gfx** dList, Player* player, PlayState* play) {
+    // Not on a transformed Link: his sheath limb is part of his form's body, and he carries no shield (currentShield
+    // none while transformed), which would otherwise put the adult sheath on his back.
     if ((limbIndex != PLAYER_LIMB_SHEATH) || (dList == nullptr) || (play == nullptr) || (player != GET_PLAYER(play)) ||
-        LINK_IS_ADULT) {
+        LINK_IS_ADULT || Combo_Transform_IsTransformed(player)) {
         return;
     }
     const u8 sword = gSaveContext.equips.buttonItems[0];
