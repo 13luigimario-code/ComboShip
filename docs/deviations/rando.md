@@ -3812,5 +3812,11 @@ curl played backwards).
 - **The hit:** the ball hits what it rolls into for 1 damage (MM `DMG_NORMAL_ROLL`), as the Kokiri Sword's slash.
 - **The look:** MM's curled-up model (`gLinkGoronCurledDL`) replaces his skeleton while rolling, with a round
   shadow. The curl/uncurl, roll, skid and wall-reflection sounds are MM's.
-- **Not yet:** the spiked roll (magic), the ground pound (B while rolling) and the roll's tracks in soft ground come in
-  later changes.
+- **The spiked roll** (MM's charge and dash): rolling at full speed on flat ground with 2 magic to spare charges it
+  (MM's charging sound; braking or slowing resets the charge). After 50 frames the spikes come out and the ball dashes
+  at its top speed (18), taking 2 magic and then 1 every 10 frames, the magic meter's border flashing (MM
+  `MAGIC_STATE_CONSUME_GORON_ZORA`). It keeps going until A is let go, the magic runs out, it slows below 12, or it
+  turns too sharply; then the spikes go back in. Spiked, it flies on further off ledges (gravity -1) and hits as his
+  punch does (OOT's Megaton Hammer swing; MM `DMG_GORON_SPIKES`). A spiked bonk off a wall uncurls him as he comes down.
+- **Not yet:** the red glow while charging (it needs MM's texture animations), MM's spiked-roll camera, the ground
+  pound (B while rolling) and the roll's tracks in soft ground.
