@@ -460,6 +460,15 @@ Vec3f sGetItemRefPos;
 s32 sLeftHandType;
 s32 sRightHandType;
 
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks): Zora Link's dive is OOT's Iron Boots state on him without them equipped (MM
+// PLAYER_BOOTS_ZORA_UNDERWATER: he sinks and walks on the bottom as with them).
+int Combo_Player_IsZoraDiving(Player* this) {
+    return Combo_Transform_IsTransformed(this) && (Combo_Transform_Form() == COMBO_FORM_ZORA) &&
+           (this->currentBoots == PLAYER_BOOTS_IRON) && (CUR_EQUIP_VALUE(EQUIP_TYPE_BOOTS) != EQUIP_VALUE_BOOTS_IRON);
+}
+#endif
+
 void Player_SetBootData(PlayState* play, Player* this) {
     s32 currentBoots;
     s16* bootRegs;
@@ -501,11 +510,18 @@ void Player_SetBootData(PlayState* play, Player* this) {
 
 #ifdef COMBO_BUILD
     // ComboShip (transformation masks): a transformed Link moves with his form's MM values (MM D_801BFE14: walk and run
-    // speeds, how fast his walk/run animation plays, jump and gravity), over the boots'. Iron Boots keep OOT's.
+    // speeds, how fast his walk/run animation plays, jump and gravity), over the boots'. Iron Boots keep OOT's, but
+    // Zora Link's dive (on OOT's Iron Boots state) has MM's PLAYER_BOOTS_ZORA_UNDERWATER: in water, the row after it
+    // (MM func_80123140's currentBoots++: gravity -140, REG(38) 200), and none of the Iron Boots' REG(27) / REG(48).
     {
         const s16* formRegs = Combo_Transform_BootData(this);
+        s32 zoraDiving = Combo_Player_IsZoraDiving(this);
 
-        if ((formRegs != NULL) && (this->currentBoots != PLAYER_BOOTS_IRON)) {
+        if (zoraDiving) {
+            REG(27) = 2000;
+            REG(48) = 370;
+        }
+        if ((formRegs != NULL) && ((this->currentBoots != PLAYER_BOOTS_IRON) || zoraDiving)) {
             REG(19) = formRegs[0];
             REG(30) = formRegs[1];
             REG(32) = formRegs[2];
@@ -524,6 +540,10 @@ void Player_SetBootData(PlayState* play, Player* this) {
             IREG(68) = formRegs[15];
             IREG(69) = formRegs[16];
             MREG(95) = formRegs[17];
+            if (zoraDiving && (this->stateFlags1 & PLAYER_STATE1_IN_WATER)) {
+                REG(38) = 200;
+                REG(68) = -140;
+            }
             if (Combo_Transform_Form() == COMBO_FORM_FIERCE_DEITY) {
                 REG(27) = 1200; // MM func_80123140: Fierce Deity turns slower
             }

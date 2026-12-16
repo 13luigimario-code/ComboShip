@@ -7969,6 +7969,13 @@ void func_8083D53C(PlayState* play, Player* this) {
         if (this->underwaterTimer < 300) {
             this->underwaterTimer++;
         }
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): Zora Link breathes under water (MM func_8083BB4C): no running out of air,
+        // no "Zora Tunic" warning.
+        if (Combo_IsZora(this)) {
+            this->underwaterTimer = 0;
+        }
+#endif
     }
 
     if ((Player_Action_80845668 != this->actionFunc) && (Player_Action_8084BDFC != this->actionFunc)) {
@@ -13573,6 +13580,8 @@ void Player_ComboRebuildModel(Player* this, PlayState* play) {
 
     this->ageProperties = Combo_Transform_AgeProperties(this, &sAgeProperties[gSaveContext.linkAge]);
     this->actor.shape.shadowScale = this->ageProperties->unk_04;
+    // The equipped boots again (Zora Link's dive is the Iron Boots' state without them).
+    this->currentBoots = BOOTS_EQUIP_TO_PLAYER(CUR_EQUIP_VALUE(EQUIP_TYPE_BOOTS));
     Player_SetBootData(play, this); // the form's movement values, or the age's again
     if (transformed) {
         this->currentMask = PLAYER_MASK_NONE;
@@ -13871,6 +13880,10 @@ void Player_UpdateInterface(PlayState* play, Player* this) {
                 } else if (!(this->stateFlags1 & PLAYER_STATE1_IN_WATER) && func_8083A0D4(this) &&
                            (this->getItemId < GI_MAX)) {
                     doAction = DO_ACTION_GRAB;
+#ifdef COMBO_BUILD
+                } else if (Combo_Player_IsZoraDiving(this) && (this->stateFlags1 & PLAYER_STATE1_IN_WATER)) {
+                    doAction = COMBO_DO_ACTION_MM_SURFACE; // ComboShip: Zora Link's dive, A back up (MM)
+#endif
                 } else if (this->stateFlags2 & PLAYER_STATE2_DIVING) {
                     static u8 sDiveNumberDoActions[] = { DO_ACTION_1, DO_ACTION_2, DO_ACTION_3, DO_ACTION_4,
                                                          DO_ACTION_5, DO_ACTION_6, DO_ACTION_7, DO_ACTION_8 };
@@ -14618,10 +14631,44 @@ static Vec3f D_80854814 = { 0.0f, 0.0f, 200.0f };
 static f32 sWaterConveyorSpeeds[] = { 2.0f, 4.0f, 7.0f };
 static f32 sFloorConveyorSpeeds[] = { 0.5f, 1.0f, 3.0f };
 
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks): Zora Link's dive (MM func_8083A04C, PLAYER_BOOTS_ZORA_UNDERWATER). Swimming, B
+// takes him down: he sinks and walks on the bottom, OOT's Iron Boots state on him (Combo_Player_IsZoraDiving). There,
+// A ("Surface") brings him back up. Out of the water he stops diving (MM: on the ground above the water's depth). The
+// press that does it is his (the input is Player's own copy).
+static void Combo_Player_ZoraDiveSet(PlayState* play, Player* this, s32 dive) {
+    this->currentBoots = dive ? PLAYER_BOOTS_IRON : BOOTS_EQUIP_TO_PLAYER(CUR_EQUIP_VALUE(EQUIP_TYPE_BOOTS));
+    Player_SetBootData(play, this);
+}
+
+static void Combo_Player_ZoraDive(PlayState* play, Player* this) {
+    if (!Combo_IsZora(this)) {
+        return;
+    }
+    if (Combo_Player_IsZoraDiving(this)) {
+        if (!(this->stateFlags1 & PLAYER_STATE1_IN_WATER)) {
+            Combo_Player_ZoraDiveSet(play, this, false);
+        } else if (CHECK_BTN_ALL(sControlInput->press.button, BTN_A) &&
+                   (play->interfaceCtx.unk_1F0 == COMBO_DO_ACTION_MM_SURFACE)) {
+            Combo_Player_ZoraDiveSet(play, this, false);
+            sControlInput->press.button &= ~BTN_A;
+        }
+    } else if ((this->stateFlags1 & PLAYER_STATE1_IN_WATER) && (this->currentBoots != PLAYER_BOOTS_IRON) &&
+               !(this->stateFlags1 & (PLAYER_STATE1_IN_CUTSCENE | PLAYER_STATE1_TALKING | PLAYER_STATE1_DEAD)) &&
+               (this->actor.parent == NULL) && CHECK_BTN_ALL(sControlInput->press.button, BTN_B)) {
+        Combo_Player_ZoraDiveSet(play, this, true);
+        sControlInput->press.button &= ~BTN_B;
+    }
+}
+#endif
+
 void Player_UpdateCommon(Player* this, PlayState* play, Input* input) {
     s32 pad;
 
     sControlInput = input;
+#ifdef COMBO_BUILD
+    Combo_Player_ZoraDive(play, this);
+#endif
 
     if (this->unk_A86 < 0) {
         this->unk_A86++;
