@@ -4124,3 +4124,16 @@ Fierce Deity Link fights with his own sword, two-handed, as in MM (`PLAYER_IA_SW
   ocarina, no other masks.
 
 His sword beams, speed and damage table come in the next steps.
+
+## Transformation masks in Ocarina of Time: fixes from testing Zora Link (2026-12-16)
+
+- **Changing form with something in hand** empties his hands at once, as MM's change does, instead of the new form
+  playing human Link's put-away (with the Master Sword's own animation) — all forms.
+- **No punch without B.** Goron and Zora Link's punches only come from a press of B. OOT's held-item change asks for
+  its item to be used when it ends, which putting something away (a sword when transforming, a bottle) turned into a
+  punch.
+- **Zora Link's jump kick from Z-targeting:** A with the stick forward while Z-targeting does his jump kick, as OOT's
+  jump slash (MM `Player_ActionHandler_10`), unless his fins are thrown.
+- **Zora Link's barrier on land:** guarding (R) with B held puts it up, as in MM (`func_8082F164(BTN_R | BTN_B)`).
+- **Zora Link's leap** out of his fast swim keeps its arc and his swimming pose: OOT's fall (`func_8083AA10`) took any
+  airborne action without its mid-air flag, and turned the leap into a fall with arms out.
