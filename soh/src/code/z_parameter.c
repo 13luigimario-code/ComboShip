@@ -5128,14 +5128,17 @@ typedef enum {
 // ComboShip (transformation masks): a form's B button as MM shows it (MM Player_UpdateInterface's B do action, drawn
 // by Interface_DrawBButtonIcons in place of the item): Goron Link "Punch", Zora Link "Punch" ("Dive" swimming), Deku
 // Link "Shoot" (blank until he has magic, as MM's B is), Fierce Deity Link his sword's icon. OOT's own B labels
-// still come first, as MM's interface ones do.
+// still come first, as MM's interface ones do. Rolling, Goron Link's B is "Pound", and nothing with the spikes out.
 static ComboBDisplay Combo_Interface_FormB(PlayState* play, Player* player, const char** tex) {
     if ((play->interfaceCtx.unk_1FA) || !Combo_Transform_IsTransformed(player)) {
         return COMBO_B_OOT;
     }
     switch (Combo_Transform_Form()) {
         case COMBO_FORM_GORON:
-            *tex = gComboMmDoActionPunchTex;
+            if (Combo_Player_IsGoronSpiked(player)) { // MM: nothing while the spikes are out
+                return COMBO_B_BLANK;
+            }
+            *tex = Combo_Player_IsGoronRolling(player) ? gComboMmDoActionPoundTex : gComboMmDoActionPunchTex;
             return COMBO_B_LABEL;
         case COMBO_FORM_ZORA:
             *tex =
