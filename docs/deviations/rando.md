@@ -3872,3 +3872,9 @@ As in MM:
 - **No catching the ledge** he walks off to hang from it, for Goron or Deku Link (MM `func_80837DEC`).
 
 He keeps the sidehops and backflips (MM gives them to him too).
+
+## Transformation masks in Ocarina of Time: Goron Link's strength (2026-12-15)
+
+Goron Link has a Goron's strength, as in MM (where he lifts big rocks and powder kegs without gauntlets): OOT's Silver
+Gauntlets' (whose silver rocks are MM's big rocks), or human Link's gauntlets if those are stronger (the Golden
+Gauntlets). With it he lifts bomb flowers and silver rocks.
