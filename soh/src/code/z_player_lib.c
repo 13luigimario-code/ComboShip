@@ -1375,6 +1375,12 @@ s32 Player_HoldsTwoHandedWeapon(Player* this) {
 }
 
 s32 Player_HoldsBrokenKnife(Player* this) {
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): Fierce Deity's sword (the Biggoron item action) is never the broken knife.
+    if (Combo_Transform_IsTransformed(this) && (Combo_Transform_Form() == COMBO_FORM_FIERCE_DEITY)) {
+        return false;
+    }
+#endif
     return (this->heldItemAction == PLAYER_IA_SWORD_BIGGORON) && (gSaveContext.swordHealth <= 0.0f);
 }
 

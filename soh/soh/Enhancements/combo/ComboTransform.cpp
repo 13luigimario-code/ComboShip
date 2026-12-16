@@ -104,6 +104,7 @@ struct alignas(2) Path {
 Path sSkeleton[COMBO_FORM_MAX];
 Path sLimb[COMBO_FORM_MAX][PLAYER_LIMB_MAX];
 Path sHandClosed[COMBO_FORM_MAX][2]; // [0] left, [1] right; Goron and Zora only
+Path sFierceDeitySwordHand;          // his left hand holding his sword (MM gPlayerLeftHandTwoHandSwordDLs)
 Path sEyes[COMBO_FORM_MAX][8];
 Path sMouth[COMBO_FORM_MAX][4];
 
@@ -149,6 +150,7 @@ void BuildPaths() {
             SetPath(limb[PLAYER_LIMB_R_HAND], form, "RightHandDL");
         }
     }
+    SetPath(sFierceDeitySwordHand, COMBO_FORM_FIERCE_DEITY, "LeftHandHoldingSwordDL");
     // MM's sPlayerEyesTextures / sPlayerMouthTextures: Goron and Zora faces are textures, Deku and Fierce Deity's are
     // in their head models. Goron has four eyes; MM shows the surprised one for wincing.
     static const char* kGoronEyes[8] = { "EyesOpenTex", "EyesHalfTex", "EyesClosedTex", "EyesSurprisedTex",
@@ -183,10 +185,15 @@ bool IsTransformMask(s32 item) {
 }
 
 // What a transformed Link can use: the ocarina, bottles and the transformation masks (MM's forms play their
-// instruments, use bottles and change form).
+// instruments, use bottles and change form). Fierce Deity Link only bottles and his own mask, to take it off (MM's
+// Interface restrictions for him): his B is his sword (z_player.c).
 bool FormAllowsItem(s32 item) {
-    return (item == ITEM_OCARINA_FAIRY) || (item == ITEM_OCARINA_TIME) ||
-           ((item >= ITEM_BOTTLE) && (item <= ITEM_POE)) || IsTransformMask(item) || (item >= ITEM_NONE_FE);
+    const bool bottle = (item >= ITEM_BOTTLE) && (item <= ITEM_POE);
+    if (sForm == COMBO_FORM_FIERCE_DEITY) {
+        return bottle || (item == ITEM_COMBO_MASK_FIERCE_DEITY) || (item >= ITEM_NONE_FE);
+    }
+    return (item == ITEM_OCARINA_FAIRY) || (item == ITEM_OCARINA_TIME) || bottle || IsTransformMask(item) ||
+           (item >= ITEM_NONE_FE);
 }
 
 // The form to change into on Link's next update (a mask used, or the Dev Tools picker), or -1.
@@ -298,6 +305,12 @@ void RegisterComboTransform() {
             } else if (limbIndex == PLAYER_LIMB_R_HAND) {
                 path = sHandClosed[sForm][1].get();
             }
+        }
+        // Fierce Deity Link's sword is in his left hand when OOT's two-handed sword would be (MM
+        // gPlayerLeftHandTwoHandSwordDLs).
+        if ((sForm == COMBO_FORM_FIERCE_DEITY) && (limbIndex == PLAYER_LIMB_L_HAND) &&
+            (player->leftHandType == PLAYER_MODELTYPE_LH_BGS)) {
+            path = sFierceDeitySwordHand.get();
         }
         // Zora Link's guarding hand is a fist (MM: PLAYER_MODELTYPE_RH_SHIELD is gPlayerRightHandClosedDLs).
         if ((sForm == COMBO_FORM_ZORA) && (limbIndex == PLAYER_LIMB_R_HAND) &&
