@@ -2392,6 +2392,7 @@ static s32 Combo_Player_ZoraAttacking(Player* this) {
 }
 
 void* Combo_Player_ZoraJumpKickAnim(s32 end); // z_player.c
+int Combo_Player_ZoraFinsOut(Player* this);   // z_player.c
 
 // Zora Link's fins (MM func_80126BD0, D_801C0AB4), drawn on his forearms apart from his skeleton: folded (0.4, 0.6,
 // 0.7) unless an animation opens them (MM's keys: getting the guitar out, the jump kick). His first punch hits off the
@@ -2448,6 +2449,15 @@ static void Combo_Player_ZoraFins(PlayState* play, Player* this, s32 limbIndex, 
         return; // MM: not while he plays the guitar
     }
     fin = (limbIndex == PLAYER_LIMB_R_FOREARM);
+    // A thrown fin is off his arm until it's back (MM: the left fin is params 0, the right 1).
+    if (this->stateFlags1 & PLAYER_STATE1_BOOMERANG_THROWN) {
+        Actor* thrown = this->boomerangActor;
+
+        if ((thrown == NULL) || ((thrown->params & 1) == fin) ||
+            ((thrown->child != NULL) && ((thrown->child->params & 1) == fin))) {
+            return;
+        }
+    }
 
     if (Combo_Player_IsInstrumentAnim(this, COMBO_INSTRUMENT_ANIM_START)) {
         Combo_ScaleFromKeys(sGuitarStart, ARRAY_COUNT(sGuitarStart), this->skelAnime.curFrame, &scale);
@@ -2455,6 +2465,8 @@ static void Combo_Player_ZoraFins(PlayState* play, Player* this, s32 limbIndex, 
         Combo_ScaleFromKeys(sJumpKick, ARRAY_COUNT(sJumpKick), this->skelAnime.curFrame, &scale);
     } else if (anim == Combo_Player_ZoraJumpKickAnim(true)) {
         Combo_ScaleFromKeys(sJumpKickEnd, ARRAY_COUNT(sJumpKickEnd), this->skelAnime.curFrame, &scale);
+    } else if (Combo_Player_ZoraFinsOut(this)) { // readied to throw (MM: PLAYER_IA_ZORA_BOOMERANG)
+        scale.x = scale.y = scale.z = 1.0f;
     } else {
         scale.x = 0.4f;
         scale.y = 0.6f;

@@ -3962,5 +3962,22 @@ the Stalfos). The crater opens and fades, and 20 rocks fly out of it, as in MM.
   voice, as in MM.
 - **Damage:** MM's Zora B is the Kokiri Sword's item, so his punches and kicks hit as the Kokiri Sword's slash and the
   jump kick as its jump attack. MM's own Zora damage table comes in a later change.
-- **Not yet:** holding B after a punch readies the boomerang fins in MM; that comes with the fins' throw.
+
+## Transformation masks in Ocarina of Time: Zora Link's boomerang fins (2026-12-16)
+
+- **Readying:** holding B as a punch ends readies the fins, as in MM (`Player_ActionHandler_8`): the punch's own
+  wind-up (`pz_cutterwaitA/B/C`), then the held loop. The fins open to full size on his arms.
+- **Aiming:** held, they aim as OOT's boomerang does: first person (OOT's boomerang aiming camera) unless locked on.
+  It's OOT's boomerang's own state (`PLAYER_STATE1_USING_BOOMERANG`), as in MM, where it's the bow's.
+- **Throw:** letting go of B throws both, one from each hand (`pz_cutterattack`, 6th frame). Each sweeps out to its
+  side, then curves back, or curves in on a locked-on actor. They fly through what they hit, splash through water and
+  carry back items and Gold Skulltula tokens (not heart pieces or containers, as in MM). A wall turns them back. Each
+  one caught plays his catch (`pz_cuttercatch`). A thrown fin is off his arm until it's back. He can't punch while
+  they're out. The camera follows them as it follows OOT's boomerang.
+- **The fins:** MM's flight (`func_808A2918`) and look (`gameplay_keep_DL_06FE20` / `06FF68`) on OOT's boomerang actor,
+  `En_Boom` (params `COMBO_EN_BOOM_ZORA_FIN_LEFT` / `_RIGHT`). They keep OOT's boomerang's hit, with MM's 2 damage: they
+  stun what OOT's boomerang stuns, and OOT's boomerang switches and targets (Jabu-Jabu's) take them. Like OOT's
+  boomerang, they fly through Jabu-Jabu's tentacle wall.
+- **Difference:** in MM, Zora Link's fins also stay open after his punches until he puts them away (his B is an item
+  he draws). Here they open only while readied, thrown and caught.
 
