@@ -3836,8 +3836,7 @@ curl played backwards).
   (the charge takes 8 more a frame), "Goron Rolling Ignores Magic" and "Goron Rolling Spikes Require Shield".
 - **Sounds:** the charging and skidding sounds are MM's continuous ones, which MM stops the first frame they aren't
   asked for again; here they're stopped then too, and whenever the roll ends.
-- **Not yet:** the pound's crater marks (MM's `En_Test`, which OOT doesn't have) and the roll's tracks in soft
-  ground.
+- **Not yet:** the pound's crater marks (MM's `En_Test`, which OOT doesn't have).
 
 ## Transformation masks in Ocarina of Time: Goron Link sinks (2026-12-15)
 
@@ -3901,3 +3900,12 @@ the slash's effect, or nothing where MM's is 0:
 
 Elsewhere his punch and spiked roll keep hitting as the Megaton Hammer's swing, his pound as its jump attack, and his
 plain roll bumps. The Razor and Gilded Swords' damage doesn't carry over to his roll.
+
+## Transformation masks in Ocarina of Time: Goron Link's tracks (2026-12-16)
+
+Goron Link's ball leaves tracks, as in MM (`EffectTireMark`, `z_eff_tire_mark.c`, which OOT doesn't have; ported as a
+small effect of Player's own): a strip 30 units wide pressed into the floor under the ball, dark blue, fading over 62
+frames (MM's 63, capped at 62 as MM's effect does), following the floor's folds. The spiked roll leaves them anywhere; the
+plain roll only on soft ground. MM's soft ground is dirt, sand, shallow dirt and snow. OOT has no snow, and its floor
+type 3 (MM's shallow dirt) is Jabu-Jabu's flesh, so here it's dirt and sand. The strip breaks when the ball leaves the
+ground, stops rolling or is on something that moves, as in MM, and a new area starts with none.

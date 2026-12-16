@@ -46,6 +46,7 @@ static s32 Combo_IsDeku(Player* this);
 static s32 Combo_IsGoron(Player* this);
 static void Combo_Player_SetupGoronRoll(PlayState* play, Player* this);
 static void Combo_Player_GoronRollReset(PlayState* play, Player* this, PlayerActionFunc next);
+static void Combo_TireMark_End(void);
 s32 Combo_Player_DrawGoronBall(PlayState* play, Player* this);
 // ComboShip (transformation masks): the forms hold up what they get with MM's animations: Deku Link his own (pn_getA /
 // pn_getB), the others MM's link_demo_get_itemA / B (routed to MM's archive). Human Link keeps OOT's. Even-sized
@@ -11265,6 +11266,7 @@ static void Combo_Player_GoronRollReset(PlayState* play, Player* this, PlayerAct
     }
     sComboGoronRoll.spikes = 0;
     Combo_Goron_StopLoopSfx(sComboGoronRoll.loops | sComboGoronRoll.prevLoops); // MM's continuous sounds end with it
+    Combo_TireMark_End();
     sComboGoronRoll.loops = sComboGoronRoll.prevLoops = 0;
     this->actor.shape.shadowDraw = ActorShadow_DrawFeet;
     this->actor.shape.shadowScale = this->ageProperties->unk_04;
@@ -11356,6 +11358,277 @@ static void Combo_Goron_SetPoundCylinder(Player* this) {
     this->cylinder.info.toucher.dmgFlags = DMG_HAMMER_JUMP;
     this->cylinder.info.toucher.damage = 4;
     this->cylinder.dim.radius = 60;
+}
+
+// ComboShip (transformation masks): the tracks Goron Link's ball leaves (MM EffectTireMark, z_eff_tire_mark.c, which
+// OOT doesn't have; MM Player_Init adds one with Goron Link's colour, D_8085D330): a strip of quads on the scene's
+// floor, pressed in while the spikes are out or the ground is soft (dirt, sand), fading over 62 frames.
+#define COMBO_TIRE_MARK_FLAG_JOIN (1 << 0) // MM EFFECT_TIRE_MARK_ELEMENT_FLAG_1: joined to the next one
+#define COMBO_TIRE_MARK_FLAG_END (1 << 1)  // MM EFFECT_TIRE_MARK_ELEMENT_FLAG_2: the end of a strip
+
+typedef struct {
+    u16 flags;
+    Vec3s p1;
+    Vec3s p2;
+    s16 life;
+    CollisionPoly* colPoly;
+} ComboTireMarkElement;
+
+static struct {
+    ComboTireMarkElement elements[64];
+    s16 numElements;
+} sComboTireMark;
+
+#define COMBO_TIRE_MARK_DURATION 62 // MM D_8085D330's 63, capped at 62 (EffectTireMark_Init)
+
+static const ALIGN_ASSET(2) char sComboTireMarkTex[] = "__OTR__@mm:objects/gameplay_keep/gameplay_keep_Tex_014570";
+
+static void Combo_TireMark_Reset(void) {
+    memset(&sComboTireMark, 0, sizeof(sComboTireMark));
+}
+
+// MM func_800AEF44: the strip ends here.
+static void Combo_TireMark_End(void) {
+    if (sComboTireMark.numElements > 0) {
+        sComboTireMark.elements[sComboTireMark.numElements - 1].flags |= COMBO_TIRE_MARK_FLAG_END;
+    }
+}
+
+// MM func_800BFD84: the floor polygon's height at x, z.
+static f32 Combo_TireMark_PolyY(CollisionPoly* poly, f32 x, f32 z) {
+    return (COLPOLY_GET_NORMAL(poly->normal.x * x + poly->normal.z * z) + poly->dist) /
+           COLPOLY_GET_NORMAL(-poly->normal.y);
+}
+
+// MM func_800BFDEC: the two vertices polygons A and B share, if they share an edge (returns how many).
+static s32 Combo_TireMark_SharedEdge(CollisionPoly* polyA, CollisionPoly* polyB, u32* vtx0, u32* vtx1) {
+    s32 a[3];
+    s32 b[3];
+    s32 count = 0;
+    s32 i;
+    s32 j;
+
+    *vtx0 = *vtx1 = 0;
+    for (i = 0; i < 3; i++) {
+        a[i] = COLPOLY_VTX_INDEX(polyA->vtxData[i]);
+        b[i] = COLPOLY_VTX_INDEX(polyB->vtxData[i]);
+    }
+    for (i = 0; i < 2; i++) {
+        for (j = i + 1; j < 3; j++) {
+            if (a[i] == b[j]) {
+                if (count == 0) {
+                    *vtx0 = a[i];
+                } else if (count == 1) {
+                    *vtx1 = a[i];
+                }
+                count++;
+            }
+        }
+    }
+    return count;
+}
+
+// MM Math3D_LineSegMakePerpLineSeg: the closest points between lines A and B.
+static s32 Combo_TireMark_PerpLineSeg(Vec3f* aA, Vec3f* aB, Vec3f* bA, Vec3f* bB, Vec3f* aClosest, Vec3f* bClosest) {
+    f32 ax = aB->x - aA->x;
+    f32 ay = aB->y - aA->y;
+    f32 az = aB->z - aA->z;
+    f32 bx = bB->x - bA->x;
+    f32 by = bB->y - bA->y;
+    f32 bz = bB->z - bA->z;
+    f32 magSq = SQ(bx) + SQ(by) + SQ(bz);
+    f32 scaleB;
+    f32 aAlongB;
+    f32 baAlongB;
+    Vec3f aPerp;
+    Vec3f baPerp;
+    f32 tA;
+    f32 tB;
+
+    if (IS_ZERO(magSq)) {
+        return false;
+    }
+    scaleB = 1.0f / magSq;
+    aAlongB = ((ax * bx) + (ay * by) + (az * bz)) * scaleB;
+    baAlongB = ((bx * (aA->x - bA->x)) + (by * (aA->y - bA->y)) + (bz * (aA->z - bA->z))) * scaleB;
+    aPerp.x = ax - (bx * aAlongB);
+    aPerp.y = ay - (by * aAlongB);
+    aPerp.z = az - (bz * aAlongB);
+    magSq = SQ(aPerp.x) + SQ(aPerp.y) + SQ(aPerp.z);
+    if (IS_ZERO(magSq)) {
+        return false;
+    }
+    baPerp.x = (aA->x - bA->x) - (bx * baAlongB);
+    baPerp.y = (aA->y - bA->y) - (by * baAlongB);
+    baPerp.z = (aA->z - bA->z) - (bz * baAlongB);
+    tA = -((aPerp.x * baPerp.x) + (aPerp.y * baPerp.y) + (aPerp.z * baPerp.z)) / magSq;
+    aClosest->x = (ax * tA) + aA->x;
+    aClosest->y = (ay * tA) + aA->y;
+    aClosest->z = (az * tA) + aA->z;
+    tB = (aAlongB * tA) + baAlongB;
+    bClosest->x = (bx * tB) + bA->x;
+    bClosest->y = (by * tB) + bA->y;
+    bClosest->z = (bz * tB) + bA->z;
+    return true;
+}
+
+static ComboTireMarkElement* Combo_TireMark_Push(Vec3s* p1, Vec3s* p2, CollisionPoly* colPoly) {
+    ComboTireMarkElement* next;
+
+    if (sComboTireMark.numElements != 0) {
+        ComboTireMarkElement* prev = &sComboTireMark.elements[sComboTireMark.numElements - 1];
+
+        if (!(prev->flags & COMBO_TIRE_MARK_FLAG_END)) {
+            prev->flags |= COMBO_TIRE_MARK_FLAG_JOIN;
+        }
+    }
+    next = &sComboTireMark.elements[sComboTireMark.numElements];
+    next->flags = 0;
+    next->p1 = *p1;
+    next->p2 = *p2;
+    next->life = COMBO_TIRE_MARK_DURATION;
+    next->colPoly = colPoly;
+    sComboTireMark.numElements++;
+    return next;
+}
+
+// MM func_800AE930: a pair of points either side of pos, on the scene's floor; across a fold between two floor
+// polygons, a pair on the fold first so the strip follows it.
+static void Combo_TireMark_Add(PlayState* play, Vec3f* pos, f32 halfWidth, s16 angle, CollisionPoly* colPoly,
+                               s32 bgId) {
+    Vec3s left;
+    Vec3s right;
+    ComboTireMarkElement* last;
+    u32 vtxA;
+    u32 vtxB;
+
+    if ((bgId != BGCHECK_SCENE) || (sComboTireMark.numElements >= (ARRAY_COUNT(sComboTireMark.elements) - 1)) ||
+        (colPoly == NULL)) {
+        Combo_TireMark_End();
+        return;
+    }
+    left.x = (Math_SinS(angle - 0x4000) * halfWidth) + pos->x;
+    left.z = (Math_CosS(angle - 0x4000) * halfWidth) + pos->z;
+    left.y = Combo_TireMark_PolyY(colPoly, left.x, left.z) + 2.0f;
+    right.x = (Math_SinS(angle + 0x4000) * halfWidth) + pos->x;
+    right.z = (Math_CosS(angle + 0x4000) * halfWidth) + pos->z;
+    right.y = Combo_TireMark_PolyY(colPoly, right.x, right.z) + 2.0f;
+
+    last = (sComboTireMark.numElements != 0) ? &sComboTireMark.elements[sComboTireMark.numElements - 1] : NULL;
+    if ((last != NULL) && (last->colPoly != NULL) && (colPoly != last->colPoly) &&
+        (Combo_TireMark_SharedEdge(last->colPoly, colPoly, &vtxA, &vtxB) == 2)) {
+        Vec3s* vtxList = play->colCtx.colHeader->vtxList;
+        Vec3f edgeA = { vtxList[vtxA].x, vtxList[vtxA].y, vtxList[vtxA].z };
+        Vec3f edgeB = { vtxList[vtxB].x, vtxList[vtxB].y, vtxList[vtxB].z };
+        Vec3f lastP1 = { last->p1.x, last->p1.y, last->p1.z };
+        Vec3f lastP2 = { last->p2.x, last->p2.y, last->p2.z };
+        Vec3f newP1 = { right.x, right.y, right.z };
+        Vec3f newP2 = { left.x, left.y, left.z };
+        Vec3f fold1;
+        Vec3f fold2;
+        Vec3f unused;
+
+        if (Combo_TireMark_PerpLineSeg(&edgeA, &edgeB, &lastP1, &newP1, &fold1, &unused) &&
+            Combo_TireMark_PerpLineSeg(&edgeA, &edgeB, &lastP2, &newP2, &fold2, &unused)) {
+            Vec3s foldP1 = { fold1.x, fold1.y, fold1.z };
+            Vec3s foldP2 = { fold2.x, fold2.y, fold2.z };
+
+            Combo_TireMark_Push(&foldP1, &foldP2, NULL);
+        }
+    }
+    Combo_TireMark_Push(&right, &left, colPoly);
+}
+
+// MM EffectTireMark_Update: each element ages; the oldest goes once it's gone.
+static void Combo_TireMark_Update(void) {
+    s32 i;
+
+    if (sComboTireMark.numElements == 0) {
+        return;
+    }
+    for (i = 0; i < sComboTireMark.numElements; i++) {
+        sComboTireMark.elements[i].life--;
+    }
+    if (sComboTireMark.elements[0].life <= 0) {
+        memmove(&sComboTireMark.elements[0], &sComboTireMark.elements[1],
+                sizeof(ComboTireMarkElement) * (ARRAY_COUNT(sComboTireMark.elements) - 1));
+        memset(&sComboTireMark.elements[ARRAY_COUNT(sComboTireMark.elements) - 1], 0, sizeof(ComboTireMarkElement));
+        sComboTireMark.numElements--;
+    }
+}
+
+static void Combo_TireMark_SetVertices(Vtx* vtx, ComboTireMarkElement* elem, s32 i) {
+    Vtx* a = &vtx[i * 2];
+    Vtx* b = &vtx[i * 2 + 1];
+
+    a->v.ob[0] = elem->p1.x;
+    a->v.ob[1] = elem->p1.y;
+    a->v.ob[2] = elem->p1.z;
+    a->v.flag = 0;
+    a->v.tc[0] = 2048;
+    a->v.tc[1] = 0;
+    a->v.cn[0] = a->v.cn[1] = a->v.cn[2] = a->v.cn[3] = 255;
+    b->v.ob[0] = elem->p2.x;
+    b->v.ob[1] = elem->p2.y;
+    b->v.ob[2] = elem->p2.z;
+    b->v.flag = 0;
+    b->v.tc[0] = 2048;
+    b->v.tc[1] = 1024;
+    b->v.cn[0] = b->v.cn[1] = b->v.cn[2] = b->v.cn[3] = 255;
+}
+
+// MM EffectTireMark_Draw: the joined elements as quads in world space, fading with their age, Goron Link's dark
+// blue (MM D_8085D338: 0, 0, 15, 100).
+static void Combo_TireMark_Draw(PlayState* play) {
+    Vtx* vtx;
+    s32 i;
+
+    if (sComboTireMark.numElements < 2) {
+        return;
+    }
+    vtx = Graph_Alloc(play->state.gfxCtx, sComboTireMark.numElements * 2 * sizeof(Vtx));
+    if (vtx == NULL) {
+        return;
+    }
+
+    OPEN_DISPS(play->state.gfxCtx);
+    gSPMatrix(POLY_OPA_DISP++, &gMtxClear, G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+    POLY_OPA_DISP = Gfx_SetupDL(POLY_OPA_DISP, 44);
+    gDPSetRenderMode(POLY_OPA_DISP++, G_RM_PASS, G_RM_ZB_CLD_SURF2);
+    gDPLoadTextureBlock(POLY_OPA_DISP++, sComboTireMarkTex, G_IM_FMT_I, G_IM_SIZ_8b, 64, 32, 0,
+                        G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMIRROR | G_TX_WRAP, 6, 5, G_TX_NOLOD, G_TX_NOLOD);
+    gDPSetCombineLERP(POLY_OPA_DISP++, 0, 0, 0, PRIMITIVE, TEXEL0, 0, PRIMITIVE, 0, 0, 0, 0, COMBINED, 0, 0, 0,
+                      COMBINED);
+    gSPSetGeometryMode(POLY_OPA_DISP++, G_SHADE | G_SHADING_SMOOTH);
+    gSPClearGeometryMode(POLY_OPA_DISP++, G_CULL_BACK | G_LIGHTING);
+
+    Combo_TireMark_SetVertices(vtx, &sComboTireMark.elements[0], 0);
+    vtx[0].v.tc[0] = vtx[0].v.tc[1] = vtx[1].v.tc[0] = 0;
+    vtx[1].v.tc[1] = 1024;
+
+    for (i = 1; i < sComboTireMark.numElements; i++) {
+        ComboTireMarkElement* elem = &sComboTireMark.elements[i];
+
+        Combo_TireMark_SetVertices(vtx, elem, i);
+        if ((elem - 1)->flags & COMBO_TIRE_MARK_FLAG_JOIN) {
+            if (!(elem->flags & COMBO_TIRE_MARK_FLAG_JOIN)) {
+                vtx[i * 2].v.tc[0] = vtx[i * 2].v.tc[1] = vtx[i * 2 + 1].v.tc[0] = 0;
+                vtx[i * 2 + 1].v.tc[1] = 1024;
+            } else if ((i >= 2) && !((elem - 2)->flags & COMBO_TIRE_MARK_FLAG_JOIN)) {
+                vtx[i * 2 - 2].v.tc[0] = vtx[i * 2 - 2].v.tc[1] = vtx[i * 2 - 1].v.tc[0] = 0;
+                vtx[i * 2 - 1].v.tc[1] = 1024;
+            }
+            if (i == (sComboTireMark.numElements - 1)) {
+                vtx[i * 2].v.tc[0] = vtx[i * 2].v.tc[1] = vtx[i * 2 + 1].v.tc[0] = 0;
+                vtx[i * 2 + 1].v.tc[1] = 1024;
+            }
+            gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 0, 0, 15,
+                            (s32)(100.0f * elem->life / (f32)COMBO_TIRE_MARK_DURATION));
+            gSPVertex(POLY_OPA_DISP++, &vtx[i * 2 - 2], 4, 0);
+            gSP2Triangles(POLY_OPA_DISP++, 0, 1, 3, 0, 0, 3, 2, 0);
+        }
+    }
+    CLOSE_DISPS(play->state.gfxCtx);
 }
 
 // MM func_808577E0: the ball squashes and stretches with its spin.
@@ -11747,7 +12020,20 @@ void Combo_Player_Action_GoronRoll(Player* this, PlayState* play) {
             this->linearVelocity = r->speed * Math_CosS(this->floorPitch);
             this->actor.velocity.y = r->speed * Math_SinS(this->floorPitch);
         }
+
+        // Tracks: the spikes dig in anywhere, the plain ball only into soft ground (MM's
+        // MATERIAL_PROPERTY_SOFT_IMPRINT: dirt and sand; OOT's floor type 3 is Jabu-Jabu's flesh, not MM's shallow
+        // dirt).
+        if ((r->spikes != 0) ||
+            ((this->actor.floorPoly != NULL) &&
+             (SurfaceType_GetSfx(&play->colCtx, this->actor.floorPoly, this->actor.floorBgId) <= 1))) {
+            Combo_TireMark_Add(play, &this->actor.world.pos, 15.0f, this->actor.shape.rot.y, this->actor.floorPoly,
+                               this->actor.floorBgId);
+        } else {
+            Combo_TireMark_End();
+        }
     } else {
+        Combo_TireMark_End();
         Math_ScaledStepToS(&this->actor.shape.rot.z, 0, 0x190);
         r->wobble = 0;
         if (r->spikes != 0) {
@@ -12979,6 +13265,7 @@ void Player_InitCommon(Player* this, PlayState* play, FlexSkeletonHeader* skelHe
     Collider_SetQuad(play, &this->shieldQuad, &this->actor, &D_808546A0);
 #ifdef COMBO_BUILD
     Combo_Player_DekuFlyReset(this, NULL); // no glide carried over from another scene
+    Combo_TireMark_Reset();                // nor tracks
     Collider_InitCylinder(play, &sComboDekuGuardCylinder);
     Collider_SetCylinder(play, &sComboDekuGuardCylinder, &this->actor, &sComboDekuGuardCylinderInit);
 #endif
@@ -14376,6 +14663,7 @@ void Player_UpdateCommon(Player* this, PlayState* play, Input* input) {
         Player_UpdateCamAndSeqModes(play, this);
 #ifdef COMBO_BUILD
         Combo_Player_GoronFlameUpdate(); // ComboShip (transformation masks): the fist flame's afterimages fade (MM)
+        Combo_TireMark_Update();         // ... and Goron Link's tracks
 #endif
 
         if (this->skelAnime.movementFlags & 8) {
@@ -14817,6 +15105,10 @@ void Player_Draw(Actor* thisx, PlayState* play2) {
             lod = 0;
         }
 
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): the tracks Goron Link's ball leaves, drawn before Link's own setup below
+        Combo_TireMark_Draw(play);
+#endif
         func_80093C80(play);
         Gfx_SetupDL_25Xlu(play->state.gfxCtx);
 
