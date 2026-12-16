@@ -4144,3 +4144,16 @@ His sword beams, speed and damage table come in the next steps.
   `Player_CalcSpeedAndYawFromControlStick`: walking, running, rolling, swimming targets all go through it).
 - **Wading.** He climbs out of water onto a ledge as if wading in water up to 80 deep (human Link: 50; MM
   `Player_ActionHandler_12`), his height being half again Link's. His swimming depths were MM's already.
+
+## Transformation masks in Ocarina of Time: where the Fierce Deity's Mask works (2026-12-16)
+
+A seed setting next to the mask, "Fierce Deity's Mask Usable" (`RSK_COMBO_FIERCE_DEITY_WHERE`):
+
+- **Boss Rooms** (default, as in MM): the mask only works in a boss's room: Gohma's, King Dodongo's, Barinade's,
+  Phantom Ganon's, Volvagia's, Morpha's, Twinrova's, Bongo Bongo's, Ganondorf's and Ganon's. Elsewhere it gives the
+  error sound. Leaving such a room (a blue warp, a door, Ganon's Castle collapsing), Fierce Deity Link turns back into
+  himself as soon as he can change, as MM takes the mask off.
+- **Anywhere:** wherever the other transformation masks work.
+
+Outside a randomizer seed (the Dev Tools picker) it works anywhere. Logic will read this setting with the forms'
+logic.

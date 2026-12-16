@@ -1497,6 +1497,8 @@ void Settings::CreateOptions() {
     OPT_BOOL(RSK_COMBO_MASK_GORON, CVAR_RANDOMIZER_SETTING("ComboMaskGoron"));
     OPT_BOOL(RSK_COMBO_MASK_ZORA, CVAR_RANDOMIZER_SETTING("ComboMaskZora"));
     OPT_BOOL(RSK_COMBO_MASK_FIERCE_DEITY, CVAR_RANDOMIZER_SETTING("ComboMaskFierceDeity"));
+    OPT_U8(RSK_COMBO_FIERCE_DEITY_WHERE, { "Boss Rooms", "Anywhere" }, OptionCategory::Setting,
+           CVAR_RANDOMIZER_SETTING("ComboFierceDeityWhere"), WIDGET_CVAR_COMBOBOX, RO_COMBO_FIERCE_DEITY_BOSS_ROOMS);
     OPT_BOOL(RSK_COMBO_MM_SONGS, CVAR_RANDOMIZER_SETTING("ComboMmSongs"));
     // ComboShip (cross-game items): OoTMM's extraChildSwordsOot
     OPT_BOOL(RSK_COMBO_CHILD_SWORDS, CVAR_RANDOMIZER_SETTING("ComboChildSwords"));
@@ -2271,6 +2273,7 @@ void Settings::CreateOptions() {
                                                                                  &mOptions[RSK_COMBO_MASK_GORON],
                                                                                  &mOptions[RSK_COMBO_MASK_ZORA],
                                                                                  &mOptions[RSK_COMBO_MASK_FIERCE_DEITY],
+                                                                                 &mOptions[RSK_COMBO_FIERCE_DEITY_WHERE],
                                                                                  &mOptions[RSK_COMBO_MM_SONGS],
                                                                                  &mOptions[RSK_COMBO_CHILD_SWORDS],
 #endif
@@ -2485,6 +2488,7 @@ void Settings::CreateOptions() {
                                             &mOptions[RSK_COMBO_MASK_GORON],
                                             &mOptions[RSK_COMBO_MASK_ZORA],
                                             &mOptions[RSK_COMBO_MASK_FIERCE_DEITY],
+                                            &mOptions[RSK_COMBO_FIERCE_DEITY_WHERE],
                                             &mOptions[RSK_COMBO_MM_SONGS],
                                             &mOptions[RSK_COMBO_CHILD_SWORDS],
 #endif
