@@ -3839,3 +3839,12 @@ Goron Link can't swim, as in MM (`func_8083BB4C`): he wades in water he can stan
 deeper water he goes down with the "swim down" animation, splashing in (with a cry from high up), then voids out back
 to where he came into the area 10 frames later (MM `func_80834140` / `Player_Action_77`), through OOT's own void out
 (the abyss sound, a fast fade). Rolling into deep water does the same.
+
+## Transformation masks in Ocarina of Time: Goron Link and heat (2026-12-15)
+
+Goron Link takes the heat as the Goron Tunic does, whatever tunic human Link wears, as in MM:
+
+- **Hot rooms** (Death Mountain Crater, the Fire Temple): no heat timer, no "It's so hot" message.
+- **Hot floors** (lava): they don't hurt him out of water (MM: only floors that are also damage walls do), and he
+  doesn't catch fire standing on them (MM `Player_Action_24`).
+- **Flames** on him burn out fast (MM `Player_UpdateBodyBurn`: 20, the Goron Tunic's).

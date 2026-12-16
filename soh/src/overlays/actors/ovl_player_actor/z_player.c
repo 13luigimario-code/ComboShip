@@ -5185,6 +5185,16 @@ s32 func_808382DC(Player* this, PlayState* play) {
                 static u8 D_808544F4[] = { 120, 60 };
                 s32 sp48 = func_80838144(sFloorType);
 
+#ifdef COMBO_BUILD
+                // ComboShip (transformation masks): hot floors don't hurt Goron Link out of water (MM: only floors
+                // that are also damage walls do).
+                if ((sp48 >= 0) && Combo_IsGoron(this) &&
+                    !SurfaceType_IsWallDamage(&play->colCtx, this->actor.floorPoly, this->actor.floorBgId) &&
+                    !(this->actor.yDistToWater > 0.0f)) {
+                    sp48 = -1;
+                }
+#endif
+
                 if (((this->actor.wallPoly != NULL) &&
                      SurfaceType_IsWallDamage(&play->colCtx, this->actor.wallPoly, this->actor.wallBgId)) ||
                     ((sp48 >= 0) &&
@@ -10745,7 +10755,13 @@ static AnimSfxEntry D_808545F0[] = {
 };
 
 void Player_Action_80843CEC(Player* this, PlayState* play) {
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): Goron Link doesn't catch fire here (MM Player_Action_24).
+    if (this->currentTunic != PLAYER_TUNIC_GORON && CVarGetInteger(CVAR_CHEAT("SuperTunic"), 0) == 0 &&
+        !Combo_IsGoron(this)) {
+#else
     if (this->currentTunic != PLAYER_TUNIC_GORON && CVarGetInteger(CVAR_CHEAT("SuperTunic"), 0) == 0) {
+#endif
         if ((play->roomCtx.curRoom.behaviorType2 == ROOM_BEHAVIOR_TYPE2_3) || (sFloorType == 9) ||
             ((func_80838144(sFloorType) >= 0) &&
              !SurfaceType_IsWallDamage(&play->colCtx, this->actor.floorPoly, this->actor.floorBgId))) {
@@ -13697,7 +13713,13 @@ void Player_UpdateBodyBurn(PlayState* play, Player* this) {
     s32 sp58;
     s32 sp54;
 
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): Goron Link's flames burn out fast (MM Player_UpdateBodyBurn).
+    if (this->currentTunic == PLAYER_TUNIC_GORON || CVarGetInteger(CVAR_CHEAT("SuperTunic"), 0) != 0 ||
+        Combo_IsGoron(this)) {
+#else
     if (this->currentTunic == PLAYER_TUNIC_GORON || CVarGetInteger(CVAR_CHEAT("SuperTunic"), 0) != 0) {
+#endif
         sp54 = 20;
     } else {
         sp54 = (s32)(this->linearVelocity * 0.4f) + 1;
