@@ -18,6 +18,19 @@ typedef struct EnBoom {
     /* 0x01D8 */ s32 effectIndex;
     /* 0x01DC */ WeaponInfo boomerangInfo;
     /* 0x01F8 */ EnBoomActionFunc actionFunc;
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): Zora Link's fins (MM's EnBoom, whose only boomerangs they are)
+    s8 comboZoraFin; // 0: OOT's boomerang; 1: the left fin; 2: the right fin
+    u8 comboTurn;    // MM unk_1CE: frames it sweeps outward before turning back for Link
+    s8 comboHoming;  // MM unk_1CF: frames it homes in hard on the locked-on actor (then -1)
+#endif
 } EnBoom; // size = 0x01FC
+
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks): Zora Link's fins are spawned with these params (MM ZORA_BOOMERANG_LEFT / _RIGHT).
+#define COMBO_EN_BOOM_ZORA_FIN 0x100
+#define COMBO_EN_BOOM_ZORA_FIN_LEFT (COMBO_EN_BOOM_ZORA_FIN | 0)
+#define COMBO_EN_BOOM_ZORA_FIN_RIGHT (COMBO_EN_BOOM_ZORA_FIN | 1)
+#endif
 
 #endif

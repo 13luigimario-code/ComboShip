@@ -99,6 +99,12 @@ COMBO_ZORA_ANIM(pz_jumpAT)
 COMBO_ZORA_ANIM(pz_jumpATend)
 COMBO_ZORA_ANIM(pz_wait)
 COMBO_ZORA_ANIM(link_normal_waitR_free)
+COMBO_ZORA_ANIM(pz_cutterwaitA)
+COMBO_ZORA_ANIM(pz_cutterwaitB)
+COMBO_ZORA_ANIM(pz_cutterwaitC)
+COMBO_ZORA_ANIM(pz_cutterwaitanim)
+COMBO_ZORA_ANIM(pz_cutterattack)
+COMBO_ZORA_ANIM(pz_cuttercatch)
 #undef COMBO_ZORA_ANIM
 #define COMBO_MM_SE_PL_CHANGE_ARMS 0x835
 #define COMBO_MM_SE_IT_SHIELD_REMOVE 0x1826
@@ -3583,6 +3589,155 @@ s32 func_80835C08(Player* this, PlayState* play) {
     return true;
 }
 
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks): Zora Link's boomerang fins (MM Player_UpperAction_12 to 16). B held as a punch ends
+// readies them (Combo_Player_ZoraFinReady); held, they aim, first person unless locked on, as OOT's boomerang does (it
+// uses the same state: PLAYER_STATE1_USING_BOOMERANG, unk_834, func_80834EB8); let go, he throws both, one from each
+// arm (two EnBoom fins, z_en_boom.c); each one caught plays his catch.
+static u8 sComboZoraFinCaught; // MM PLAYER_STATE3_ZORA_BOOMERANG_CAUGHT
+
+void Combo_Player_ZoraFinCaught(Player* player) {
+    sComboZoraFinCaught = true;
+}
+
+static s32 Combo_Player_ZoraFinAim(Player* this, PlayState* play);
+static s32 Combo_Player_ZoraFinThrow(Player* this, PlayState* play);
+static s32 Combo_Player_ZoraFinWait(Player* this, PlayState* play);
+static s32 Combo_Player_ZoraFinCatch(Player* this, PlayState* play);
+
+static void Combo_Player_ZoraFinsDone(Player* this) {
+    Player_SetUpperActionFunc(this, sItemActionUpdateFuncs[this->heldItemAction]);
+    this->stateFlags1 &= ~PLAYER_STATE1_USING_BOOMERANG;
+    this->unk_834 = 0;
+}
+
+// MM Player_UpperAction_12: the punch's wind-up, then the held loop, aiming.
+static s32 Combo_Player_ZoraFinWindup(Player* this, PlayState* play) {
+    if (LinkAnimation_Update(play, &this->upperSkelAnime)) {
+        Player_SetUpperActionFunc(this, Combo_Player_ZoraFinAim);
+        LinkAnimation_PlayLoop(play, &this->upperSkelAnime, (LinkAnimationHeader*)sComboZoraAnim_pz_cutterwaitanim);
+        this->stateFlags1 |= PLAYER_STATE1_USING_BOOMERANG; // (Player_SetUpperActionFunc keeps the state flags)
+        func_80834EB8(this, play);
+    }
+    return true;
+}
+
+// MM Player_UpperAction_13: held, aiming; let go, the throw.
+static s32 Combo_Player_ZoraFinAim(Player* this, PlayState* play) {
+    LinkAnimation_Update(play, &this->upperSkelAnime);
+    func_80834EB8(this, play);
+    if (!CHECK_BTN_ALL(sControlInput->cur.button, BTN_B)) {
+        Player_SetUpperActionFunc(this, Combo_Player_ZoraFinThrow);
+        LinkAnimation_PlayOnce(play, &this->upperSkelAnime, (LinkAnimationHeader*)sComboZoraAnim_pz_cutterattack);
+    }
+    return true;
+}
+
+// MM Player_UpperAction_14: on its 6th frame both fins fly, one from each hand, sweeping out to their sides (or
+// curving in on a locked-on actor), back after 36 frames (52 locked on).
+static s32 Combo_Player_ZoraFinThrow(Player* this, PlayState* play) {
+    if (LinkAnimation_Update(play, &this->upperSkelAnime)) {
+        Player_SetUpperActionFunc(this, Combo_Player_ZoraFinWait);
+        this->unk_834 = 0;
+    } else if (LinkAnimation_OnFrame(&this->upperSkelAnime, 6.0f)) {
+        Vec3f* hands[2] = { &this->bodyPartsPos[PLAYER_BODYPART_L_HAND], &this->bodyPartsPos[PLAYER_BODYPART_R_HAND] };
+        EnBoom* fins[2];
+        s32 i;
+
+        for (i = 0; i < 2; i++) {
+            s16 yaw = (this->focusActor != NULL) ? (this->actor.shape.rot.y + ((i == 0) ? 0x36B0 : -0x36B0))
+                                                 : (this->actor.shape.rot.y + ((i == 0) ? -0x190 : 0x190));
+
+            fins[i] = (EnBoom*)Actor_Spawn(&play->actorCtx, play, ACTOR_EN_BOOM, hands[i]->x,
+                                           this->actor.world.pos.y + 50.0f, hands[i]->z, this->actor.focus.rot.x, yaw,
+                                           0, (i == 0) ? COMBO_EN_BOOM_ZORA_FIN_LEFT : COMBO_EN_BOOM_ZORA_FIN_RIGHT);
+            if (fins[i] != NULL) {
+                fins[i]->moveTo = this->focusActor;
+                if (fins[i]->moveTo != NULL) {
+                    fins[i]->comboHoming = 0x10;
+                }
+                fins[i]->returnTimer = fins[i]->comboHoming + 0x24;
+            }
+        }
+        if (fins[0] == NULL) { // (both or neither, in practice)
+            fins[0] = fins[1];
+            fins[1] = NULL;
+        }
+        if (fins[0] != NULL) {
+            if (fins[1] != NULL) {
+                fins[0]->actor.child = &fins[1]->actor;
+                fins[1]->actor.parent = &fins[0]->actor;
+            }
+            this->boomerangActor = &fins[0]->actor;
+            this->stateFlags1 |= PLAYER_STATE1_BOOMERANG_THROWN;
+            sComboZoraFinCaught = false;
+            if (!Player_CheckHostileLockOn(this)) {
+                Player_SetParallel(this);
+            }
+            this->unk_A73 = 20; // MM unk_D57
+            Player_PlaySfx(this, NA_SE_IT_BOOMERANG_THROW);
+            Player_PlayVoiceSfx(this, NA_SE_VO_LI_SWORD_N);
+        }
+    }
+    return true;
+}
+
+// MM Player_UpperAction_15: the fins are out; each one back plays the catch.
+static s32 Combo_Player_ZoraFinWait(Player* this, PlayState* play) {
+    if (sComboZoraFinCaught) {
+        sComboZoraFinCaught = false;
+        Player_SetUpperActionFunc(this, Combo_Player_ZoraFinCatch);
+        LinkAnimation_PlayOnce(play, &this->upperSkelAnime, (LinkAnimationHeader*)sComboZoraAnim_pz_cuttercatch);
+        Player_PlaySfx(this, NA_SE_PL_CATCH_BOOMERANG);
+        Player_PlayVoiceSfx(this, NA_SE_VO_LI_SWORD_N);
+        return true;
+    }
+    if (!(this->stateFlags1 & PLAYER_STATE1_BOOMERANG_THROWN)) {
+        Combo_Player_ZoraFinsDone(this); // none got thrown (or they're gone without a catch)
+    }
+    return false;
+}
+
+// MM Player_UpperAction_16
+static s32 Combo_Player_ZoraFinCatch(Player* this, PlayState* play) {
+    if (LinkAnimation_Update(play, &this->upperSkelAnime)) {
+        if (this->stateFlags1 & PLAYER_STATE1_BOOMERANG_THROWN) {
+            Player_SetUpperActionFunc(this, Combo_Player_ZoraFinWait);
+        } else {
+            Combo_Player_ZoraFinsDone(this);
+        }
+    }
+    return true;
+}
+
+// Whether Zora Link's upper body is on his fins (z_player_lib.c opens them).
+int Combo_Player_ZoraFinsOut(Player* this) {
+    return (this->upperActionFunc == Combo_Player_ZoraFinWindup) ||
+           (this->upperActionFunc == Combo_Player_ZoraFinAim) || (this->upperActionFunc == Combo_Player_ZoraFinThrow) ||
+           (this->upperActionFunc == Combo_Player_ZoraFinWait) || (this->upperActionFunc == Combo_Player_ZoraFinCatch);
+}
+
+// MM Player_ActionHandler_8 / func_80830E30: B still held as a punch ends readies the fins, with the punch's own
+// wind-up (pz_cutterwaitA / B / C). Returns the wind-up for the body to play too (MM), or NULL.
+static LinkAnimationHeader* Combo_Player_ZoraFinReady(PlayState* play, Player* this) {
+    LinkAnimationHeader* anim;
+
+    if ((this->stateFlags1 & PLAYER_STATE1_BOOMERANG_THROWN) || !CHECK_BTN_ALL(sControlInput->cur.button, BTN_B)) {
+        return NULL;
+    }
+    anim = (LinkAnimationHeader*)((this->meleeWeaponAnimation == PLAYER_MWA_ZORA_PUNCH_LEFT)
+                                      ? sComboZoraAnim_pz_cutterwaitA
+                                  : (this->meleeWeaponAnimation == PLAYER_MWA_ZORA_PUNCH_COMBO)
+                                      ? sComboZoraAnim_pz_cutterwaitB
+                                      : sComboZoraAnim_pz_cutterwaitC);
+    Player_SetUpperActionFunc(this, Combo_Player_ZoraFinWindup);
+    LinkAnimation_PlayOnce(play, &this->upperSkelAnime, anim);
+    this->stateFlags1 |= PLAYER_STATE1_USING_BOOMERANG;
+    this->unk_834 = 10; // as OOT's boomerang's wind-up (func_80834D2C)
+    return anim;
+}
+#endif
+
 s32 Player_SetupAction(PlayState* play, Player* this, PlayerActionFunc actionFunc, s32 flags) {
     if (actionFunc == this->actionFunc) {
         return 0;
@@ -6756,7 +6911,8 @@ s32 func_8083BB20(Player* this) {
 #ifdef COMBO_BUILD
     // ComboShip (transformation masks): Goron Link punches with nothing in hand (MM's check takes him too).
     if (!(this->stateFlags1 & PLAYER_STATE1_SHIELDING) &&
-        ((Player_GetMeleeWeaponHeld(this) != 0) || Combo_IsGoron(this) || Combo_IsZora(this))) {
+        ((Player_GetMeleeWeaponHeld(this) != 0) || Combo_IsGoron(this) ||
+         (Combo_IsZora(this) && !(this->stateFlags1 & PLAYER_STATE1_BOOMERANG_THROWN)))) {
 #else
     if (!(this->stateFlags1 & PLAYER_STATE1_SHIELDING) && (Player_GetMeleeWeaponHeld(this) != 0)) {
 #endif
@@ -14769,6 +14925,11 @@ void Player_UpdateCommon(Player* this, PlayState* play, Input* input) {
         Combo_Player_GoronFlameUpdate(); // ComboShip (transformation masks): the fist flame's afterimages fade (MM)
         Combo_TireMark_Update();         // ... and Goron Link's tracks
         Combo_Crater_Update();           // ... and craters
+        // ... and Zora Link's fins' state, if something else took his upper body from them (a hit, a cutscene)
+        if ((this->stateFlags1 & PLAYER_STATE1_USING_BOOMERANG) && (this->heldItemAction != PLAYER_IA_BOOMERANG) &&
+            !Combo_Player_ZoraFinsOut(this)) {
+            this->stateFlags1 &= ~PLAYER_STATE1_USING_BOOMERANG;
+        }
 #endif
 
         if (this->skelAnime.movementFlags & 8) {
@@ -18154,7 +18315,18 @@ void Player_Action_808502D0(Player* this, PlayState* play) {
                     sp3C = &gPlayerAnim_link_fighter_power_jump_kiru_end;
                 }
 
-                func_8083A098(this, sp3C, play);
+#ifdef COMBO_BUILD
+                // ComboShip (transformation masks): B still held, Zora Link readies his fins, his whole body in the
+                // wind-up (MM Player_Action_84). The idle action resets the upper body, so they're readied after it.
+                if (Combo_IsZora(this)) {
+                    LinkAnimationHeader* comboFinAnim;
+
+                    func_8083A060(this, play);
+                    comboFinAnim = Combo_Player_ZoraFinReady(play, this);
+                    func_8083328C(play, this, (comboFinAnim != NULL) ? comboFinAnim : sp3C);
+                } else
+#endif
+                    func_8083A098(this, sp3C, play);
 
                 this->skelAnime.movementFlags = sp43;
                 this->stateFlags3 |= PLAYER_STATE3_FINISHED_ATTACKING;
