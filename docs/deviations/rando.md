@@ -4006,7 +4006,6 @@ Zora Link guards with his fins on R, as in MM, where he guards as human Link doe
   sinking, landing and rising, with MM's movement values for his dive (MM's in-water row: gravity -140). So what reacts
   to the Iron Boots reacts to his dive too (the Water Temple's whirlpools, the Shadow Temple's fans), as a heavy Zora
   on the bottom. A form change puts back the equipped boots.
-- **Not yet:** the electric barrier (R).
 
 ## Transformation masks in Ocarina of Time: Zora Link's fast swim (2026-12-16)
 
@@ -4028,4 +4027,17 @@ Zora Link guards with his fins on R, as in MM, where he guards as human Link doe
   His arm fins fold away as he rolls in, and MM's swept-back swim fins (`object_link_zora_DL_010868` / `010978`) spread
   with his roll's speed, then fold back as he slows (MM's scale keys).
 - **Not yet:** MM's camera for the fast swim and its fin trails; bonking into walls (he slides along them).
+
+## Transformation masks in Ocarina of Time: Zora Link's electric barrier (2026-12-16)
+
+- **When:** swimming (or leaping out of the water), R held raises MM's electric barrier while he has magic
+  (`func_8082F164` / `func_8082F1AC`).
+- **Magic:** it takes 2 magic, then 1 every 10 frames, the meter's border flashing, as Goron Link's spikes. Below 16
+  magic it's weaker. Let go, or out of magic, it fades over 5 frames.
+- **Look and sound:** MM's barrier model (`object_link_zora_DL_011760`, its texture scrolling, its vertices' alpha by
+  the barrier's strength), around him swimming and rolling with him in the fast swim. MM's crackle, and the scene's
+  light shifts to MM's blue-white barrier lighting, with a point light circling him.
+- **What it does:** it shocks what it touches: a cylinder around his body (MM's radius 50, height 80). OOT has no
+  electric attack, so it hits as a Deku Nut: a stun without damage, close to MM's barrier, which stuns most enemies
+  without hurting them. MM's own barrier damage comes with Zora Link's damage table.
 

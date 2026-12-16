@@ -530,6 +530,11 @@ static void Combo_Mat_DrawStep(PlayState* play, ComboAnimatedMaterial* mat, s32 
     CLOSE_DISPS(play->state.gfxCtx);
 }
 
+// Any of MM's animated materials (an "__OTR__@mm:" path) at a step, for others' use (Zora Link's barrier).
+void Combo_MmMatAnim_Draw(PlayState* play, const char* path, u32 step) {
+    Combo_Mat_DrawStep(play, ResourceMgr_LoadRoutedData(path), (s32)step);
+}
+
 // MM's crater actor spawned at pos: on the floor below (MM EnTest_Init with params 0: the pound) when floorAlign,
 // otherwise as given (params > 0: the punch, tilted to the wall it hit), at the given scale.
 static void Combo_Crater_Spawn(PlayState* play, Vec3f* pos, Vec3s* rot, f32 scale) {
