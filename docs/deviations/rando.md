@@ -3802,7 +3802,8 @@ language. OOT's own B labels still take the button when they come up, as MM's in
 ## Transformation masks in Ocarina of Time: Goron Link's roll (2026-12-15)
 
 Goron Link curls up and rolls, as in MM (`Player_Action_96`), wherever OOT would have him roll (A while moving, or
-landing from a fall). The roll keeps going while A is held. Letting go of A uncurls him (MM `func_80857950`, the
+landing from a fall). A only curls him up once he's moving and out of water (MM `func_80839F98`): standing still,
+it doesn't, whatever the stick. The roll keeps going while A is held. Letting go of A uncurls him (MM `func_80857950`, the
 curl played backwards).
 
 - **Steering:** the stick steers the ball, up to 2.6 times his run speed (MM). Turning the stick back past 135 degrees
@@ -3830,6 +3831,10 @@ curl played backwards).
   rumble, and the enemies' hammer reactions), with MM's punch sound and white shockwave, and hits all around him as
   the hammer's jump attack (4 damage, radius 60). The ball turns blue and sits squashed for 10 frames, then rolls on.
   The B button reads "Pound" while rolling and nothing with the spikes out, as in MM.
+- **2Ship's Goron roll settings** apply here too, so the roll is the same in both games: "Goron Rolling Fast Spikes"
+  (the charge takes 8 more a frame), "Goron Rolling Ignores Magic" and "Goron Rolling Spikes Require Shield".
+- **Sounds:** the charging and skidding sounds are MM's continuous ones, which MM stops the first frame they aren't
+  asked for again; here they're stopped then too, and whenever the roll ends.
 - **Not yet:** the pound's crater marks (MM's `En_Test`, which OOT doesn't have) and the roll's tracks in soft
   ground.
 

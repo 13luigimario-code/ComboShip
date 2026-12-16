@@ -6838,8 +6838,21 @@ s32 Player_ActionHandler_Roll(Player* this, PlayState* play) {
         if (Combo_Deku_TrySpin(play, this)) {
             return true;
         }
+        // ... and Goron Link curls up only once he's moving, out of water (MM func_80839F98), whatever the stick.
+        s32 rolled;
+
+        if (Combo_IsGoron(this)) {
+            rolled = !(this->stateFlags1 & PLAYER_STATE1_IN_WATER) && (this->linearVelocity != 0.0f);
+            if (rolled) {
+                Player_SetupRoll(this, play);
+            }
+        } else {
+            rolled = Player_TryRoll(this, play);
+        }
+#else
+        s32 rolled = Player_TryRoll(this, play);
 #endif
-        if (Player_TryRoll(this, play)) {
+        if (rolled) {
             return true;
         } else if ((this->putAwayCooldownTimer == 0) && (this->heldItemAction >= PLAYER_IA_SWORD_MASTER)) {
             Player_UseItem(play, this, ITEM_NONE);
@@ -11071,9 +11084,36 @@ typedef struct {
     u8 spiked;      // MM PLAYER_STATE3_80000: the spiked roll is on, taking magic
     s16 poundTimer; // MM unk_B8A: the ground pound's frames sitting squashed after it lands
     f32 poundGlow;  // MM unk_B10[0]: the ball's blue tint from the ground pound
+    u8 loops;       // the looping sounds asked for this frame (COMBO_GORON_LOOP_*)
+    u8 prevLoops;   // ... and the frame before
 } ComboGoronRoll;
 
+// MM's flagged (continuous) sounds of the roll: MM's actor sound system stops them the first frame they aren't asked
+// for again; OOT's bridge to MM's engine plays them until told to stop.
+#define COMBO_GORON_LOOP_CHARGE (1 << 0)
+#define COMBO_GORON_LOOP_SLIP (1 << 1)
+
+// 2Ship's Goron roll enhancements (mm/2s2h/Enhancements/Masks), read here too so the roll is the same in both games.
+#define COMBO_GORON_FAST_SPIKES CVarGetInteger(CVAR_ENHANCEMENT("Masks.GoronRollingFastSpikes"), 0)
+#define COMBO_GORON_IGNORES_MAGIC CVarGetInteger(CVAR_ENHANCEMENT("Masks.GoronRollingIgnoresMagic"), 0)
+#define COMBO_GORON_SPIKES_NEED_R CVarGetInteger(CVAR_ENHANCEMENT("Masks.GoronRollingSpikesRequireShield"), 0)
+
 static ComboGoronRoll sComboGoronRoll;
+
+static void Combo_Goron_LoopSfx(Player* this, u8 loop) {
+    sComboGoronRoll.loops |= loop;
+    Combo_Transform_PlayMmSfx(
+        this, (loop == COMBO_GORON_LOOP_CHARGE) ? COMBO_MM_SE_PL_GORON_BALL_CHARGE : COMBO_MM_SE_PL_GORON_SLIP, true);
+}
+
+static void Combo_Goron_StopLoopSfx(u8 loops) {
+    if (loops & COMBO_GORON_LOOP_CHARGE) {
+        Combo_MmSfx_StopById(COMBO_MM_SE_PL_GORON_BALL_CHARGE);
+    }
+    if (loops & COMBO_GORON_LOOP_SLIP) {
+        Combo_MmSfx_StopById(COMBO_MM_SE_PL_GORON_SLIP);
+    }
+}
 
 void Combo_Player_Action_GoronRoll(Player* this, PlayState* play);
 
@@ -11134,6 +11174,8 @@ static void Combo_Player_GoronRollReset(PlayState* play, Player* this, PlayerAct
         Magic_Reset(play);
     }
     sComboGoronRoll.spikes = 0;
+    Combo_Goron_StopLoopSfx(sComboGoronRoll.loops | sComboGoronRoll.prevLoops); // MM's continuous sounds end with it
+    sComboGoronRoll.loops = sComboGoronRoll.prevLoops = 0;
     this->actor.shape.shadowDraw = ActorShadow_DrawFeet;
     this->actor.shape.shadowScale = this->ageProperties->unk_04;
     this->actor.shape.rot.x = 0;
@@ -11160,12 +11202,18 @@ static void Combo_Goron_SetSpikeCylinder(Player* this) {
 // MM Magic_Update (MAGIC_STATE_CONSUME_GORON_ZORA): the spikes take 2 magic as they come out, then 1 every 10 frames,
 // the meter's border flashing.
 static void Combo_Goron_StartSpikeDrain(void) {
+    if (COMBO_GORON_IGNORES_MAGIC) {
+        return;
+    }
     gSaveContext.magic = CLAMP_MIN(gSaveContext.magic - 2, 0);
     gSaveContext.magicState = MAGIC_STATE_METER_FLASH_3;
     sComboGoronRoll.drainTimer = 10;
 }
 
 static void Combo_Goron_SpikeDrain(void) {
+    if (COMBO_GORON_IGNORES_MAGIC) {
+        return;
+    }
     if (--sComboGoronRoll.drainTimer <= 0) {
         gSaveContext.magic = CLAMP_MIN(gSaveContext.magic - 1, 0);
         sComboGoronRoll.drainTimer = 10;
@@ -11295,7 +11343,7 @@ static void Combo_Goron_RollDust(PlayState* play, Player* this) {
         return;
     }
     if (skid > 0x1770) {
-        Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_GORON_SLIP, true);
+        Combo_Goron_LoopSfx(this, COMBO_GORON_LOOP_SLIP);
     }
     if (func_8084269C(play, this)) {
         Actor_PlaySfx_Flagged2(&this->actor, NA_SE_PL_ROLL_DUST - SFX_FLAG);
@@ -11314,6 +11362,11 @@ void Combo_Player_Action_GoronRoll(Player* this, PlayState* play) {
 
     // OOT hands an airborne Link to its fall action unless he's mid-move (func_8083AA10); the ball falls itself.
     this->stateFlags3 |= PLAYER_STATE3_MIDAIR;
+
+    // The looping sounds not asked for again last frame stop (MM's actor sound system).
+    Combo_Goron_StopLoopSfx(r->prevLoops & ~r->loops);
+    r->prevLoops = r->loops;
+    r->loops = 0;
 
     if (Player_TryActionHandlerList(play, this, sComboGoronRollHandlers, false)) {
         return;
@@ -11383,8 +11436,10 @@ void Combo_Player_Action_GoronRoll(Player* this, PlayState* play) {
         if (this->av1.actionVar1 > 4) {
             this->av1.actionVar1--;
         }
-        if (r->spiked && (!CHECK_BTN_ALL(sControlInput->cur.button, BTN_A) || (gSaveContext.magic == 0) ||
-                          ((this->av1.actionVar1 == 4) && (r->speed < 12.0f)))) {
+        if (r->spiked && (!CHECK_BTN_ALL(sControlInput->cur.button, BTN_A) ||
+                          (!COMBO_GORON_IGNORES_MAGIC && (gSaveContext.magic == 0)) ||
+                          ((this->av1.actionVar1 == 4) && (r->speed < 12.0f)) ||
+                          (COMBO_GORON_SPIKES_NEED_R && !CHECK_BTN_ALL(sControlInput->cur.button, BTN_R)))) {
             if (Math_StepToS(&r->spikes, 0, 1)) {
                 Combo_Goron_EndSpikes(play);
                 Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_GORON_BALL_CHARGE_FAILED, true);
@@ -11499,10 +11554,15 @@ void Combo_Player_Action_GoronRoll(Player* this, PlayState* play) {
 
                 // Rolling at full spin with 2 magic to spare charges the spiked roll; anything else resets the charge.
                 if (r->spikes == 0) {
-                    if ((gSaveContext.magicState == MAGIC_STATE_IDLE) && (gSaveContext.magic >= 2) &&
-                        (this->av2.actionVar2 >= 0x36B0)) {
+                    if ((COMBO_GORON_IGNORES_MAGIC ||
+                         ((gSaveContext.magicState == MAGIC_STATE_IDLE) && (gSaveContext.magic >= 2))) &&
+                        (this->av2.actionVar2 >= 0x36B0) &&
+                        (!COMBO_GORON_SPIKES_NEED_R || CHECK_BTN_ALL(sControlInput->cur.button, BTN_R))) {
                         this->av1.actionVar1++;
-                        Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_GORON_BALL_CHARGE, true);
+                        if (COMBO_GORON_FAST_SPIKES) {
+                            this->av1.actionVar1 += 8;
+                        }
+                        Combo_Goron_LoopSfx(this, COMBO_GORON_LOOP_CHARGE);
                     } else {
                         this->av1.actionVar1 = 4;
                     }
