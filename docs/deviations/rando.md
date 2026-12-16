@@ -4124,3 +4124,16 @@ Fierce Deity Link fights with his own sword, two-handed, as in MM (`PLAYER_IA_SW
   ocarina, no other masks.
 
 His sword beams, speed and damage table come in the next steps.
+
+## Transformation masks in Ocarina of Time: Fierce Deity Link's sword beams (2026-12-16)
+
+- **Beams.** A slash while locked on (Z-targeting an enemy or anything else, or parallel) fires a sword beam from his
+  waist, pitched towards what he's locked on to (MM `Player_ActionHandler_7` / `func_808332A0`). It costs 1 unit of
+  magic, taken at once while no other magic is in use (MM `MAGIC_CONSUME_DEITY_BEAM`; the Lens of Truth goes off).
+  With no magic, or no magic meter, there's no beam and the slash still hits.
+- **The beam** is MM's (`En_M_Thunder`'s sword-beam subtype, as a mode of OOT's `En_M_Thunder`): 80 units a frame,
+  growing to scale 12 as it fades over 20 frames, lighting the room like a spin attack, drawn with MM's
+  `gSwordBeamDL` in the colors of MM's great-spin beam. Until his damage table comes, it hits as a Master Sword spin
+  attack (MM's `DMG_SWORD_BEAM` has no OOT counterpart).
+- **Sparkles.** While he's locked on, his blade sparkles pale cyan (MM `func_80844D80`): his blade's tip and base are
+  tracked even when he isn't swinging it, as MM does for him.
