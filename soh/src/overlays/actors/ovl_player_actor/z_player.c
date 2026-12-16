@@ -82,6 +82,19 @@ static const ALIGN_ASSET(2) char sComboGoronPunchAnims[3][3][64] = {
 };
 #define COMBO_MM_SE_PL_CHANGE_ARMS 0x835
 #define COMBO_MM_SE_IT_SHIELD_REMOVE 0x1826
+// ComboShip (transformation masks): Goron Link's guard, curled up (MM: gLinkGoronShieldingSkel in Player->unk_2C8,
+// animated by gLinkGoronShieldingAnim "pg_gurdmotion" while he guards, drawn in place of his body).
+#define COMBO_MM_SE_PL_GORON_SQUAT 0x8EF
+#define COMBO_MM_SE_PL_BALL_TO_GORON 0x8E7
+#define COMBO_GORON_GUARD_LIMB_MAX 5 // MM LINK_GORON_SHIELDING_LIMB_MAX
+static const ALIGN_ASSET(2) char sComboGoronGuardSkel[] =
+    "__OTR__@mm:objects/object_link_goron/gLinkGoronShieldingSkel";
+static const ALIGN_ASSET(2) char sComboGoronGuardAnim[] =
+    "__OTR__@mm:objects/object_link_goron/gLinkGoronShieldingAnim";
+static SkelAnime sComboGoronGuardSkelAnime;
+static Vec3s sComboGoronGuardJoints[COMBO_GORON_GUARD_LIMB_MAX];
+static Vec3s sComboGoronGuardMorphs[COMBO_GORON_GUARD_LIMB_MAX];
+static s32 sComboGoronGuardReady = false;
 // ComboShip (transformation masks): Deku Link's bubble. B uses OOT's Slingshot item action (its aim / hold / fire
 // upper-body flow is MM's for Deku Link's bubble), with MM's Deku changes in each step.
 static const ALIGN_ASSET(2) char sComboDekuBlowAnim[] = "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pn_tamahaki";
@@ -94,6 +107,7 @@ void func_8083DF68(Player* this, f32 arg1, s16 arg2);
 
 #include <string.h>
 #include <stdlib.h>
+#include <stdio.h> // ComboShip: snprintf (Combo_Goron_GuardOverrideLimbDraw)
 #include <assert.h>
 #include <libultraship/bridge/consolevariablebridge.h>
 #ifdef COMBO_BUILD
@@ -5098,7 +5112,7 @@ s32 func_808382DC(Player* this, PlayState* play) {
 #ifdef COMBO_BUILD
                 // ComboShip (transformation masks): Deku Link's guard takes the hit without a recoil animation but
                 // is still pushed back (MM: !Player_IsGoronOrDeku gates the animation only).
-                if (Combo_IsDeku(this)) {
+                if (Combo_IsDeku(this) || Combo_IsGoron(this)) {
                     if (!(this->stateFlags1 & (PLAYER_STATE1_HANGING_OFF_LEDGE | PLAYER_STATE1_CLIMBING_LEDGE |
                                                PLAYER_STATE1_CLIMBING_LADDER))) {
                         this->linearVelocity = -18.0f;
@@ -6869,9 +6883,9 @@ s32 Player_ActionHandler_11(Player* this, PlayState* play) {
     f32 frame;
 
 #ifdef COMBO_BUILD
-    // ComboShip (transformation masks): Deku Link always guards, shield or not, locked on or not (MM
+    // ComboShip (transformation masks): Deku and Goron Link always guard, shield or not, locked on or not (MM
     // Player_ActionHandler_11: Player_IsGoronOrDeku).
-    s32 comboDeku = Combo_IsDeku(this);
+    s32 comboDeku = Combo_IsDeku(this) || Combo_IsGoron(this);
 #else
     s32 comboDeku = false;
 #endif
@@ -6889,6 +6903,23 @@ s32 Player_ActionHandler_11(Player* this, PlayState* play) {
 
             this->stateFlags1 |= PLAYER_STATE1_SHIELDING;
 
+#ifdef COMBO_BUILD
+            // Goron Link curls up: his own guard skeleton, his body's animation left alone (MM), MM's squat sound.
+            if (Combo_IsGoron(this)) {
+                // Loaded first: OOT's SkelAnime_InitFlex reads the header without checking it came through.
+                FlexSkeletonHeader* guardSkel =
+                    (FlexSkeletonHeader*)ResourceMgr_LoadSkeletonByName(sComboGoronGuardSkel, NULL);
+
+                sComboGoronGuardReady = (guardSkel != NULL);
+                if (sComboGoronGuardReady) {
+                    SkelAnime_InitFlex(play, &sComboGoronGuardSkelAnime, guardSkel,
+                                       (AnimationHeader*)sComboGoronGuardAnim, sComboGoronGuardJoints,
+                                       sComboGoronGuardMorphs, COMBO_GORON_GUARD_LIMB_MAX);
+                }
+                Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_GORON_SQUAT, true);
+                return 1;
+            }
+#endif
             if (comboDeku) {
                 anim = (LinkAnimationHeader*)sComboDekuGuardAnim;
             } else if (!Player_IsChildWithHylianShield(this)) {
@@ -10463,6 +10494,28 @@ static void Combo_Player_SceneWind(PlayState* play, Player* this) {
 
 void Player_Action_80843188(Player* this, PlayState* play) {
 #ifdef COMBO_BUILD
+    // ComboShip (transformation masks): Goron Link's curled-up guard (MM Player_Action_18): it holds while R does,
+    // then he stands back up (defense end, MM's ball-to-Goron sound).
+    if (Combo_IsGoron(this)) {
+        Player_DecelerateToZero(this);
+        if (sComboGoronGuardReady) {
+            SkelAnime_Update(&sComboGoronGuardSkelAnime);
+        }
+        if (!func_80842964(this, play)) {
+            if (!Player_ActionHandler_11(this, play)) {
+                this->stateFlags1 &= ~PLAYER_STATE1_SHIELDING;
+                if (this->itemAction < 0) {
+                    func_8008EC70(this);
+                }
+                func_8083A098(this, GET_PLAYER_ANIM(PLAYER_ANIMGROUP_defense_end, this->modelAnimType), play);
+                Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_BALL_TO_GORON, true);
+            } else {
+                this->stateFlags1 |= PLAYER_STATE1_SHIELDING;
+            }
+        }
+        return;
+    }
+
     // ComboShip (transformation masks): Deku Link's guard goes the way of MM's Goron/Deku guard (no shield models,
     // no upper body, no wait loop), which in OOT is the child-with-Hylian-Shield path.
     s32 noShieldModel = Combo_IsDeku(this) || Player_IsChildWithHylianShield(this);
@@ -11045,7 +11098,6 @@ static AnimSfxEntry sRollAnimSfxList[] = {
 // walls when fast and bonking into what he hits head-on, drifting down slopes, tilting into turns. This first part
 // is the plain roll: the spikes (magic) and the ground pound (B) come later.
 #define COMBO_MM_SE_PL_GORON_TO_BALL 0x8E6
-#define COMBO_MM_SE_PL_BALL_TO_GORON 0x8E7
 #define COMBO_MM_SE_PL_GORON_ROLL 0x990
 #define COMBO_MM_SE_PL_GORON_SLIP 0x9AD
 #define COMBO_MM_SE_IT_GORON_ROLLING_REFLECTION 0x185E
@@ -11729,6 +11781,23 @@ static void Combo_Goron_BallBodyParts(Player* this) {
     Math_Vec3f_Copy(&this->actor.shape.feetPos[1], &this->actor.world.pos);
 }
 
+// The guard skeleton's limb lists are MM paths ("__OTR__objects/..."): each is routed to MM's archive
+// ("__OTR__@mm:objects/..."), as the form's own skeleton's are (ComboTransform.cpp).
+static s32 Combo_Goron_GuardOverrideLimbDraw(PlayState* play, s32 limbIndex, Gfx** dList, Vec3f* pos, Vec3s* rot,
+                                             void* thisx) {
+    static ALIGN_ASSET(2) char sRouted[COMBO_GORON_GUARD_LIMB_MAX][160];
+    static const char sOtr[] = "__OTR__";
+    const char* path = (const char*)*dList;
+
+    if ((path == NULL) || (limbIndex < 0) || (limbIndex >= COMBO_GORON_GUARD_LIMB_MAX) ||
+        (strncmp(path, sOtr, sizeof(sOtr) - 1) != 0) || (path[sizeof(sOtr) - 1] == '@')) {
+        return false;
+    }
+    snprintf(sRouted[limbIndex], sizeof(sRouted[limbIndex]), "__OTR__@mm:%s", path + sizeof(sOtr) - 1);
+    *dList = (Gfx*)sRouted[limbIndex];
+    return false;
+}
+
 // MM Player_Draw (PLAYER_STATE3_1000): the curled-up ball in place of his skeleton, squashed by its bounce, leaning
 // and wobbling, turned by its spin.
 s32 Combo_Player_DrawGoronBall(PlayState* play, Player* this) {
@@ -11744,6 +11813,19 @@ s32 Combo_Player_DrawGoronBall(PlayState* play, Player* this) {
     f32 stretch;
     f32 widen;
 
+    if (Combo_IsGoron(this) && (this->actionFunc == Player_Action_80843188) &&
+        (this->stateFlags1 & PLAYER_STATE1_SHIELDING) && sComboGoronGuardReady) {
+        // MM Player_Draw (Goron, PLAYER_STATE1_400000): his curled-up guard skeleton in place of his body.
+        Combo_Goron_BallBodyParts(this);
+        OPEN_DISPS(play->state.gfxCtx);
+        Gfx_SetupDL_25Opa(play->state.gfxCtx);
+        Combo_Transform_SetupDraw(play, this, 0, 0); // his eyes and mouth, as his body would have them
+        gSPSegment(POLY_OPA_DISP++, 0x0C, sNoRenderModeDL);
+        CLOSE_DISPS(play->state.gfxCtx);
+        SkelAnime_DrawFlexOpa(play, sComboGoronGuardSkelAnime.skeleton, sComboGoronGuardSkelAnime.jointTable,
+                              sComboGoronGuardSkelAnime.dListCount, Combo_Goron_GuardOverrideLimbDraw, NULL, this);
+        return true;
+    }
     if (!Combo_Player_IsGoronRolling(this)) {
         return false;
     }
@@ -14312,11 +14394,11 @@ void Player_UpdateCommon(Player* this, PlayState* play, Input* input) {
         this->cylinder.dim.yShift = phi_f12 - this->actor.world.pos.y;
 
 #ifdef COMBO_BUILD
-        // ComboShip (transformation masks): Deku Link's guard is a hard 20x30 cylinder around him, and his body
-        // cylinder shrinks to it (MM Player_UpdateCommon, PLAYER_STATE1_400000 for Goron/Deku).
-        if ((this->stateFlags1 & PLAYER_STATE1_SHIELDING) && Combo_IsDeku(this)) {
-            sComboDekuGuardCylinder.dim.height = 30;
-            sComboDekuGuardCylinder.dim.radius = 20;
+        // ComboShip (transformation masks): Deku and Goron Link's guard is a hard cylinder around him (Deku 20 wide,
+        // 30 tall; Goron 30, 35), and his body cylinder shrinks to it (MM Player_UpdateCommon, PLAYER_STATE1_400000).
+        if ((this->stateFlags1 & PLAYER_STATE1_SHIELDING) && (Combo_IsDeku(this) || Combo_IsGoron(this))) {
+            sComboDekuGuardCylinder.dim.height = Combo_IsGoron(this) ? 35 : 30;
+            sComboDekuGuardCylinder.dim.radius = Combo_IsGoron(this) ? 30 : 20;
             sComboDekuGuardCylinder.dim.yShift = 0;
             Collider_UpdateCylinder(&this->actor, &sComboDekuGuardCylinder);
             CollisionCheck_SetAC(play, &play->colChkCtx, &sComboDekuGuardCylinder.base);

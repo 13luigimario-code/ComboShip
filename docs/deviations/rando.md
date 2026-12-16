@@ -3853,3 +3853,11 @@ Goron Link takes the heat as the Goron Tunic does, whatever tunic human Link wea
 - **Hot floors** (lava): they don't hurt him out of water (MM: only floors that are also damage walls do), and he
   doesn't catch fire standing on them (MM `Player_Action_24`).
 - **Flames** on him burn out fast (MM `Player_UpdateBodyBurn`: 20, the Goron Tunic's).
+
+## Transformation masks in Ocarina of Time: Goron Link's guard (2026-12-15)
+
+Holding R, Goron Link curls up to guard, as in MM (`Player_ActionHandler_11` / `Player_Action_18`), shield or not and
+locked on or not: MM's curled-up guard model (`gLinkGoronShieldingSkel`, with its own animation, `pg_gurdmotion`)
+takes his body's place while he guards, with MM's squat sound going in and ball-to-Goron sound coming out. Like Deku
+Link's guard, it's a hard cylinder around him (30 wide, 35 tall): hits on it bounce off, pushing him back without a
+recoil animation (MM: `Player_IsGoronOrDeku` skips it).
