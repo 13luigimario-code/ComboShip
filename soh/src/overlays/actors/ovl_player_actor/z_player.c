@@ -10989,6 +10989,12 @@ static const ALIGN_ASSET(2) char sComboGoronUncurlAnim[] =
 static const ALIGN_ASSET(2) char sComboGoronCurledDL[] = "__OTR__@mm:objects/object_link_goron/gLinkGoronCurledDL";
 static const ALIGN_ASSET(2) char sComboGoronSpikesDL[] =
     "__OTR__@mm:objects/object_link_goron/object_link_goron_DL_00C540"; // MM "lg_spike_model"
+// The red glow while charging the spiked roll (MM "grt_01_model" / "grt_02_model"), each calling segment 0x08 for its
+// texture animation.
+static const ALIGN_ASSET(2) char sComboGoronChargeGlowDL[] =
+    "__OTR__@mm:objects/object_link_goron/object_link_goron_DL_0127B0";
+static const ALIGN_ASSET(2) char sComboGoronChargeFlareDL[] =
+    "__OTR__@mm:objects/object_link_goron/object_link_goron_DL_0134D0";
 
 // MM's Player fields for the roll, which OOT's Player doesn't have (one Player rolls at a time).
 typedef struct {
@@ -11565,6 +11571,40 @@ s32 Combo_Player_DrawGoronBall(PlayState* play, Player* this) {
             gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
         }
         gSPDisplayList(POLY_OPA_DISP++, (Gfx*)sComboGoronSpikesDL);
+    }
+
+    // The red glow charging the spiked roll (MM Player_Draw, actionVar1 5 and up), growing with the charge and fading
+    // as the spikes come out.
+    if ((r->spikes < 3) && (this->av1.actionVar1 >= 5)) {
+        f32 size = (this->av1.actionVar1 - 4) * 0.02f;
+        u8 alpha = (r->spikes != 0) ? (255 - (r->spikes * 85)) : (u8)(200.0f * size);
+        u32 frames = play->gameplayFrames;
+        // MM object_link_goron_Matanimheader_014684 (AnimatedMat_DrawColor, two key frames, one per frame).
+        static const u8 sFlarePrim[2][4] = { { 255, 0, 0, 255 }, { 255, 155, 0, 255 } };
+        static const u8 sFlareEnv[2][4] = { { 100, 0, 0, 255 }, { 200, 0, 0, 255 } };
+        s32 key = frames % 2;
+        Gfx* flareColors = Graph_Alloc(play->state.gfxCtx, 3 * sizeof(Gfx));
+        Gfx* gfx = flareColors;
+
+        if (r->spikes != 0) {
+            size = 0.65f;
+        }
+        Gfx_SetupDL_25Xlu(play->state.gfxCtx);
+        Matrix_Scale(1.0f, size, size, MTXMODE_APPLY);
+        gSPMatrix(POLY_XLU_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+
+        // MM object_link_goron_Matanimheader_013138 (AnimatedMat_DrawTwoTexScroll): the second layer scrolls 2 a frame.
+        gSPSegment(
+            POLY_XLU_DISP++, 0x08,
+            Gfx_TwoTexScrollEx(play->state.gfxCtx, 0, 0, 0, 64, 64, 1, 2 * frames, -(2 * frames), 64, 64, 0, 0, 2, -2));
+        gDPSetEnvColor(POLY_XLU_DISP++, 155, 0, 0, alpha);
+        gSPDisplayList(POLY_XLU_DISP++, (Gfx*)sComboGoronChargeGlowDL);
+
+        gDPSetPrimColor(gfx++, 0, 128, sFlarePrim[key][0], sFlarePrim[key][1], sFlarePrim[key][2], sFlarePrim[key][3]);
+        gDPSetEnvColor(gfx++, sFlareEnv[key][0], sFlareEnv[key][1], sFlareEnv[key][2], sFlareEnv[key][3]);
+        gSPEndDisplayList(gfx++);
+        gSPSegment(POLY_XLU_DISP++, 0x08, flareColors);
+        gSPDisplayList(POLY_XLU_DISP++, (Gfx*)sComboGoronChargeFlareDL);
     }
 
     Matrix_Pop();
