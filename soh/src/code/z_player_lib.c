@@ -1914,6 +1914,14 @@ s32 Player_OverrideLimbDrawGameplayCommon(PlayState* play, s32 limbIndex, Gfx** 
         } else if (comboSwim) {
             Matrix_Translate(pos->x, ((Math_CosS(this->unk_6C2) - 1.0f) * 200.0f) + pos->y, pos->z, MTXMODE_APPLY);
             Matrix_RotateX(this->unk_6C2 * (M_PI / 0x8000), MTXMODE_APPLY);
+            // ... his barrier with it (MM: rotated with him, drawn from his root)
+            Matrix_Push();
+            Matrix_RotateZ(comboRoll * (M_PI / 0x8000), MTXMODE_APPLY);
+            Matrix_RotateZYX(rot->x, rot->y, rot->z, MTXMODE_APPLY);
+            Matrix_RotateX(-0x8000 * (M_PI / 0x8000), MTXMODE_APPLY);
+            Matrix_Translate(0.0f, 0.0f, -4000.0f, MTXMODE_APPLY);
+            Combo_Player_DrawZoraBarrier(play, this);
+            Matrix_Pop();
             Matrix_RotateZ(comboRoll * (M_PI / 0x8000), MTXMODE_APPLY);
             Matrix_RotateZYX(rot->x, rot->y, rot->z, MTXMODE_APPLY);
             pos->x = pos->y = pos->z = 0.0f;

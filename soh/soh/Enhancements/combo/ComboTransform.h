@@ -139,6 +139,10 @@ void Combo_Crater_SpawnOnFloor(struct PlayState* play, const void* pos);        
 void Combo_Crater_SpawnOnSurface(struct PlayState* play, const void* pos, void* colPoly); // CollisionPoly*
 void Combo_Crater_Update(void);
 void Combo_Crater_Draw(struct PlayState* play);
+// One of MM's animated materials ("__OTR__@mm:" path) at a step, its segments set on both buffers (ComboGoronCrater.c).
+void Combo_MmMatAnim_Draw(struct PlayState* play, const char* path, unsigned int step);
+// Zora Link's electric barrier, drawn at the current matrix (z_player.c; nothing when it's off).
+void Combo_Player_DrawZoraBarrier(struct PlayState* play, struct Player* player);
 // Goron Link rolling, curled up (z_player.c; MM PLAYER_STATE3_1000): B ground-pounds.
 int Combo_Player_IsGoronRolling(struct Player* player);
 // Which of Goron Link's attacks a hit of his came from (z_player.c; z_collision_check.c reads MM's damage for it).

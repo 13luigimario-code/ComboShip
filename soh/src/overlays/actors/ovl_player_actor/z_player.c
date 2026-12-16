@@ -12803,6 +12803,168 @@ void Combo_Player_Action_ZoraLeap(Player* this, PlayState* play) {
 }
 #endif
 
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks): Zora Link's electric barrier (MM func_8082F164 / func_8082F1AC). Swimming (or
+// leaping), R held puts it up while he has magic: 2 magic, then 1 every 10 frames, the meter flashing (MM's
+// MAGIC_CONSUME_GORON_ZORA, as Goron Link's spikes). It fades in and out over 5 frames (MM unk_B62, 0-255, weaker under
+// 16 magic), crackling, lighting him blue-white (MM sZoraBarrierEnvLighting and an orbiting point light) and shocking
+// what it touches: a cylinder around his body (MM radius 50, height 80). OOT has no electric attack; it hits as a Deku
+// Nut (a stun, no damage), MM's barrier stunning most enemies without hurting them. Drawn as MM's barrier model, its
+// vertices' alpha by its strength (MM Player_DrawZoraShield).
+#define COMBO_MM_SE_PL_ZORA_SPARK_BARRIER 0x9AF
+
+static struct {
+    s16 level;   // MM unk_B62
+    u8 draining; // the magic meter's flashing drain is on
+    s8 drainTimer;
+    u8 sound;
+    LightNode* lightNode;
+    LightInfo lightInfo; // MM this->lightInfo
+} sComboZoraBarrier;
+
+static ColliderCylinder sComboZoraBarrierCylinder;
+static ColliderCylinderInit sComboZoraBarrierCylinderInit = {
+    {
+        COLTYPE_NONE,
+        AT_ON | AT_TYPE_PLAYER,
+        AC_NONE,
+        OC1_NONE,
+        OC2_TYPE_PLAYER,
+        COLSHAPE_CYLINDER,
+    },
+    {
+        ELEMTYPE_UNK2,
+        { DMG_DEKU_NUT, 0x00, 0x00 },
+        { 0x00000000, 0x00, 0x00 },
+        TOUCH_ON | TOUCH_SFX_NONE,
+        BUMP_NONE,
+        OCELEM_NONE,
+    },
+    { 50, 80, 0, { 0, 0, 0 } },
+};
+
+static void Combo_Player_ZoraBarrierInit(PlayState* play, Player* this) {
+    memset(&sComboZoraBarrier, 0, sizeof(sComboZoraBarrier));
+    Collider_InitCylinder(play, &sComboZoraBarrierCylinder);
+    Collider_SetCylinder(play, &sComboZoraBarrierCylinder, &this->actor, &sComboZoraBarrierCylinderInit);
+    Lights_PointNoGlowSetInfo(&sComboZoraBarrier.lightInfo, 0, 0, 0, 0, 0, 0, 0);
+    sComboZoraBarrier.lightNode = LightContext_InsertLight(play, &play->lightCtx, &sComboZoraBarrier.lightInfo);
+}
+
+static void Combo_Player_ZoraBarrierDestroy(PlayState* play) {
+    Collider_DestroyCylinder(play, &sComboZoraBarrierCylinder);
+    if (sComboZoraBarrier.lightNode != NULL) {
+        LightContext_RemoveLight(play, &play->lightCtx, sComboZoraBarrier.lightNode);
+        sComboZoraBarrier.lightNode = NULL;
+    }
+    if (sComboZoraBarrier.sound) {
+        Combo_MmSfx_StopById(COMBO_MM_SE_PL_ZORA_SPARK_BARRIER);
+        sComboZoraBarrier.sound = false;
+    }
+}
+
+// MM's Environment_Lerp* (OOT keeps the same adjustments): toward the barrier's lighting by lerp.
+static void Combo_Player_ZoraBarrierLighting(PlayState* play, f32 lerp) {
+    static const u8 sAmbient[3] = { 0, 0, 0 };
+    static const u8 sDiffuse[3] = { 255, 255, 155 };
+    static const u8 sFog[3] = { 20, 20, 50 };
+    EnvLightSettings* cur = &play->envCtx.lightSettings;
+    s32 i;
+
+    for (i = 0; i < 3; i++) {
+        play->envCtx.adjAmbientColor[i] = (s16)(s32)((sAmbient[i] - cur->ambientColor[i]) * lerp);
+        play->envCtx.adjLight1Color[i] = (s16)(s32)((sDiffuse[i] - cur->light1Color[i]) * lerp);
+        play->envCtx.adjFogColor[i] = (s16)(s32)((sFog[i] - cur->fogColor[i]) * lerp);
+    }
+    play->envCtx.adjFogNear = (s16)(s32)((940 - cur->fogNear) * lerp);
+    play->envCtx.adjFogFar = (s16)(s32)((5000 - cur->fogFar) * lerp);
+}
+
+// MM func_8082F1AC, after his action.
+static void Combo_Player_ZoraBarrierUpdate(PlayState* play, Player* this) {
+    s16 prevLevel = sComboZoraBarrier.level;
+    s32 wanted = Combo_IsZora(this) && CHECK_BTN_ALL(sControlInput->cur.button, BTN_R) &&
+                 ((((this->stateFlags1 & PLAYER_STATE1_IN_WATER) && (this->currentBoots != PLAYER_BOOTS_IRON)) ||
+                   (Combo_Player_Action_ZoraLeap == this->actionFunc)));
+
+    if ((gSaveContext.magic != 0) && wanted) {
+        if (!sComboZoraBarrier.draining) {
+            sComboZoraBarrier.draining = true;
+            gSaveContext.magic = CLAMP_MIN(gSaveContext.magic - 2, 0);
+            gSaveContext.magicState = MAGIC_STATE_METER_FLASH_3;
+            sComboZoraBarrier.drainTimer = 10;
+        } else if (--sComboZoraBarrier.drainTimer <= 0) {
+            gSaveContext.magic = CLAMP_MIN(gSaveContext.magic - 1, 0);
+            sComboZoraBarrier.drainTimer = 10;
+        }
+        Math_StepToS(&sComboZoraBarrier.level, (gSaveContext.magic >= 16) ? 255 : (s16)(gSaveContext.magic * 255 / 16),
+                     50);
+    } else if (Math_StepToS(&sComboZoraBarrier.level, 0, 50) && sComboZoraBarrier.draining) {
+        sComboZoraBarrier.draining = false;
+        Magic_Reset(play);
+    }
+
+    if ((sComboZoraBarrier.level != 0) || (prevLevel != 0)) {
+        s16 spin = play->gameplayFrames * 7000;
+        s16 bob = play->gameplayFrames * 14000;
+        f32 ring = Math_SinS(bob) * 40.0f;
+
+        Combo_Player_ZoraBarrierLighting(play, sComboZoraBarrier.level / 255.0f);
+        Lights_PointNoGlowSetInfo(&sComboZoraBarrier.lightInfo, this->actor.world.pos.x + (Math_CosS(bob) * 40.0f),
+                                  this->actor.world.pos.y + (Math_SinS(spin) * ring),
+                                  this->actor.world.pos.z + (Math_CosS(spin) * ring), 100, 200, 255,
+                                  (sComboZoraBarrier.level != 0) ? 600 : 0);
+    }
+
+    if (sComboZoraBarrier.level != 0) {
+        f32 feet = (this->bodyPartsPos[PLAYER_BODYPART_L_FOOT].y + this->bodyPartsPos[PLAYER_BODYPART_R_FOOT].y) * 0.5f;
+        f32 head = this->bodyPartsPos[PLAYER_BODYPART_HEAD].y + 10.0f;
+
+        sComboZoraBarrier.sound = true;
+        Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_ZORA_SPARK_BARRIER, true);
+        sComboZoraBarrierCylinder.dim.yShift = (s16)(((head + feet) * 0.5f - 40.0f) - this->actor.world.pos.y);
+        Collider_UpdateCylinder(&this->actor, &sComboZoraBarrierCylinder);
+        CollisionCheck_SetAT(play, &play->colChkCtx, &sComboZoraBarrierCylinder.base);
+    } else if (sComboZoraBarrier.sound) {
+        sComboZoraBarrier.sound = false;
+        Combo_MmSfx_StopById(COMBO_MM_SE_PL_ZORA_SPARK_BARRIER);
+    }
+}
+
+// MM Player_DrawZoraShield, at the current matrix.
+void Combo_Player_DrawZoraBarrier(PlayState* play, Player* player) {
+    static const char sMatAnim[] = "__OTR__@mm:objects/object_link_zora/object_link_zora_Matanimheader_012A80";
+    static const char sVtx[] = "__OTR__@mm:objects/object_link_zora/object_link_zora_Vtx_011210";
+    static const char sAlphas[] = "__OTR__@mm:objects/object_link_zora/object_link_zora_U8_011710";
+    static const ALIGN_ASSET(2) char sDL[] = "__OTR__@mm:objects/object_link_zora/object_link_zora_DL_011760";
+    f32 scale = sComboZoraBarrier.level * (10.0f / 51.0f);
+    Vtx* vtx;
+    const u8* alphas;
+    s32 i;
+
+    if ((sComboZoraBarrier.level == 0) || !Combo_IsZora(player)) {
+        return;
+    }
+    vtx = ResourceMgr_LoadRoutedData(sVtx);
+    alphas = ResourceMgr_LoadRoutedData(sAlphas); // an Array resource: 8-byte scalars, the u8 first
+    if ((vtx == NULL) || (alphas == NULL)) {
+        return;
+    }
+    for (i = 0; i < 80; i++) { // MM writes the alpha into the model's own vertices
+        vtx[i].v.cn[3] = (alphas[i * 8] * sComboZoraBarrier.level) >> 8;
+    }
+
+    OPEN_DISPS(play->state.gfxCtx);
+    Combo_MmMatAnim_Draw(play, sMatAnim, play->gameplayFrames);
+    Matrix_Push();
+    Matrix_Scale(scale, scale, scale, MTXMODE_APPLY);
+    gSPMatrix(POLY_XLU_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+    gSPDisplayList(POLY_XLU_DISP++, (Gfx*)sDL);
+    Matrix_Pop();
+    CLOSE_DISPS(play->state.gfxCtx);
+}
+#endif
+
 void Player_Action_Roll(Player* this, PlayState* play) {
     Actor* ocCollidedActor;
     s32 interruptResult;
@@ -13858,6 +14020,7 @@ void Player_InitCommon(Player* this, PlayState* play, FlexSkeletonHeader* skelHe
     Combo_Crater_Reset();                  // nor craters
     Collider_InitCylinder(play, &sComboDekuGuardCylinder);
     Collider_SetCylinder(play, &sComboDekuGuardCylinder, &this->actor, &sComboDekuGuardCylinderInit);
+    Combo_Player_ZoraBarrierInit(play, this);
 #endif
 
     this->ivanDamageMultiplier = 1;
@@ -15302,6 +15465,7 @@ void Player_UpdateCommon(Player* this, PlayState* play, Input* input) {
         Combo_Player_GoronFlameUpdate(); // ComboShip (transformation masks): the fist flame's afterimages fade (MM)
         Combo_TireMark_Update();         // ... and Goron Link's tracks
         Combo_Crater_Update();           // ... and craters
+        Combo_Player_ZoraBarrierUpdate(play, this); // ... and Zora Link's barrier
         // ... and Zora Link's fins' state, if something else took his upper body from them (a hit, a cutscene)
         if ((this->stateFlags1 & PLAYER_STATE1_USING_BOOMERANG) && (this->heldItemAction != PLAYER_IA_BOOMERANG) &&
             !Combo_Player_ZoraFinsOut(this)) {
@@ -15809,6 +15973,20 @@ void Player_Draw(Actor* thisx, PlayState* play2) {
         gSPClearGeometryMode(POLY_XLU_DISP++, G_CULL_BOTH);
 
 #ifdef COMBO_BUILD
+        // ComboShip (transformation masks): Zora Link's barrier, unless he's fast swimming (drawn with his roll then,
+        // z_player_lib.c) (MM Player_Draw).
+        {
+            s16 comboRoll;
+            s16 comboRollSpeed;
+
+            if (!Combo_Player_ZoraSwimRoll(this, &comboRoll, &comboRollSpeed)) {
+                Matrix_Push();
+                Matrix_RotateX(-0x4000 * (M_PI / 0x8000), MTXMODE_APPLY);
+                Matrix_Translate(0.0f, 0.0f, -1800.0f, MTXMODE_APPLY);
+                Combo_Player_DrawZoraBarrier(play, this);
+                Matrix_Pop();
+            }
+        }
         // ComboShip (transformation masks): Goron Link rolling is his curled-up ball (MM Player_Draw).
         if (!Combo_Player_DrawGoronBall(play, this))
 #endif
@@ -15852,6 +16030,7 @@ void Player_Destroy(Actor* thisx, PlayState* play) {
     Collider_DestroyQuad(play, &this->shieldQuad);
 #ifdef COMBO_BUILD
     Collider_DestroyCylinder(play, &sComboDekuGuardCylinder);
+    Combo_Player_ZoraBarrierDestroy(play);
 #endif
 
     Magic_Reset(play);
