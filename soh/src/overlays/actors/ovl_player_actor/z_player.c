@@ -107,6 +107,7 @@ void func_8083DF68(Player* this, f32 arg1, s16 arg2);
 
 #include <string.h>
 #include <stdlib.h>
+#include <stdio.h> // ComboShip: snprintf (Combo_Goron_GuardOverrideLimbDraw)
 #include <assert.h>
 #include <libultraship/bridge/consolevariablebridge.h>
 #ifdef COMBO_BUILD
