@@ -6754,8 +6754,15 @@ void Interface_Update(PlayState* play) {
     sEnvHazard = Player_GetEnvironmentalHazard(play);
 
     if (sEnvHazard == PLAYER_ENV_HAZARD_HOTROOM) {
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): Goron Link takes the heat as the Goron Tunic does.
+        if (CUR_EQUIP_VALUE(EQUIP_TYPE_TUNIC) == EQUIP_VALUE_TUNIC_GORON ||
+            CVarGetInteger(CVAR_CHEAT("SuperTunic"), 0) != 0 ||
+            (Combo_Transform_IsTransformed(player) && (Combo_Transform_Form() == COMBO_FORM_GORON))) {
+#else
         if (CUR_EQUIP_VALUE(EQUIP_TYPE_TUNIC) == EQUIP_VALUE_TUNIC_GORON ||
             CVarGetInteger(CVAR_CHEAT("SuperTunic"), 0) != 0) {
+#endif
             sEnvHazard = PLAYER_ENV_HAZARD_NONE;
         }
     } else if ((Player_GetEnvironmentalHazard(play) >= 2) && (Player_GetEnvironmentalHazard(play) < 5)) {
