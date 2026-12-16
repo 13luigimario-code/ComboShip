@@ -148,7 +148,7 @@ static void Combo_Crater_ThrowRock(ComboCrater* crater) {
         ComboCraterRock* rock = &crater->rocks[i];
 
         if (!rock->active) {
-            s16 angle = Rand_ZeroOne() * 0xFFFF;
+            s16 angle = (s16)(s32)(Rand_ZeroOne() * 0xFFFF);
             f32 speed;
 
             rock->active = true;
@@ -163,12 +163,12 @@ static void Combo_Crater_ThrowRock(ComboCrater* crater) {
             rock->accel.z = 0.0f;
             rock->accel.y = -2.0f;
             rock->scale = (Rand_ZeroOne() * 0.0004f) + 0.0004f;
-            rock->rot.x = Rand_ZeroOne() * 0x7FFE;
-            rock->rot.y = Rand_ZeroOne() * 0x7FFE;
-            rock->rot.z = Rand_ZeroOne() * 0x7FFE;
-            rock->rotVel.x = Rand_ZeroOne() * 0x2000;
-            rock->rotVel.y = Rand_ZeroOne() * 0x2000;
-            rock->rotVel.z = Rand_ZeroOne() * 0x2000;
+            rock->rot.x = (s16)(Rand_ZeroOne() * 0x7FFE);
+            rock->rot.y = (s16)(Rand_ZeroOne() * 0x7FFE);
+            rock->rot.z = (s16)(Rand_ZeroOne() * 0x7FFE);
+            rock->rotVel.x = (s16)(Rand_ZeroOne() * 0x2000);
+            rock->rotVel.y = (s16)(Rand_ZeroOne() * 0x2000);
+            rock->rotVel.z = (s16)(Rand_ZeroOne() * 0x2000);
             rock->timer = 10;
             break;
         }
@@ -226,11 +226,12 @@ static s16 Combo_KF_KeyCalc(s16 kfStart, s16 kfNum, ComboKeyFrame* keyFrames, f3
     }
     while (true) {
         if (t < kf[kf2].frame) {
-            f32 delta = kf[kf2].frame - kf[kf1].frame;
+            f32 delta = (f32)(kf[kf2].frame - kf[kf1].frame);
 
             if (!IS_ZERO(delta)) {
-                return nearbyint(Combo_KF_Interpolate((t - kf[kf1].frame) / delta, delta * (1.0f / 30), kf[kf1].value,
-                                                      kf[kf2].value, kf[kf1].velocity, kf[kf2].velocity));
+                return (s16)nearbyint(Combo_KF_Interpolate((t - kf[kf1].frame) / delta, delta * (1.0f / 30),
+                                                           kf[kf1].value, kf[kf2].value, kf[kf1].velocity,
+                                                           kf[kf2].velocity));
             }
             return kf[kf1].value;
         }
@@ -320,7 +321,7 @@ static void Combo_KF_DrawFlexLimb(PlayState* play, ComboCrater* crater, s32* lim
     OPEN_DISPS(play->state.gfxCtx);
     Matrix_Push();
     if (*limbIndex == 3) {
-        u8 alpha = ((20 - crater->fade) * 255.0f) / 20.0f;
+        u8 alpha = (u8)(((20 - crater->fade) * 255.0f) / 20.0f);
 
         gDPSetPrimColor(POLY_XLU_DISP++, 0, 0x80, 0, 0, 0, alpha);
         gDPSetEnvColor(POLY_XLU_DISP++, 0, 0, 0, alpha);
@@ -353,8 +354,8 @@ static void Combo_Mat_SetColor(PlayState* play, s32 segment, ComboF3DPrimColor* 
     Gfx* gfx = Graph_Alloc(play->state.gfxCtx, 3 * sizeof(Gfx));
 
     OPEN_DISPS(play->state.gfxCtx);
-    gSPSegment(POLY_OPA_DISP++, segment, gfx);
-    gSPSegment(POLY_XLU_DISP++, segment, gfx);
+    gSPSegment(POLY_OPA_DISP++, segment, (uintptr_t)gfx);
+    gSPSegment(POLY_XLU_DISP++, segment, (uintptr_t)gfx);
     gDPSetPrimColor(gfx++, 0, prim->lodFrac, prim->r, prim->g, prim->b, prim->a);
     if (env != NULL) {
         gDPSetEnvColor(gfx++, env->r, env->g, env->b, env->a);
@@ -394,11 +395,11 @@ static u8 Combo_Mat_LagrangeColor(s32 n, f32 x[], f32 fx[], f32 xp) {
         }
         intp += weights[i] * m;
     }
-    return CLAMP((s32)intp, 0, 255);
+    return (u8)CLAMP((s32)intp, 0, 255);
 }
 
 // MM AnimatedMat_DrawMain with a step, to both buffers (AnimatedMat_DrawStep): each entry sets its segment.
-static void Combo_Mat_DrawStep(PlayState* play, ComboAnimatedMaterial* mat, u32 step) {
+static void Combo_Mat_DrawStep(PlayState* play, ComboAnimatedMaterial* mat, s32 step) {
     s32 segment;
 
     if ((mat == NULL) || (mat->segment == 0)) {
@@ -416,8 +417,8 @@ static void Combo_Mat_DrawStep(PlayState* play, ComboAnimatedMaterial* mat, u32 
                 Gfx* dl = Gfx_TexScrollEx(play->state.gfxCtx, p->xStep * step, -(p->yStep * step), p->width, p->height,
                                           p->xStep, -(p->yStep));
 
-                gSPSegment(POLY_OPA_DISP++, seg, dl);
-                gSPSegment(POLY_XLU_DISP++, seg, dl);
+                gSPSegment(POLY_OPA_DISP++, seg, (uintptr_t)dl);
+                gSPSegment(POLY_XLU_DISP++, seg, (uintptr_t)dl);
                 break;
             }
             case 1: { // two-layer texture scroll
@@ -426,8 +427,8 @@ static void Combo_Mat_DrawStep(PlayState* play, ComboAnimatedMaterial* mat, u32 
                                              p[0].height, 1, p[1].xStep * step, -(p[1].yStep * step), p[1].width,
                                              p[1].height, p[0].xStep, -(p[0].yStep), p[1].xStep, -(p[1].yStep));
 
-                gSPSegment(POLY_OPA_DISP++, seg, dl);
-                gSPSegment(POLY_XLU_DISP++, seg, dl);
+                gSPSegment(POLY_OPA_DISP++, seg, (uintptr_t)dl);
+                gSPSegment(POLY_XLU_DISP++, seg, (uintptr_t)dl);
                 break;
             }
             case 2: { // colour key frames, no interpolation
@@ -477,7 +478,7 @@ static void Combo_Mat_DrawStep(PlayState* play, ComboAnimatedMaterial* mat, u32 
             }
             case 4: { // colour key frames, Lagrange interpolation
                 ComboMatColorParams* p = mat->params;
-                f32 cur = step % p->keyFrameLength;
+                f32 cur = (f32)(step % p->keyFrameLength);
                 s32 n = MIN(p->keyFrameCount, 50);
                 f32 x[50];
                 f32 fx[9][50];
@@ -517,8 +518,8 @@ static void Combo_Mat_DrawStep(PlayState* play, ComboAnimatedMaterial* mat, u32 
                 ComboMatTexCycleParams* p = mat->params;
                 void* tex = p->textureList[p->textureIndexList[step % p->keyFrameLength]];
 
-                gSPSegment(POLY_OPA_DISP++, seg, tex);
-                gSPSegment(POLY_XLU_DISP++, seg, tex);
+                gSPSegment(POLY_OPA_DISP++, seg, (uintptr_t)tex);
+                gSPSegment(POLY_XLU_DISP++, seg, (uintptr_t)tex);
                 break;
             }
             default:
@@ -661,7 +662,7 @@ void Combo_Crater_Update(void) {
         if (!crater->active) {
             continue;
         }
-        crater->prevTime = crater->curTime;
+        crater->prevTime = (u8)crater->curTime;
         if (Combo_KF_UpdateFlex(crater)) {
             crater->fade++;
             if (crater->fade > 20) {
@@ -714,8 +715,8 @@ void Combo_Crater_Draw(PlayState* play) {
         Gfx_SetupDL_25Xlu(play->state.gfxCtx);
         gSPComboRMPush(POLY_OPA_DISP++, "mm");
         gSPComboRMPush(POLY_XLU_DISP++, "mm");
-        gSPSegment(POLY_OPA_DISP++, 0x0D, mtxStack);
-        gSPSegment(POLY_XLU_DISP++, 0x0D, mtxStack);
+        gSPSegment(POLY_OPA_DISP++, 0x0D, (uintptr_t)mtxStack);
+        gSPSegment(POLY_XLU_DISP++, 0x0D, (uintptr_t)mtxStack);
         Combo_KF_DrawFlexLimb(play, crater, &limbIndex, &mtxStack);
         gSPComboRMPop(POLY_OPA_DISP++);
         gSPComboRMPop(POLY_XLU_DISP++);
@@ -733,7 +734,7 @@ void Combo_Crater_Draw(PlayState* play) {
             Matrix_RotateZYX(rock->rot.x, rock->rot.y, rock->rot.z, MTXMODE_APPLY);
             Matrix_Scale(rock->scale, rock->scale, rock->scale, MTXMODE_APPLY);
             gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
-            gSPDisplayList(POLY_OPA_DISP++, sCraterRockDL);
+            gSPDisplayList(POLY_OPA_DISP++, (Gfx*)sCraterRockDL);
         }
     }
     Matrix_Pop();
