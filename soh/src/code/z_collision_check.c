@@ -98,70 +98,73 @@ static u8 Combo_FormSlashUnit(DamageTable* tbl) {
     return slash;
 }
 
-// ComboShip (transformation masks): Goron Link's attacks hit as MM's do. MM's damage tables give each enemy's damage
-// from them against a sword hit (1 on nearly all): his punch 1, or 2 on tougher ones; his plain roll nothing (it bumps,
-// only Stalchildren take 4); his spiked roll 1; his ground pound 0 to 4. On each enemy with an MM counterpart he does
-// that many of OOT's Kokiri Sword slashes (with the slash's effect), nothing where MM's is 0. Elsewhere his punch,
-// spikes and pound keep their OOT stand-ins (the Megaton Hammer's swing and jump attack) and the plain roll bumps.
+// ComboShip (transformation masks): Goron Link's attacks hit as MM's do. MM's damage is the attack's own (his punch 2,
+// his plain roll and spiked roll 1, his ground pound 4) times the enemy's entry for it (x0, x1, x2, x1/2, x1/4, x3,
+// x4); a sword's is 1 times the sword's entry. Here, per enemy with an MM counterpart, MM's damage over the Kokiri
+// Sword's there: that many of OOT's Kokiri Sword slashes, with the slash's effect (less than one slash: none).
+// STUN: MM's entry is 0 with a reaction (Chuchus, a Gerudo pirate's guard): no damage, the reaction of his OOT stand-in
+// (the Megaton Hammer's swing for his punch and spikes, its jump attack for his pound). Elsewhere his punch, spikes and
+// pound keep those stand-ins and the plain roll bumps.
+#define GSTUN -1
 static s32 Combo_GoronAttackDamage(Collider* collider, ColliderInfo* info, DamageTable* tbl, f32* damage) {
     static const struct {
         s16 actorId;
-        s8 dmg[4]; // MM's punch, roll, spikes, pound entries
+        s8 dmg[4]; // punch, roll, spikes, pound: Kokiri Sword slashes
     } sMm[] = {
-        { ACTOR_EN_AM, { 1, 0, 1, 1 } },         // Armos (MM En_Am)
-        { ACTOR_EN_BB, { 1, 0, 1, 1 } },         // Bubble (En_Bb)
-        { ACTOR_EN_CROW, { 1, 0, 1, 1 } },       // Guay (En_Crow)
-        { ACTOR_EN_DEKUBABA, { 2, 0, 1, 4 } },   // Deku Baba (En_Dekubaba)
-        { ACTOR_EN_DEKUNUTS, { 1, 0, 1, 1 } },   // Mad Scrub (En_Dekunuts)
-        { ACTOR_EN_DODONGO, { 2, 0, 1, 3 } },    // Dodongo (En_Dodongo)
-        { ACTOR_EN_FIREFLY, { 1, 0, 1, 1 } },    // Keese (En_Firefly)
-        { ACTOR_EN_FLOORMAS, { 1, 0, 1, 1 } },   // Floormaster (En_Floormas)
-        { ACTOR_EN_FZ, { 2, 0, 1, 3 } },         // Freezard (En_Fz)
-        { ACTOR_EN_IK, { 2, 0, 0, 3 } },         // Iron Knuckle (En_Ik, armored: the spikes can't hurt it)
-        { ACTOR_EN_KAREBABA, { 2, 0, 1, 1 } },   // Withered Deku Baba (En_Karebaba)
-        { ACTOR_EN_OKUTA, { 1, 0, 1, 0 } },      // Octorok (En_Okuta)
-        { ACTOR_EN_PEEHAT, { 1, 0, 1, 1 } },     // Peahat (En_Peehat)
-        { ACTOR_EN_PO_SISTERS, { 1, 0, 1, 0 } }, // Poe Sisters (En_Po_Sisters)
-        { ACTOR_EN_POH, { 1, 0, 1, 0 } },        // Poe (En_Poh)
-        { ACTOR_EN_RD, { 1, 0, 1, 1 } },         // ReDead / Gibdo (En_Rd)
-        { ACTOR_EN_RR, { 1, 0, 2, 3 } },         // Like Like (En_Rr)
+        { ACTOR_EN_AM, { 2, 0, 1, 4 } },         // Armos (MM En_Am)
+        { ACTOR_EN_BB, { 2, 0, 1, 4 } },         // Bubble (En_Bb)
+        { ACTOR_EN_CROW, { 2, 0, 1, 4 } },       // Guay (En_Crow)
+        { ACTOR_EN_DEKUBABA, { 4, 0, 1, 1 } },   // Deku Baba (En_Dekubaba)
+        { ACTOR_EN_DEKUNUTS, { 2, 0, 1, 4 } },   // Mad Scrub (En_Dekunuts)
+        { ACTOR_EN_DODONGO, { 4, 0, 1, 2 } },    // Dodongo (En_Dodongo)
+        { ACTOR_EN_FIREFLY, { 2, 0, 1, 4 } },    // Keese (En_Firefly)
+        { ACTOR_EN_FLOORMAS, { 2, 0, 1, 4 } },   // Floormaster (En_Floormas)
+        { ACTOR_EN_FZ, { 4, 0, 1, 2 } },         // Freezard (En_Fz)
+        { ACTOR_EN_IK, { 4, 0, 0, 2 } },         // Iron Knuckle (En_Ik, armored: the spikes can't hurt it)
+        { ACTOR_EN_KAREBABA, { 4, 0, 1, 4 } },   // Withered Deku Baba (En_Karebaba)
+        { ACTOR_EN_OKUTA, { 2, 0, 1, 0 } },      // Octorok (En_Okuta)
+        { ACTOR_EN_PEEHAT, { 2, 0, 1, 4 } },     // Peahat (En_Peehat)
+        { ACTOR_EN_PO_SISTERS, { 2, 0, 1, 0 } }, // Poe Sisters (En_Po_Sisters)
+        { ACTOR_EN_POH, { 2, 0, 1, 0 } },        // Poe (En_Poh)
+        { ACTOR_EN_RD, { 2, 0, 1, 4 } },         // ReDead / Gibdo (En_Rd)
+        { ACTOR_EN_RR, { 2, 0, 2, 2 } },         // Like Like (En_Rr)
         { ACTOR_EN_SB, { 0, 0, 0, 0 } },         // Shell Blade (En_Sb)
-        { ACTOR_EN_SKB, { 2, 4, 1, 1 } },        // Stalchild (En_Skb)
-        { ACTOR_EN_ST, { 1, 0, 1, 0 } },         // Skulltula (En_St)
-        { ACTOR_EN_SW, { 1, 0, 1, 2 } },         // Skullwalltula (En_Sw)
-        { ACTOR_EN_TITE, { 1, 0, 1, 0 } },       // Tektite (En_Tite)
+        { ACTOR_EN_SKB, { 4, 0, 1, 4 } },        // Stalchild (En_Skb: the roll x1/4, under one slash)
+        { ACTOR_EN_ST, { 2, 0, 1, 0 } },         // Skulltula (En_St)
+        { ACTOR_EN_SW, { 2, 0, 1, 8 } },         // Skullwalltula (En_Sw)
+        { ACTOR_EN_TITE, { 2, 0, 1, 0 } },       // Tektite (En_Tite)
         { ACTOR_EN_VM, { 0, 0, 0, 0 } },         // Beamos (En_Vm)
-        { ACTOR_EN_WALLMAS, { 1, 0, 1, 1 } },    // Wallmaster (En_Wallmas)
-        { ACTOR_EN_WF, { 2, 0, 1, 3 } },         // Wolfos (En_Wf)
-        { ACTOR_EN_REEBA, { 1, 0, 1, 1 } },      // Leever (En_Neo_Reeba)
-        { ACTOR_EN_ZF, { 1, 0, 1, 1 } },         // Lizalfos / Dinolfos (En_Dinofos)
-        // Bosses and minibosses without an MM counterpart take what MM's bosses do (Odolwa, Goht, Majora: 1, 0, 1, 1)
-        // or their nearest MM miniboss's.
-        { ACTOR_BOSS_SST, { 1, 0, 1, 1 } },    // Bongo Bongo (MM's bosses)
-        { ACTOR_BOSS_VA, { 1, 0, 1, 1 } },     // Barinade (MM's bosses)
-        { ACTOR_EN_BIGOKUTA, { 1, 0, 1, 1 } }, // Big Octo (MM's bosses: MM's Big Octo, in water, has no table)
-        { ACTOR_EN_TEST, { 1, 0, 1, 1 } },     // Stalfos (Garo, En_Jso)
-        { ACTOR_EN_TORCH2, { 1, 0, 1, 1 } },   // Dark Link (Garo Master, En_Jso2)
-        { ACTOR_EN_GELDB, { 1, 0, 1, 0 } },    // Gerudo fighter (Gerudo pirate, En_Kaizoku)
-        { ACTOR_EN_PO_FIELD, { 1, 0, 1, 0 } }, // Big Poe / field Poe (Big Poe, En_Bigpo)
-        { ACTOR_EN_DH, { 1, 0, 1, 1 } },       // Dead Hand (ReDead / Gibdo, En_Rd)
-        { ACTOR_EN_DHA, { 0, 0, 0, 0 } },      // Dead Hand's hands (Dexihand, En_Wdhand)
-        { ACTOR_EN_FD, { 1, 0, 0, 3 } },       // Flare Dancer (Fire Wizrobe, En_Wiz)
-        { ACTOR_EN_FW, { 1, 0, 0, 3 } },       // Flare Dancer's core (Fire Wizrobe, En_Wiz)
+        { ACTOR_EN_WALLMAS, { 2, 0, 1, 4 } },    // Wallmaster (En_Wallmas)
+        { ACTOR_EN_WF, { 4, 0, 1, 2 } },         // Wolfos (En_Wf)
+        { ACTOR_EN_REEBA, { 2, 0, 1, 4 } },      // Leever (En_Neo_Reeba)
+        { ACTOR_EN_ZF, { 2, 0, 1, 4 } },         // Lizalfos / Dinolfos (En_Dinofos)
+        // Bosses and minibosses without an MM counterpart take what MM's bosses do (Odolwa, Goht, Majora: 2, 0, 1,
+        // 4) or their nearest MM miniboss's.
+        { ACTOR_BOSS_SST, { 2, 0, 1, 4 } },     // Bongo Bongo (MM's bosses)
+        { ACTOR_BOSS_VA, { 2, 0, 1, 4 } },      // Barinade (MM's bosses)
+        { ACTOR_EN_BIGOKUTA, { 2, 0, 1, 4 } },  // Big Octo (MM's bosses: MM's Big Octo, in water, has no table)
+        { ACTOR_EN_TEST, { 2, 0, 1, 4 } },      // Stalfos (Garo, En_Jso)
+        { ACTOR_EN_TORCH2, { 2, 0, 1, 4 } },    // Dark Link (Garo Master, En_Jso2)
+        { ACTOR_EN_GELDB, { 2, 0, 1, GSTUN } }, // Gerudo fighter (Gerudo pirate, En_Kaizoku)
+        { ACTOR_EN_PO_FIELD, { 2, 0, 1, 0 } },  // Big Poe / field Poe (Big Poe, En_Bigpo)
+        { ACTOR_EN_DH, { 2, 0, 1, 4 } },        // Dead Hand (ReDead / Gibdo, En_Rd)
+        { ACTOR_EN_DHA, { 0, 0, 0, 0 } },       // Dead Hand's hands (Dexihand, En_Wdhand)
+        { ACTOR_EN_FD, { 2, 0, 0, 2 } },        // Flare Dancer (Fire Wizrobe, En_Wiz)
+        { ACTOR_EN_FW, { 2, 0, 0, 2 } },        // Flare Dancer's core (Fire Wizrobe, En_Wiz)
         // Other enemies without an MM counterpart take their nearest MM enemy's, or MM's usual small-enemy values
-        // (Bad Bat, Real Bombchu, Hiploop, Takkuri: 1, 0, 1, 1).
-        { ACTOR_EN_BILI, { 0, 0, 1, 0 } },   // Biri (Chuchu, En_Slime: blunt hits bounce off jelly)
-        { ACTOR_EN_VALI, { 0, 0, 1, 0 } },   // Bari (Chuchu, En_Slime)
-        { ACTOR_EN_SSH, { 1, 0, 1, 0 } },    // Cursed Skulltula (Skulltula, En_St)
-        { ACTOR_EN_BUBBLE, { 1, 0, 1, 1 } }, // Shabom
-        { ACTOR_EN_DODOJR, { 1, 0, 1, 1 } }, // Baby Dodongo
-        { ACTOR_EN_BW, { 1, 0, 1, 1 } },     // Torch Slug
-        { ACTOR_EN_EIYER, { 1, 0, 1, 1 } },  // Stinger (floor)
-        { ACTOR_EN_WEIYER, { 1, 0, 1, 1 } }, // Stinger (water)
-        { ACTOR_EN_MB, { 1, 0, 1, 1 } },     // Moblin
-        { ACTOR_EN_NY, { 1, 0, 1, 1 } },     // Spike
-        { ACTOR_EN_TP, { 1, 0, 1, 1 } },     // Electric Tailpasaran
-        { ACTOR_EN_SKJ, { 1, 0, 1, 1 } },    // Skull Kid (Lost Woods)
+        // (Bad Bat, Real Bombchu, Hiploop, Takkuri: 2, 0, 1, 4).
+        { ACTOR_EN_BILI, { GSTUN, GSTUN, 1, GSTUN } }, // Biri (Chuchu, En_Slime: blunt hits bounce off jelly)
+        { ACTOR_EN_VALI, { GSTUN, GSTUN, 1, GSTUN } }, // Bari (Chuchu, En_Slime)
+        { ACTOR_EN_SSH, { 2, 0, 1, 0 } },              // Cursed Skulltula (Skulltula, En_St)
+        { ACTOR_EN_BUBBLE, { 2, 0, 1, 4 } },           // Shabom
+        { ACTOR_EN_DODOJR, { 2, 0, 1, 4 } },           // Baby Dodongo
+        { ACTOR_EN_BW, { 2, 0, 1, 4 } },               // Torch Slug
+        { ACTOR_EN_EIYER, { 2, 0, 1, 4 } },            // Stinger (floor)
+        { ACTOR_EN_WEIYER, { 2, 0, 1, 4 } },           // Stinger (water)
+        { ACTOR_EN_MB, { 2, 0, 1, 4 } },               // Moblin
+        { ACTOR_EN_NY, { 2, 0, 1, 4 } },               // Spike
+        { ACTOR_EN_TP, { 2, 0, 1, 4 } },               // Electric Tailpasaran
+        { ACTOR_EN_SKJ, { 2, 0, 1, 4 } },              // Skull Kid (Lost Woods)
     };
     Actor* attacker = collider->ac;
     s32 attack;
@@ -180,6 +183,15 @@ static s32 Combo_GoronAttackDamage(Collider* collider, ColliderInfo* info, Damag
             s32 mm = sMm[i].dmg[attack - COMBO_GORON_ATTACK_PUNCH];
 
             slash = Combo_FormSlashUnit(tbl);
+            if (mm == GSTUN) {
+                // DMG_HAMMER_SWING (6) for his punch and spikes, DMG_HAMMER_JUMP (30) for his pound
+                u8 standIn = tbl->table[(attack == COMBO_GORON_ATTACK_POUND) ? 30 : 6];
+
+                *damage = 0;
+                collider->actor->colChkInfo.damageEffect =
+                    (attack == COMBO_GORON_ATTACK_ROLL) ? 0 : ((standIn >> 4) & 0xF);
+                return true;
+            }
             *damage = mm * (slash & 0xF);
             collider->actor->colChkInfo.damageEffect = (mm != 0) ? ((slash >> 4) & 0xF) : 0;
             return true;
@@ -192,75 +204,77 @@ static s32 Combo_GoronAttackDamage(Collider* collider, ColliderInfo* info, Damag
     }
     return false;
 }
+#undef GSTUN
 
-// ComboShip (transformation masks): Zora Link's attacks hit as MM's do. MM's damage tables against a sword hit (1 on
-// nearly all): his punches and kicks 1 (2 on Like Likes); his thrown fins 1 on most, 3 on Stalchildren, only a stun on
-// a few; his barrier shocks without damage on most (stuns), hurts a few (Mad Scrubs, Chuchus, Like Likes...) and does
-// nothing to others. Per enemy with an MM counterpart: n Kokiri Sword slashes (with the slash's effect); STUN: no
-// damage, the reaction of his OOT stand-in (the Boomerang's entry for the fins, the Deku Nut's for the barrier, both
-// stun nearly everywhere); 0: nothing. A barrier that hurts also stuns as the Deku Nut does, where that entry has an
-// effect (MM's electric shock). Elsewhere the fins and barrier keep their OOT stand-ins, and the punches the Kokiri
-// Sword's slash (unchanged by the Razor and Gilded Swords, which they aren't).
+// ComboShip (transformation masks): Zora Link's attacks hit as MM's do. MM's damage is the attack's own (his punches
+// and kicks 1, his jump kick 2, his thrown fins 2, his barrier 2) times the enemy's entry for it (x0, x1, x2, x1/2,
+// x1/4, x3, x4); a sword's is 1 times the sword's entry. Here, per enemy with an MM counterpart, MM's damage over the
+// Kokiri Sword's there (his punch's below; his jump kick doubles it): that many of OOT's Kokiri Sword slashes, with
+// the slash's effect. STUN: MM's entry is 0 with a reaction: no damage, the reaction of his OOT stand-in (the
+// Boomerang's entry for the fins, the Deku Nut's for the barrier, both stun nearly everywhere). 0: nothing. A barrier
+// that hurts also stuns as the Deku Nut does, where that entry has an effect (MM's electric shock). Elsewhere the fins
+// and barrier keep their OOT stand-ins, and the punches the Kokiri Sword's slash (unchanged by the Razor and Gilded
+// Swords, which they aren't).
 #define ZSTUN -1
 static s32 Combo_ZoraAttackDamage(Collider* collider, ColliderInfo* info, DamageTable* tbl, f32* damage) {
     static const struct {
         s16 actorId;
-        s8 dmg[3]; // MM's punch, fins, barrier entries
+        s8 dmg[3]; // punch, fins, barrier: Kokiri Sword slashes
     } sMm[] = {
         { ACTOR_EN_AM, { 1, 0, 0 } },              // Armos (MM En_Am)
-        { ACTOR_EN_BB, { 1, 1, ZSTUN } },          // Bubble (En_Bb)
-        { ACTOR_EN_CROW, { 1, 1, ZSTUN } },        // Guay (En_Crow)
-        { ACTOR_EN_DEKUBABA, { 1, 1, ZSTUN } },    // Deku Baba (En_Dekubaba)
-        { ACTOR_EN_DEKUNUTS, { 1, 1, 1 } },        // Mad Scrub (En_Dekunuts)
+        { ACTOR_EN_BB, { 1, 2, ZSTUN } },          // Bubble (En_Bb)
+        { ACTOR_EN_CROW, { 1, 2, ZSTUN } },        // Guay (En_Crow)
+        { ACTOR_EN_DEKUBABA, { 1, 2, ZSTUN } },    // Deku Baba (En_Dekubaba)
+        { ACTOR_EN_DEKUNUTS, { 1, 2, 2 } },        // Mad Scrub (En_Dekunuts)
         { ACTOR_EN_DODONGO, { 1, ZSTUN, ZSTUN } }, // Dodongo (En_Dodongo)
-        { ACTOR_EN_FIREFLY, { 1, 1, ZSTUN } },     // Keese (En_Firefly)
-        { ACTOR_EN_FLOORMAS, { 1, 1, ZSTUN } },    // Floormaster (En_Floormas)
+        { ACTOR_EN_FIREFLY, { 1, 2, ZSTUN } },     // Keese (En_Firefly)
+        { ACTOR_EN_FLOORMAS, { 1, 2, ZSTUN } },    // Floormaster (En_Floormas)
         { ACTOR_EN_FZ, { 1, 0, 0 } },              // Freezard (En_Fz)
         { ACTOR_EN_IK, { 0, 0, 0 } },              // Iron Knuckle (En_Ik, armored: immune to all three)
-        { ACTOR_EN_KAREBABA, { 1, 1, 1 } },        // Withered Deku Baba (En_Karebaba)
-        { ACTOR_EN_OKUTA, { 1, 1, 0 } },           // Octorok (En_Okuta)
-        { ACTOR_EN_PEEHAT, { 1, 1, ZSTUN } },      // Peahat (En_Peehat)
-        { ACTOR_EN_PO_SISTERS, { 1, 1, 0 } },      // Poe Sisters (En_Po_Sisters)
-        { ACTOR_EN_POH, { 1, 1, 0 } },             // Poe (En_Poh)
+        { ACTOR_EN_KAREBABA, { 1, 2, 2 } },        // Withered Deku Baba (En_Karebaba)
+        { ACTOR_EN_OKUTA, { 1, 2, 0 } },           // Octorok (En_Okuta)
+        { ACTOR_EN_PEEHAT, { 1, 2, ZSTUN } },      // Peahat (En_Peehat)
+        { ACTOR_EN_PO_SISTERS, { 1, 2, 0 } },      // Poe Sisters (En_Po_Sisters)
+        { ACTOR_EN_POH, { 1, 2, 0 } },             // Poe (En_Poh)
         { ACTOR_EN_RD, { 1, ZSTUN, ZSTUN } },      // ReDead / Gibdo (En_Rd)
-        { ACTOR_EN_RR, { 2, ZSTUN, 2 } },          // Like Like (En_Rr)
-        { ACTOR_EN_SB, { 1, 1, 1 } },              // Shell Blade (En_Sb)
-        { ACTOR_EN_SKB, { 1, 3, ZSTUN } },         // Stalchild (En_Skb)
-        { ACTOR_EN_ST, { 1, 1, ZSTUN } },          // Skulltula (En_St)
-        { ACTOR_EN_SW, { 1, 1, 1 } },              // Skullwalltula (En_Sw)
-        { ACTOR_EN_TITE, { 1, 1, ZSTUN } },        // Tektite (En_Tite)
+        { ACTOR_EN_RR, { 2, ZSTUN, 4 } },          // Like Like (En_Rr)
+        { ACTOR_EN_SB, { 1, 2, 2 } },              // Shell Blade (En_Sb)
+        { ACTOR_EN_SKB, { 1, 1, ZSTUN } },         // Stalchild (En_Skb)
+        { ACTOR_EN_ST, { 1, 2, ZSTUN } },          // Skulltula (En_St)
+        { ACTOR_EN_SW, { 1, 2, 2 } },              // Skullwalltula (En_Sw)
+        { ACTOR_EN_TITE, { 1, 2, ZSTUN } },        // Tektite (En_Tite)
         { ACTOR_EN_VM, { 0, 0, 0 } },              // Beamos (En_Vm)
-        { ACTOR_EN_WALLMAS, { 1, 1, ZSTUN } },     // Wallmaster (En_Wallmas)
-        { ACTOR_EN_WF, { 1, 1, ZSTUN } },          // Wolfos (En_Wf)
-        { ACTOR_EN_REEBA, { 1, 1, ZSTUN } },       // Leever (En_Neo_Reeba)
-        { ACTOR_EN_ZF, { 1, 1, ZSTUN } },          // Lizalfos / Dinolfos (En_Dinofos)
-        // Bosses and minibosses without an MM counterpart take what MM's bosses do (Odolwa, Goht, Majora: 1, 1, and
+        { ACTOR_EN_WALLMAS, { 1, 2, ZSTUN } },     // Wallmaster (En_Wallmas)
+        { ACTOR_EN_WF, { 1, 2, ZSTUN } },          // Wolfos (En_Wf)
+        { ACTOR_EN_REEBA, { 1, 2, ZSTUN } },       // Leever (En_Neo_Reeba)
+        { ACTOR_EN_ZF, { 1, 2, ZSTUN } },          // Lizalfos / Dinolfos (En_Dinofos)
+        // Bosses and minibosses without an MM counterpart take what MM's bosses do (Odolwa, Goht, Majora: 1, 2, and
         // a barrier that does nothing to them but sparks) or their nearest MM miniboss's.
-        { ACTOR_BOSS_SST, { 1, 1, 0 } },      // Bongo Bongo (MM's bosses)
-        { ACTOR_BOSS_VA, { 1, 1, 0 } },       // Barinade (MM's bosses)
-        { ACTOR_EN_BIGOKUTA, { 1, 1, 0 } },   // Big Octo (MM's bosses)
-        { ACTOR_EN_TEST, { 1, 1, ZSTUN } },   // Stalfos (Garo, En_Jso)
-        { ACTOR_EN_TORCH2, { 1, 1, ZSTUN } }, // Dark Link (Garo Master, En_Jso2)
+        { ACTOR_BOSS_SST, { 1, 2, 0 } },      // Bongo Bongo (MM's bosses)
+        { ACTOR_BOSS_VA, { 1, 2, 0 } },       // Barinade (MM's bosses)
+        { ACTOR_EN_BIGOKUTA, { 1, 2, 0 } },   // Big Octo (MM's bosses)
+        { ACTOR_EN_TEST, { 1, 2, ZSTUN } },   // Stalfos (Garo, En_Jso)
+        { ACTOR_EN_TORCH2, { 1, 2, ZSTUN } }, // Dark Link (Garo Master, En_Jso2)
         { ACTOR_EN_GELDB, { 1, ZSTUN, 0 } },  // Gerudo fighter (Gerudo pirate, En_Kaizoku: guards the barrier)
-        { ACTOR_EN_PO_FIELD, { 1, 1, 0 } },   // Big Poe / field Poe (Big Poe, En_Bigpo)
+        { ACTOR_EN_PO_FIELD, { 1, 2, 0 } },   // Big Poe / field Poe (Big Poe, En_Bigpo)
         { ACTOR_EN_DH, { 1, ZSTUN, ZSTUN } }, // Dead Hand (ReDead / Gibdo, En_Rd)
-        { ACTOR_EN_DHA, { 0, 1, 1 } },        // Dead Hand's hands (Dexihand, En_Wdhand)
-        { ACTOR_EN_FD, { 1, 1, 0 } },         // Flare Dancer (Fire Wizrobe, En_Wiz)
-        { ACTOR_EN_FW, { 1, 1, 0 } },         // Flare Dancer's core (Fire Wizrobe, En_Wiz)
+        { ACTOR_EN_DHA, { 0, 2, 2 } },        // Dead Hand's hands (Dexihand, En_Wdhand)
+        { ACTOR_EN_FD, { 1, 2, 0 } },         // Flare Dancer (Fire Wizrobe, En_Wiz)
+        { ACTOR_EN_FW, { 1, 2, 0 } },         // Flare Dancer's core (Fire Wizrobe, En_Wiz)
         // Other enemies without an MM counterpart take their nearest MM enemy's, or MM's usual small-enemy values
-        // (Bad Bat, Hiploop, Takkuri: 1, 1, a shock that stuns).
-        { ACTOR_EN_BILI, { 1, 1, 1 } },       // Biri (Chuchu, En_Slime)
-        { ACTOR_EN_VALI, { 1, 1, 1 } },       // Bari (Chuchu, En_Slime)
-        { ACTOR_EN_SSH, { 1, 1, ZSTUN } },    // Cursed Skulltula (Skulltula, En_St)
-        { ACTOR_EN_BUBBLE, { 1, 1, ZSTUN } }, // Shabom
-        { ACTOR_EN_DODOJR, { 1, 1, ZSTUN } }, // Baby Dodongo
-        { ACTOR_EN_BW, { 1, 1, ZSTUN } },     // Torch Slug
-        { ACTOR_EN_EIYER, { 1, 1, ZSTUN } },  // Stinger (floor)
-        { ACTOR_EN_WEIYER, { 1, 1, ZSTUN } }, // Stinger (water)
-        { ACTOR_EN_MB, { 1, 1, ZSTUN } },     // Moblin
-        { ACTOR_EN_NY, { 1, 1, ZSTUN } },     // Spike
-        { ACTOR_EN_TP, { 1, 1, ZSTUN } },     // Electric Tailpasaran
-        { ACTOR_EN_SKJ, { 1, 1, ZSTUN } },    // Skull Kid (Lost Woods)
+        // (Bad Bat, Hiploop, Takkuri: 1, 2, a shock that stuns).
+        { ACTOR_EN_BILI, { 1, 2, 2 } },       // Biri (Chuchu, En_Slime)
+        { ACTOR_EN_VALI, { 1, 2, 2 } },       // Bari (Chuchu, En_Slime)
+        { ACTOR_EN_SSH, { 1, 2, ZSTUN } },    // Cursed Skulltula (Skulltula, En_St)
+        { ACTOR_EN_BUBBLE, { 1, 2, ZSTUN } }, // Shabom
+        { ACTOR_EN_DODOJR, { 1, 2, ZSTUN } }, // Baby Dodongo
+        { ACTOR_EN_BW, { 1, 2, ZSTUN } },     // Torch Slug
+        { ACTOR_EN_EIYER, { 1, 2, ZSTUN } },  // Stinger (floor)
+        { ACTOR_EN_WEIYER, { 1, 2, ZSTUN } }, // Stinger (water)
+        { ACTOR_EN_MB, { 1, 2, ZSTUN } },     // Moblin
+        { ACTOR_EN_NY, { 1, 2, ZSTUN } },     // Spike
+        { ACTOR_EN_TP, { 1, 2, ZSTUN } },     // Electric Tailpasaran
+        { ACTOR_EN_SKJ, { 1, 2, ZSTUN } },    // Skull Kid (Lost Woods)
     };
     s32 attack = Combo_Player_ZoraAttack(collider->ac, info->acHitInfo);
     u8 slash;
@@ -288,6 +302,11 @@ static s32 Combo_ZoraAttackDamage(Collider* collider, ColliderInfo* info, Damage
         return true;
     }
     mm = sMm[i].dmg[attack - COMBO_ZORA_ATTACK_PUNCH];
+    if ((attack == COMBO_ZORA_ATTACK_PUNCH) && (mm > 0) &&
+        ((((Player*)collider->ac)->meleeWeaponAnimation == PLAYER_MWA_ZORA_JUMPKICK_START) ||
+         (((Player*)collider->ac)->meleeWeaponAnimation == PLAYER_MWA_ZORA_JUMPKICK_FINISH))) {
+        mm *= 2; // his jump kick (MM's strong hit: 2)
+    }
     if (mm == ZSTUN) {
         *damage = 0;
         collider->actor->colChkInfo.damageEffect = (standIn >> 4) & 0xF;

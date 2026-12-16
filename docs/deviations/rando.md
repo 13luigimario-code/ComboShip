@@ -3881,36 +3881,42 @@ before, child Link's gauntlets only counted as a bracelet, leaving a child Goron
 
 ## Transformation masks in Ocarina of Time: Goron Link's damage (2026-12-15)
 
-Goron Link's attacks hurt enemies as in MM. MM's damage tables give each enemy's damage from them against a sword hit
-(1 on nearly all), and on each OOT enemy with an MM counterpart he does that many of OOT's Kokiri Sword slashes, with
-the slash's effect, or nothing where MM's is 0:
+Goron Link's attacks hurt enemies as in MM. MM's damage is the attack's own (his punch 2, his plain and spiked roll
+1, his ground pound 4) times the enemy's entry for it, which is a multiplier (x0, x1, x2, x1/2, x1/4, x3 or x4); the
+Kokiri Sword's is 1 times the sword's entry. On each OOT enemy with an MM counterpart he does MM's damage over the
+Kokiri Sword's there in OOT Kokiri Sword slashes, with the slash's effect; under one slash is nothing. **Stun** is
+MM's 0 with a reaction: no damage, the reaction to his OOT stand-in (the Megaton Hammer's swing for his punch and
+spikes, its jump attack for his pound).
 
 | Enemy (MM counterpart) | Punch | Plain roll | Spiked roll | Ground pound |
 | --- | --- | --- | --- | --- |
-| Deku Baba | 2 | 0 | 1 | 4 |
-| Wolfos, Dodongo, Freezard | 2 | 0 | 1 | 3 |
-| Iron Knuckle (armored) | 2 | 0 | 0 | 3 |
-| Like Like | 1 | 0 | 2 | 3 |
-| Withered Deku Baba | 2 | 0 | 1 | 1 |
-| Stalchild | 2 | 4 | 1 | 1 |
-| Skullwalltula | 1 | 0 | 1 | 2 |
-| Octorok, Poe, Poe Sisters, Skulltula, Tektite | 1 | 0 | 1 | 0 |
-| Armos, Bubble, Guay, Mad Scrub, Keese, Floormaster, Peahat, ReDead, Wallmaster, Leever, Lizalfos | 1 | 0 | 1 | 1 |
+| Skullwalltula | 2 | 0 | 1 | 8 |
+| Withered Deku Baba, Stalchild | 4 | 0 | 1 | 4 |
+| Wolfos, Dodongo, Freezard | 4 | 0 | 1 | 2 |
+| Iron Knuckle (armored) | 4 | 0 | 0 | 2 |
+| Deku Baba | 4 | 0 | 1 | 1 |
+| Like Like | 2 | 0 | 2 | 2 |
+| Octorok, Poe, Poe Sisters, Skulltula, Tektite | 2 | 0 | 1 | 0 |
+| Armos, Bubble, Guay, Mad Scrub, Keese, Floormaster, Peahat, ReDead, Wallmaster, Leever, Lizalfos | 2 | 0 | 1 | 4 |
 | Shell Blade, Beamos | 0 | 0 | 0 | 0 |
 
 **Bosses, minibosses and OOT-only enemies (2026-12-16).** Those without an MM counterpart take their nearest MM
-equivalent's numbers. Where there's none, they take MM's bosses' (Odolwa, Goht and Majora all take 1, 0, 1, 1) or MM's
-usual small-enemy values (Bad Bat, Real Bombchu, Hiploop, Takkuri: also 1, 0, 1, 1):
+equivalent's numbers. Where there's none, they take MM's bosses' (Odolwa, Goht and Majora all take 2, 0, 1, 4) or MM's
+usual small-enemy values (Bad Bat, Real Bombchu, Hiploop, Takkuri: also 2, 0, 1, 4):
 
 | Enemy (MM equivalent) | Punch | Plain roll | Spiked roll | Ground pound |
 | --- | --- | --- | --- | --- |
-| Bongo Bongo, Barinade, Big Octo (MM's bosses) | 1 | 0 | 1 | 1 |
-| Stalfos (Garo), Dark Link (Garo Master), Dead Hand (ReDead) | 1 | 0 | 1 | 1 |
-| Gerudo fighter (Gerudo pirate), Big Poe and field Poes (Big Poe), Cursed Skulltula (Skulltula) | 1 | 0 | 1 | 0 |
-| Flare Dancer and its core (Fire Wizrobe) | 1 | 0 | 0 | 3 |
-| Biri, Bari (Chuchu: blunt hits bounce off the jelly) | 0 | 0 | 1 | 0 |
+| Bongo Bongo, Barinade, Big Octo (MM's bosses) | 2 | 0 | 1 | 4 |
+| Stalfos (Garo), Dark Link (Garo Master), Dead Hand (ReDead) | 2 | 0 | 1 | 4 |
+| Gerudo fighter (Gerudo pirate) | 2 | 0 | 1 | stun |
+| Big Poe and field Poes (Big Poe), Cursed Skulltula (Skulltula) | 2 | 0 | 1 | 0 |
+| Flare Dancer and its core (Fire Wizrobe) | 2 | 0 | 0 | 2 |
+| Biri, Bari (Chuchu: blunt hits bounce off the jelly) | stun | stun | 1 | stun |
 | Dead Hand's hands (Dexihand) | 0 | 0 | 0 | 0 |
-| Shabom, Baby Dodongo, Torch Slug, Stingers, Moblins, Spike, Electric Tailpasaran, Skull Kid (MM's usual) | 1 | 0 | 1 | 1 |
+| Shabom, Baby Dodongo, Torch Slug, Stingers, Moblins, Spike, Electric Tailpasaran, Skull Kid (MM's usual) | 2 | 0 | 1 | 4 |
+
+(Until 2026-12-16 these read MM's entries as hit counts, not multipliers of his attacks' own damage: his punch was
+half what it should be, his pound off either way.)
 
 MM's numbers are in Kokiri Sword hits. Enemies child Link never meets (Freezard, Red Bubble, Torch Slug, Spike) have 0
 for the Kokiri Sword, so there the unit is half the Master Sword's, with its effect. Before, Goron Link couldn't hurt
@@ -4046,30 +4052,34 @@ Zora Link guards with his fins on R, as in MM, where he guards as human Link doe
 
 ## Transformation masks in Ocarina of Time: Zora Link's damage (2026-12-16)
 
-Zora Link's attacks hurt enemies as in MM, read the same way as Goron Link's: each OOT enemy with an MM counterpart (or
-nearest MM equivalent) takes MM's number of OOT Kokiri Sword slashes, with the slash's effect. **Stun** means no damage,
-with the reaction to his OOT stand-in (OOT's Boomerang for the fins, the Deku Nut for the barrier, both of which stun
-nearly everything): MM's barrier shocks most enemies without hurting them, and a few shrug off the fins with a stun.
-A barrier that hurts also stuns, where the enemy's Deku Nut entry does (MM's shock). 0 is nothing.
+Zora Link's attacks hurt enemies as in MM, read the same way as Goron Link's: MM's damage (his punches and kicks 1,
+his jump kick 2, his fins 2, his barrier 2, times the enemy's multiplier) over the Kokiri Sword's there, in OOT Kokiri
+Sword slashes with the slash's effect. **Stun** means no damage, with the reaction to his OOT stand-in (OOT's
+Boomerang for the fins, the Deku Nut for the barrier, both of which stun nearly everything): MM's barrier shocks most
+enemies without hurting them, and a few shrug off the fins with a stun. A barrier that hurts also stuns, where the
+enemy's Deku Nut entry does (MM's shock). 0 is nothing. His jump kick does twice the punch below.
 
 | Enemy (MM counterpart) | Punch / kick | Fins | Barrier |
 | --- | --- | --- | --- |
-| Like Like | 2 | stun | 2 |
-| Stalchild | 1 | 3 | stun |
-| Mad Scrub, Withered Deku Baba, Skullwalltula, Shell Blade | 1 | 1 | 1 |
-| Bubble, Guay, Deku Baba, Keese, Floormaster, Peahat, Skulltula, Tektite, Wallmaster, Wolfos, Leever, Lizalfos | 1 | 1 | stun |
+| Like Like | 2 | stun | 4 |
+| Stalchild | 1 | 1 | stun |
+| Mad Scrub, Withered Deku Baba, Skullwalltula, Shell Blade | 1 | 2 | 2 |
+| Bubble, Guay, Deku Baba, Keese, Floormaster, Peahat, Skulltula, Tektite, Wallmaster, Wolfos, Leever, Lizalfos | 1 | 2 | stun |
 | Dodongo, ReDead | 1 | stun | stun |
-| Octorok, Poe, Poe Sisters | 1 | 1 | 0 |
+| Octorok, Poe, Poe Sisters | 1 | 2 | 0 |
 | Armos, Freezard | 1 | 0 | 0 |
 | Iron Knuckle (armored), Beamos | 0 | 0 | 0 |
-| Bongo Bongo, Barinade, Big Octo (MM's bosses: Odolwa, Goht, Majora) | 1 | 1 | 0 |
-| Stalfos (Garo), Dark Link (Garo Master), Cursed Skulltula (Skulltula) | 1 | 1 | stun |
+| Bongo Bongo, Barinade, Big Octo (MM's bosses: Odolwa, Goht, Majora) | 1 | 2 | 0 |
+| Stalfos (Garo), Dark Link (Garo Master), Cursed Skulltula (Skulltula) | 1 | 2 | stun |
 | Dead Hand (ReDead) | 1 | stun | stun |
 | Gerudo fighter (Gerudo pirate: guards the barrier) | 1 | stun | 0 |
-| Big Poe and field Poes (Big Poe), Flare Dancer and its core (Fire Wizrobe) | 1 | 1 | 0 |
-| Dead Hand's hands (Dexihand) | 0 | 1 | 1 |
-| Biri, Bari (Chuchu) | 1 | 1 | 1 |
-| Shabom, Baby Dodongo, Torch Slug, Stingers, Moblins, Spike, Electric Tailpasaran, Skull Kid (MM's usual) | 1 | 1 | stun |
+| Big Poe and field Poes (Big Poe), Flare Dancer and its core (Fire Wizrobe) | 1 | 2 | 0 |
+| Dead Hand's hands (Dexihand) | 0 | 2 | 2 |
+| Biri, Bari (Chuchu) | 1 | 2 | 2 |
+| Shabom, Baby Dodongo, Torch Slug, Stingers, Moblins, Spike, Electric Tailpasaran, Skull Kid (MM's usual) | 1 | 2 | stun |
+
+(Until 2026-12-16 these read MM's entries as hit counts: his fins and barrier did half, his jump kick no more than
+a punch.)
 
 Before, his fins only did what OOT's Boomerang does (stun, or kill only the weakest), and his barrier only stunned as a
 Deku Nut. Iron Knuckles are immune to all three in their armor in MM, so Zora Link can't fight them.
