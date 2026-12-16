@@ -4137,3 +4137,10 @@ His sword beams, speed and damage table come in the next steps.
   attack (MM's `DMG_SWORD_BEAM` has no OOT counterpart).
 - **Sparkles.** While he's locked on, his blade sparkles pale cyan (MM `func_80844D80`): his blade's tip and base are
   tracked even when he isn't swinging it, as MM does for him.
+
+## Transformation masks in Ocarina of Time: Fierce Deity Link's movement (2026-12-16)
+
+- **Speed.** For the same stick, he moves half again as fast as the other forms, up to his speed cap (MM
+  `Player_CalcSpeedAndYawFromControlStick`: walking, running, rolling, swimming targets all go through it).
+- **Wading.** He climbs out of water onto a ledge as if wading in water up to 80 deep (human Link: 50; MM
+  `Player_ActionHandler_12`), his height being half again Link's. His swimming depths were MM's already.
