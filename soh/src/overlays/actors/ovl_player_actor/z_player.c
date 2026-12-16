@@ -45,6 +45,7 @@ static s32 Combo_Deku_TrySpin(PlayState* play, Player* this);
 static s32 Combo_IsDeku(Player* this);
 static s32 Combo_IsGoron(Player* this);
 static s32 Combo_IsZora(Player* this);
+static s32 Combo_IsFierceDeity(Player* this);
 static void Combo_Player_SetupGoronRoll(PlayState* play, Player* this);
 static void Combo_Player_GoronRollReset(PlayState* play, Player* this, PlayerActionFunc next);
 static void Combo_Player_ZoraSwimReset(Player* this, PlayerActionFunc next);
@@ -1339,7 +1340,7 @@ static s8 sItemActions[] = {
     PLAYER_IA_BOW_LIGHT,           // ITEM_BOW_LIGHT
     PLAYER_IA_SWORD_KOKIRI,        // ITEM_SWORD_KOKIRI
     PLAYER_IA_SWORD_MASTER,        // ITEM_SWORD_MASTER
-    PLAYER_IA_SWORD_BIGGORON,      // ITEM_SWORD_BIGGORON
+    PLAYER_IA_SWORD_BIGGORON,      // ITEM_SWORD_BGS
 };
 
 static s32 (*sItemActionUpdateFuncs[])(Player* this, PlayState* play) = {
@@ -2516,7 +2517,8 @@ void func_80833A20(Player* this, s32 newMeleeWeaponState) {
     u16 voiceSfx;
 
     if (this->meleeWeaponState == 0) {
-        if ((this->heldItemAction == PLAYER_IA_SWORD_BIGGORON) && (gSaveContext.swordHealth > 0.0f)) {
+        if ((this->heldItemAction == PLAYER_IA_SWORD_BIGGORON) &&
+            ((gSaveContext.swordHealth > 0.0f) || Combo_IsFierceDeity(this))) { // ComboShip: his sword is whole
             itemSfx = NA_SE_IT_HAMMER_SWING;
         } else {
             itemSfx = NA_SE_IT_SWORD_SWING;
@@ -2766,6 +2768,16 @@ void Player_ProcessItemButtons(Player* this, PlayState* play) {
         if ((i == 0) && Combo_IsDeku(this)) {
             item = ITEM_SLINGSHOT;
         }
+        // ComboShip (transformation masks): Fierce Deity Link's B is his sword, two-handed (MM
+        // PLAYER_IA_SWORD_TWO_HANDED: OOT's Biggoron's Sword item action carries it, his own blade drawn), whatever B
+        // holds; with nothing pressed and it put away he takes it out again (MM Player_ProcessItemButtons), so he
+        // always holds it, out of water.
+        if (Combo_IsFierceDeity(this) &&
+            ((i == 0) || ((i == ARRAY_COUNT(sItemButtons)) && (this->heldItemAction != PLAYER_IA_SWORD_BIGGORON) &&
+                          !(this->stateFlags1 & PLAYER_STATE1_IN_WATER)))) {
+            i = 0;
+            item = ITEM_SWORD_BGS;
+        }
 #endif
 
         if (item >= ITEM_NONE_FE) {
@@ -2779,6 +2791,9 @@ void Player_ProcessItemButtons(Player* this, PlayState* play) {
 #ifdef COMBO_BUILD
             if ((i == 0) && Combo_IsDeku(this)) {
                 item = ITEM_SLINGSHOT; // B held: still blowing
+            }
+            if ((i == 0) && Combo_IsFierceDeity(this)) {
+                item = ITEM_SWORD_BGS; // B held: his sword
             }
 #endif
 
@@ -7179,14 +7194,18 @@ s32 Player_ActionHandler_11(Player* this, PlayState* play) {
     // unless they're thrown (MM).
     s32 comboDeku = Combo_IsDeku(this) || Combo_IsGoron(this);
     s32 comboZora = Combo_IsZora(this) && !(this->stateFlags1 & PLAYER_STATE1_BOOMERANG_THROWN);
+    // Fierce Deity Link guards with his sword, always (MM func_80830B88), as human Link does with a two-handed one.
+    s32 comboFierce = Combo_IsFierceDeity(this);
 #else
     s32 comboDeku = false;
     s32 comboZora = false;
+    s32 comboFierce = false;
 #endif
 
-    if ((play->shootingGalleryStatus == 0) && ((this->currentShield != PLAYER_SHIELD_NONE) || comboDeku || comboZora) &&
+    if ((play->shootingGalleryStatus == 0) &&
+        ((this->currentShield != PLAYER_SHIELD_NONE) || comboDeku || comboZora || comboFierce) &&
         CHECK_BTN_ALL(sControlInput->cur.button, BTN_R) &&
-        (comboDeku || Player_IsChildWithHylianShield(this) ||
+        (comboDeku || comboFierce || Player_IsChildWithHylianShield(this) ||
          (!Player_FriendlyLockOnOrParallel(this) && (this->focusActor == NULL)))) {
 
         func_80832318(this);
@@ -7284,7 +7303,11 @@ s32 Player_ActionHandler_8(Player* this, PlayState* play) {
     if (CHECK_BTN_ALL(sControlInput->cur.button, BTN_B)) {
         if (!(this->stateFlags1 & PLAYER_STATE1_SHIELDING) && (Player_GetMeleeWeaponHeld(this) != 0) &&
             (this->unk_844 == 1) && (this->heldItemAction != PLAYER_IA_DEKU_STICK)) {
-            if ((this->heldItemAction != PLAYER_IA_SWORD_BIGGORON) || (gSaveContext.swordHealth > 0.0f)) {
+            if ((this->heldItemAction != PLAYER_IA_SWORD_BIGGORON) || (gSaveContext.swordHealth > 0.0f)
+#ifdef COMBO_BUILD
+                || Combo_IsFierceDeity(this) // ComboShip: Fierce Deity's sword isn't the Giant's Knife
+#endif
+            ) {
                 func_808377DC(play, this);
                 return 1;
             }
@@ -7697,6 +7720,10 @@ static s32 Combo_IsGoron(Player* this) {
 
 static s32 Combo_IsZora(Player* this) {
     return Combo_Transform_IsTransformed(this) && (Combo_Transform_Form() == COMBO_FORM_ZORA);
+}
+
+static s32 Combo_IsFierceDeity(Player* this) {
+    return Combo_Transform_IsTransformed(this) && (Combo_Transform_Form() == COMBO_FORM_FIERCE_DEITY);
 }
 
 // Zora Link's jump kick's animations (z_player_lib.c's fins): its start, or its end.
@@ -10254,7 +10281,12 @@ s32 func_80842AC4(PlayState* play, Player* this) {
 }
 
 s32 func_80842B7C(PlayState* play, Player* this) {
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): Fierce Deity's sword never breaks (it's carried by the Biggoron item action).
+    if ((this->heldItemAction == PLAYER_IA_SWORD_BIGGORON) && !Combo_IsFierceDeity(this)) {
+#else
     if (this->heldItemAction == PLAYER_IA_SWORD_BIGGORON) {
+#endif
         if (!gSaveContext.bgsFlag && (gSaveContext.swordHealth > 0.0f)) {
             if ((gSaveContext.swordHealth -= 1.0f) <= 0.0f) {
                 EffectSsStick_Spawn(play, &this->bodyPartsPos[PLAYER_BODYPART_R_HAND],

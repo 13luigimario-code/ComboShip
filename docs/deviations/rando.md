@@ -4108,3 +4108,19 @@ A pass over MM's player code for everything it does differently for Deku and Gor
 - **Deku Link drinks with his own animations** (MM `Player_Action_67`): `pn_drinkstart`, `pn_drink` while it takes
   effect, and `pn_drinkend`, which pauses on its fifth frame for a puff in front of his mouth (MM `func_808530E0`) while
   his head squashes (MM `D_801C03E0`).
+
+## Transformation masks in Ocarina of Time: Fierce Deity Link's sword (2026-12-16)
+
+Fierce Deity Link fights with his own sword, two-handed, as in MM (`PLAYER_IA_SWORD_TWO_HANDED`):
+
+- **Always in hand.** B swings it whatever B holds, and with no button pressed he takes it out again whenever it's
+  put away (MM `Player_ProcessItemButtons`), out of water. It's carried by OOT's Biggoron's Sword item action (OOT's
+  two-handed sword: its animations, spin attack, swing sound and damage for now), drawn as his own blade in his left
+  hand (MM `gLinkFierceDeityLeftHandHoldingSwordDL`).
+- **Never the Giant's Knife.** It doesn't break, doesn't count as broken, and charges spin attacks whatever the
+  knife's state.
+- **Guard.** R guards with it, always, locked on or not (MM `func_80830B88`), with OOT's two-handed sword guard.
+- **Items.** Only bottles and the Fierce Deity's Mask (to take it off) from the C buttons, as MM allows him; no
+  ocarina, no other masks.
+
+His sword beams, speed and damage table come in the next steps.
