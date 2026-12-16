@@ -122,6 +122,33 @@ static s32 Combo_GoronAttackDamage(Collider* collider, ColliderInfo* info, Damag
         { ACTOR_EN_WF, { 2, 0, 1, 3 } },         // Wolfos (En_Wf)
         { ACTOR_EN_REEBA, { 1, 0, 1, 1 } },      // Leever (En_Neo_Reeba)
         { ACTOR_EN_ZF, { 1, 0, 1, 1 } },         // Lizalfos / Dinolfos (En_Dinofos)
+        // Bosses and minibosses without an MM counterpart take what MM's bosses do (Odolwa, Goht, Majora: 1, 0, 1, 1)
+        // or their nearest MM miniboss's.
+        { ACTOR_BOSS_SST, { 1, 0, 1, 1 } },    // Bongo Bongo (MM's bosses)
+        { ACTOR_BOSS_VA, { 1, 0, 1, 1 } },     // Barinade (MM's bosses)
+        { ACTOR_EN_BIGOKUTA, { 1, 0, 1, 1 } }, // Big Octo (MM's bosses: MM's Big Octo, in water, has no table)
+        { ACTOR_EN_TEST, { 1, 0, 1, 1 } },     // Stalfos (Garo, En_Jso)
+        { ACTOR_EN_TORCH2, { 1, 0, 1, 1 } },   // Dark Link (Garo Master, En_Jso2)
+        { ACTOR_EN_GELDB, { 1, 0, 1, 0 } },    // Gerudo fighter (Gerudo pirate, En_Kaizoku)
+        { ACTOR_EN_PO_FIELD, { 1, 0, 1, 0 } }, // Big Poe / field Poe (Big Poe, En_Bigpo)
+        { ACTOR_EN_DH, { 1, 0, 1, 1 } },       // Dead Hand (ReDead / Gibdo, En_Rd)
+        { ACTOR_EN_DHA, { 0, 0, 0, 0 } },      // Dead Hand's hands (Dexihand, En_Wdhand)
+        { ACTOR_EN_FD, { 1, 0, 0, 3 } },       // Flare Dancer (Fire Wizrobe, En_Wiz)
+        { ACTOR_EN_FW, { 1, 0, 0, 3 } },       // Flare Dancer's core (Fire Wizrobe, En_Wiz)
+        // Other enemies without an MM counterpart take their nearest MM enemy's, or MM's usual small-enemy values
+        // (Bad Bat, Real Bombchu, Hiploop, Takkuri: 1, 0, 1, 1).
+        { ACTOR_EN_BILI, { 0, 0, 1, 0 } },   // Biri (Chuchu, En_Slime: blunt hits bounce off jelly)
+        { ACTOR_EN_VALI, { 0, 0, 1, 0 } },   // Bari (Chuchu, En_Slime)
+        { ACTOR_EN_SSH, { 1, 0, 1, 0 } },    // Cursed Skulltula (Skulltula, En_St)
+        { ACTOR_EN_BUBBLE, { 1, 0, 1, 1 } }, // Shabom
+        { ACTOR_EN_DODOJR, { 1, 0, 1, 1 } }, // Baby Dodongo
+        { ACTOR_EN_BW, { 1, 0, 1, 1 } },     // Torch Slug
+        { ACTOR_EN_EIYER, { 1, 0, 1, 1 } },  // Stinger (floor)
+        { ACTOR_EN_WEIYER, { 1, 0, 1, 1 } }, // Stinger (water)
+        { ACTOR_EN_MB, { 1, 0, 1, 1 } },     // Moblin
+        { ACTOR_EN_NY, { 1, 0, 1, 1 } },     // Spike
+        { ACTOR_EN_TP, { 1, 0, 1, 1 } },     // Electric Tailpasaran
+        { ACTOR_EN_SKJ, { 1, 0, 1, 1 } },    // Skull Kid (Lost Woods)
     };
     Actor* attacker = collider->ac;
     s32 attack;
@@ -139,7 +166,12 @@ static s32 Combo_GoronAttackDamage(Collider* collider, ColliderInfo* info, Damag
         if (sMm[i].actorId == collider->actor->id) {
             s32 mm = sMm[i].dmg[attack - COMBO_GORON_ATTACK_PUNCH];
 
-            slash = tbl->table[8]; // DMG_SLASH_KOKIRI (1 << 8)
+            // MM's numbers are in Kokiri Sword hits. Enemies child Link never meets have 0 there, so their unit is
+            // half the Master Sword's (with its effect). Entries 8 and 9: DMG_SLASH_KOKIRI and DMG_SLASH_MASTER.
+            slash = tbl->table[8];
+            if (((slash & 0xF) == 0) && ((tbl->table[9] & 0xF) != 0)) {
+                slash = (tbl->table[9] & 0xF0) | MAX((tbl->table[9] & 0xF) / 2, 1);
+            }
             *damage = mm * (slash & 0xF);
             collider->actor->colChkInfo.damageEffect = (mm != 0) ? ((slash >> 4) & 0xF) : 0;
             return true;
