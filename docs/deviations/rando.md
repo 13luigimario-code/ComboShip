@@ -3832,3 +3832,10 @@ curl played backwards).
   The B button reads "Pound" while rolling and nothing with the spikes out, as in MM.
 - **Not yet:** the pound's crater marks (MM's `En_Test`, which OOT doesn't have) and the roll's tracks in soft
   ground.
+
+## Transformation masks in Ocarina of Time: Goron Link sinks (2026-12-15)
+
+Goron Link can't swim, as in MM (`func_8083BB4C`): he wades in water he can stand in (MM's depth for him), and in
+deeper water he goes down with the "swim down" animation, splashing in (with a cry from high up), then voids out back
+to where he came into the area 10 frames later (MM `func_80834140` / `Player_Action_77`), through OOT's own void out
+(the abyss sound, a fast fade). Rolling into deep water does the same.
