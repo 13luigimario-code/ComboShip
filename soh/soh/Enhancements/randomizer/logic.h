@@ -52,6 +52,7 @@ class Logic {
     // form's account. Called where events, locations and entrances test their conditions.
     bool ComboEvalWithForms(bool (*condition)());
     RandomizerGet ComboFormMask = RG_NONE; // the form being evaluated (its mask), or RG_NONE: human Link
+    RandomizerCheck ComboFormCheck = RC_UNKNOWN_CHECK; // the location whose condition is evaluated, if one is
     bool ComboFormCanUse(RandomizerGet itemName);
 #endif
     bool HasProjectile(HasProjectileAge age);

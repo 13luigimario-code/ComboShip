@@ -4234,3 +4234,18 @@ isn't evaluated again, so this costs time only where it can matter.
 - **No drowning:** the Zora Tunic (`CanUse(RG_ZORA_TUNIC)`, so `WaterTimer()`) is true as Zora Link, and also as human
   Link with the mask: turning human underwater (in Iron Boots), he gets OOT's underwater timer afresh, as with no
   tunic, and it stops when he changes back.
+
+## Transformation masks in Ocarina of Time, stage 6c: logic, the forms' ranged hits (2026-12-16)
+
+Two more abilities in the forms' own logic pass (stage 6b):
+
+- **Zora Link's fins** count as the Boomerang (`CanUse(RG_BOOMERANG)`) at either age: they hit as it does (stuns,
+  switches, grass) and carry back items and Gold Skulltula tokens. Not where they differ: they don't carry heart pieces
+  (as in MM: Zora's River's two), and they turn back at walls OOT's Boomerang flies through, so none of Jabu-Jabu's
+  Belly's Boomerang uses count them.
+- **Deku Link's bubble** counts as the Slingshot (`CanUse(RG_FAIRY_SLINGSHOT)`, and so `CanHitEyeTargets()`) at either
+  age, with a magic meter (it costs magic, not seeds): it hits as a seed (eye and crystal switches, Skulltulas,
+  stuns). Not for the Lost Woods target, a Slingshot game's prize.
+
+The forms are tried in turn: Zora Link, then Deku Link. A location's own check is known to the pass
+(`Logic::ComboFormCheck`), for exceptions like these.

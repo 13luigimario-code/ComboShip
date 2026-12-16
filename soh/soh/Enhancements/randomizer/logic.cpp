@@ -3467,7 +3467,7 @@ void Logic::Reset(bool resetSaveContext /*= true*/) {
 // ComboShip (transformation masks): see logic.h. A condition that passes as human Link is never evaluated again.
 bool Logic::ComboEvalWithForms(bool (*condition)()) {
     // The forms a condition is tried as, in order (their masks).
-    static const RandomizerGet sForms[] = { RG_COMBO_MASK_ZORA };
+    static const RandomizerGet sForms[] = { RG_COMBO_MASK_ZORA, RG_COMBO_MASK_DEKU };
 
     if (condition()) {
         return true;
@@ -3504,6 +3504,18 @@ bool Logic::ComboFormCanUse(RandomizerGet itemName) {
         case RG_ZORA_TUNIC:
         case RG_IRON_BOOTS:
             return form == RG_COMBO_MASK_ZORA;
+        // Zora Link's thrown fins: OOT's Boomerang's hits (stuns, switches, grass) at either age, carrying back items
+        // and Gold Skulltula tokens. Not heart pieces (as in MM), and they turn back at walls the Boomerang flies
+        // through, as in Jabu-Jabu's Belly: none of Jabu-Jabu's Boomerang uses, nor Zora's River's heart pieces.
+        case RG_BOOMERANG:
+            return (form == RG_COMBO_MASK_ZORA) && (ComboFormCheck != RC_ZR_NEAR_OPEN_GROTTO_FREESTANDING_POH) &&
+                   (ComboFormCheck != RC_ZR_NEAR_DOMAIN_FREESTANDING_POH) &&
+                   ((CurrentRegionKey == RR_NONE) || (RegionTable(CurrentRegionKey)->scene != SCENE_JABU_JABU));
+        // Deku Link's bubble: the Slingshot seed's hits (eye and crystal switches, Skulltulas, stuns) at either age,
+        // for magic instead of seeds. Not the Lost Woods target (a Slingshot game's prize).
+        case RG_FAIRY_SLINGSHOT:
+            return (form == RG_COMBO_MASK_DEKU) && HasItem(RG_MAGIC_SINGLE) &&
+                   (ComboFormCheck != RC_LW_TARGET_IN_WOODS);
         case RG_CLIMB:
         // What every form uses as Link does.
         case RG_FAIRY_OCARINA:
