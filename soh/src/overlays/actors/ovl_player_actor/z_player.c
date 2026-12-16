@@ -11394,7 +11394,14 @@ static void Combo_Goron_BallBodyParts(Player* this) {
 // MM Player_Draw (PLAYER_STATE3_1000): the curled-up ball in place of his skeleton, squashed by its bounce, leaning
 // and wobbling, turned by its spin.
 s32 Combo_Player_DrawGoronBall(PlayState* play, Player* this) {
-    static Gfx sNoRenderModeDL[] = { gsSPEndDisplayList() }; // MM Scene_SetRenderModeXlu(play, 0, 1)
+    // MM Scene_SetRenderModeXlu(play, 0, 1)'s list, all four commands: the ball's model calls it at its third
+    // (G_DL_INDEX 2), which with only the first here ran into whatever followed it and crashed the game.
+    static Gfx sNoRenderModeDL[] = {
+        gsSPEndDisplayList(),
+        gsSPEndDisplayList(),
+        gsSPEndDisplayList(),
+        gsSPEndDisplayList(),
+    };
     ComboGoronRoll* r = &sComboGoronRoll;
     f32 stretch;
     f32 widen;

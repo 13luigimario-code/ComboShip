@@ -2210,10 +2210,15 @@ static const ALIGN_ASSET(2) char sComboGoronPunchFlameDL[] =
     "__OTR__@mm:objects/object_link_goron/gLinkGoronGoronPunchEffectDL";
 
 // MM's translucent single-cycle render mode (Scene_SetRenderModeXlu index 1), which the flame's list takes from
-// segment 0x0C; OOT's player draw leaves its cull list there.
+// segment 0x0C; OOT's player draw leaves its cull list there. All four of MM's commands: MM's models call these lists
+// at their third command too (G_DL_INDEX 2), which must not run past the end.
 static Gfx sComboXluSingleCycleDL[] = {
     gsDPSetRenderMode(AA_EN | Z_CMP | IM_RD | CLR_ON_CVG | CVG_DST_WRAP | ZMODE_XLU | FORCE_BL |
                           GBL_c1(G_BL_CLR_IN, G_BL_0, G_BL_CLR_IN, G_BL_1),
+                      G_RM_AA_ZB_XLU_SURF2),
+    gsSPEndDisplayList(),
+    gsDPSetRenderMode(AA_EN | Z_CMP | IM_RD | CLR_ON_CVG | CVG_DST_WRAP | ZMODE_XLU | FORCE_BL |
+                          GBL_c1(G_BL_CLR_FOG, G_BL_A_SHADE, G_BL_CLR_IN, G_BL_1MA),
                       G_RM_AA_ZB_XLU_SURF2),
     gsSPEndDisplayList(),
 };
