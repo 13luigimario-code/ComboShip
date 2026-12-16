@@ -6950,9 +6950,17 @@ void func_8083BA90(PlayState* play, Player* this, s32 arg2, f32 xzVelocity, f32 
 s32 func_8083BB20(Player* this) {
 #ifdef COMBO_BUILD
     // ComboShip (transformation masks): Goron Link punches with nothing in hand (MM's check takes him too).
-    if (!(this->stateFlags1 & PLAYER_STATE1_SHIELDING) &&
-        ((Player_GetMeleeWeaponHeld(this) != 0) || Combo_IsGoron(this) ||
-         (Combo_IsZora(this) && !(this->stateFlags1 & PLAYER_STATE1_BOOMERANG_THROWN)))) {
+    // Their fists aren't a held item: only a press of B punches. OOT's held-item change also asks for its item to be
+    // used when it ends (Player_UpperAction_ChangeHeldItem), which put something away (a sword when transforming, a
+    // bottle) would turn into a punch.
+    s32 comboFist =
+        (Player_GetMeleeWeaponHeld(this) == 0) &&
+        (Combo_IsGoron(this) || (Combo_IsZora(this) && !(this->stateFlags1 & PLAYER_STATE1_BOOMERANG_THROWN)));
+
+    if (comboFist && !CHECK_BTN_ALL(sControlInput->press.button, BTN_B)) {
+        return 0;
+    }
+    if (!(this->stateFlags1 & PLAYER_STATE1_SHIELDING) && ((Player_GetMeleeWeaponHeld(this) != 0) || comboFist)) {
 #else
     if (!(this->stateFlags1 & PLAYER_STATE1_SHIELDING) && (Player_GetMeleeWeaponHeld(this) != 0)) {
 #endif
@@ -7037,7 +7045,15 @@ s32 Player_ActionHandler_10(Player* this, PlayState* play) {
                         Player_SetupRoll(this, play);
                     }
                 } else {
+#ifdef COMBO_BUILD
+                    // ComboShip (transformation masks): Zora Link's jump kick too (MM Player_ActionHandler_10: his
+                    // fins count as his weapon), unless they're thrown; func_8083BA90 makes it his kick.
+                    if (((Player_GetMeleeWeaponHeld(this) != 0) ||
+                         (Combo_IsZora(this) && !(this->stateFlags1 & PLAYER_STATE1_BOOMERANG_THROWN))) &&
+                        Player_CanUpdateItems(this)) {
+#else
                     if ((Player_GetMeleeWeaponHeld(this) != 0) && Player_CanUpdateItems(this)) {
+#endif
                         func_8083BA90(play, this, PLAYER_MWA_JUMPSLASH_START, 5.0f, 5.0f);
 #ifdef COMBO_BUILD
                     } else if (Combo_Deku_TrySpin(play, this)) {
@@ -12723,6 +12739,7 @@ static s32 Combo_ZoraSwim_Surface(PlayState* play, Player* this) {
         f32 speed = CLAMP_MAX(sComboZoraSwim.speed * 1.5f, 13.5f);
 
         Player_SetupAction(play, this, Combo_Player_Action_ZoraLeap, 1);
+        this->stateFlags3 |= PLAYER_STATE3_MIDAIR; // OOT's fall would take him otherwise (func_8083AA10)
         sComboZoraSwim.roll = roll;
         this->stateFlags1 &= ~PLAYER_STATE1_IN_WATER;
         this->linearVelocity = Math_CosS(this->unk_6C2) * speed;
@@ -12915,6 +12932,7 @@ void Combo_Player_Action_ZoraSwim(Player* this, PlayState* play) {
 // MM Player_Action_28: out of the water, his swim flies on in an arc.
 void Combo_Player_Action_ZoraLeap(Player* this, PlayState* play) {
     this->stateFlags2 |= PLAYER_STATE2_DISABLE_ROTATION_Z_TARGET;
+    this->stateFlags3 |= PLAYER_STATE3_MIDAIR; // his arc, not OOT's fall (func_8083AA10)
 
     if (LinkAnimation_Update(play, &this->skelAnime)) {
         Player_AnimPlayLoopAdjusted(play, this, (LinkAnimationHeader*)sComboZoraAnim_pz_fishswim);
@@ -13037,9 +13055,12 @@ static void Combo_Player_ZoraBarrierLighting(PlayState* play, f32 lerp) {
 // MM func_8082F1AC, after his action.
 static void Combo_Player_ZoraBarrierUpdate(PlayState* play, Player* this) {
     s16 prevLevel = sComboZoraBarrier.level;
+    // Swimming or leaping, R; on land, guarding (R) with B held too (MM Player_UpperAction_3 / Player_Action_18:
+    // func_8082F164(BTN_R | BTN_B)).
     s32 wanted = Combo_IsZora(this) && CHECK_BTN_ALL(sControlInput->cur.button, BTN_R) &&
                  ((((this->stateFlags1 & PLAYER_STATE1_IN_WATER) && (this->currentBoots != PLAYER_BOOTS_IRON)) ||
-                   (Combo_Player_Action_ZoraLeap == this->actionFunc)));
+                   (Combo_Player_Action_ZoraLeap == this->actionFunc) ||
+                   ((this->stateFlags1 & PLAYER_STATE1_SHIELDING) && CHECK_BTN_ALL(sControlInput->cur.button, BTN_B))));
 
     if ((gSaveContext.magic != 0) && wanted) {
         if (!sComboZoraBarrier.draining) {
@@ -14219,9 +14240,14 @@ void Player_ComboRebuildModel(Player* this, PlayState* play) {
     // No form carries human Link's shield (MM), the guards are their own: back again as human Link.
     this->currentShield = transformed ? PLAYER_SHIELD_NONE : SHIELD_EQUIP_TO_PLAYER(CUR_EQUIP_VALUE(EQUIP_TYPE_SHIELD));
     // Hands empty across a change either way (a form's item actions, Deku Link's bubble among them, aren't human
-    // Link's).
+    // Link's), at once: MM's change leaves nothing in hand, with no putting away (which played the human sword's
+    // put-away on the new form).
     if (this->heldItemAction != PLAYER_IA_NONE) {
-        Player_UseItem(play, this, ITEM_NONE);
+        this->nextModelGroup = Player_ActionToModelGroup(this, PLAYER_IA_NONE);
+        Player_InitItemAction(play, this, PLAYER_IA_NONE);
+        this->heldItemId = ITEM_NONE;
+        Player_SetUpperActionFunc(this, sItemActionUpdateFuncs[this->heldItemAction]);
+        this->meleeWeaponState = 0;
     }
 }
 #endif
