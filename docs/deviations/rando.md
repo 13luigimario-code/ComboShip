@@ -3810,7 +3810,8 @@ curl played backwards).
   brakes it first. It leans into turns and with the ground across its path, and squashes and stretches with its spin.
 - **Slopes and walls:** slopes pull it downhill and slow or speed it up. A fast ball (speed 12 or more) glances off
   walls, or bonks off one it hits head-on, as OOT's roll bonks: it bounces up, and trees and big crates react.
-- **The hit:** the ball hits what it rolls into for 1 damage (MM `DMG_NORMAL_ROLL`), as the Kokiri Sword's slash.
+- **The hit:** the plain ball only bumps enemies, as MM's `DMG_NORMAL_ROLL` does nearly everywhere (see "Goron Link's
+  damage" below).
 - **The look:** MM's curled-up model (`gLinkGoronCurledDL`) replaces his skeleton while rolling, with a round
   shadow. The curl/uncurl, roll, skid and wall-reflection sounds are MM's.
 - **The spiked roll** (MM's charge and dash): rolling at full speed on flat ground with 2 magic to spare charges it
@@ -3878,3 +3879,25 @@ He keeps the sidehops and backflips (MM gives them to him too).
 Goron Link has a Goron's strength, as in MM (where he lifts big rocks and powder kegs without gauntlets): OOT's Silver
 Gauntlets' (whose silver rocks are MM's big rocks), or human Link's gauntlets if those are stronger (the Golden
 Gauntlets). With it he lifts bomb flowers and silver rocks.
+
+## Transformation masks in Ocarina of Time: Goron Link's damage (2026-12-15)
+
+Goron Link's attacks hurt enemies as in MM. MM's damage tables give each enemy's damage from them against a sword hit
+(1 on nearly all), and on each OOT enemy with an MM counterpart he does that many of OOT's Kokiri Sword slashes, with
+the slash's effect, or nothing where MM's is 0:
+
+| Enemy (MM counterpart) | Punch | Plain roll | Spiked roll | Ground pound |
+| --- | --- | --- | --- | --- |
+| Deku Baba | 2 | 0 | 1 | 4 |
+| Wolfos, Dodongo, Freezard | 2 | 0 | 1 | 3 |
+| Iron Knuckle (armored) | 2 | 0 | 0 | 3 |
+| Like Like | 1 | 0 | 2 | 3 |
+| Withered Deku Baba | 2 | 0 | 1 | 1 |
+| Stalchild | 2 | 4 | 1 | 1 |
+| Skullwalltula | 1 | 0 | 1 | 2 |
+| Octorok, Poe, Poe Sisters, Skulltula, Tektite | 1 | 0 | 1 | 0 |
+| Armos, Bubble, Guay, Mad Scrub, Keese, Floormaster, Peahat, ReDead, Wallmaster, Leever, Lizalfos | 1 | 0 | 1 | 1 |
+| Shell Blade, Beamos | 0 | 0 | 0 | 0 |
+
+Elsewhere his punch and spiked roll keep hitting as the Megaton Hammer's swing, his pound as its jump attack, and his
+plain roll bumps. The Razor and Gilded Swords' damage doesn't carry over to his roll.

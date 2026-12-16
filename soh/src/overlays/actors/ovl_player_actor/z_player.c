@@ -11224,6 +11224,24 @@ int Combo_Player_IsGoronSpiked(Player* this) {
     return Combo_Player_IsGoronRolling(this) && sComboGoronRoll.spiked;
 }
 
+int Combo_Player_GoronAttack(Player* this, const void* hitInfo) {
+    if (!Combo_IsGoron(this)) {
+        return COMBO_GORON_ATTACK_NONE;
+    }
+    if ((hitInfo == &this->cylinder.info) && Combo_Player_IsGoronRolling(this)) {
+        if (this->av1.actionVar1 == 2) {
+            return COMBO_GORON_ATTACK_POUND;
+        }
+        return (sComboGoronRoll.spikes != 0) ? COMBO_GORON_ATTACK_SPIKES : COMBO_GORON_ATTACK_ROLL;
+    }
+    if (((hitInfo == &this->meleeWeaponQuads[0].info) || (hitInfo == &this->meleeWeaponQuads[1].info)) &&
+        (this->meleeWeaponAnimation >= PLAYER_MWA_GORON_PUNCH_LEFT) &&
+        (this->meleeWeaponAnimation <= PLAYER_MWA_GORON_PUNCH_BUTT)) {
+        return COMBO_GORON_ATTACK_PUNCH;
+    }
+    return COMBO_GORON_ATTACK_NONE;
+}
+
 // MM func_80836AD8 + func_80836B3C: curls up (the roll's first frames), then rolls.
 static void Combo_Player_SetupGoronRoll(PlayState* play, Player* this) {
     this->yaw = this->actor.shape.rot.y;
