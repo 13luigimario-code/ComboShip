@@ -1218,7 +1218,24 @@ s32 Player_IsBurningStickInRange(PlayState* play, Vec3f* pos, f32 xzRange, f32 y
     }
 }
 
+#ifdef COMBO_BUILD
+static s32 Player_GetGauntletStrength(void);
+
+// ComboShip (transformation masks): Goron Link has a Goron's strength (MM: he lifts big rocks and powder kegs without
+// gauntlets), OOT's Silver Gauntlets' (whose rocks are MM's big rocks), or human Link's gauntlets if stronger.
 s32 Player_GetStrength(void) {
+    s32 strength = Player_GetGauntletStrength();
+
+    if (Combo_Transform_Form() == COMBO_FORM_GORON) {
+        return MAX(strength, PLAYER_STR_SILVER_G);
+    }
+    return strength;
+}
+
+static s32 Player_GetGauntletStrength(void) {
+#else
+s32 Player_GetStrength(void) {
+#endif
     s32 strengthUpgrade = CUR_UPG_VALUE(UPG_STRENGTH);
 
     if (CVarGetInteger(CVAR_ENHANCEMENT("ToggleStrength"), 0) &&
