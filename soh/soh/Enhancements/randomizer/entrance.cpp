@@ -37,7 +37,11 @@ void Entrance::SetCondition(ConditionFn newCondition) {
 bool Entrance::GetConditionsMet() const {
     auto ctx = Rando::Context::GetInstance();
     if (ctx->GetOption(RSK_NO_LOGIC).Is(RO_GENERIC_OFF)) {
+#ifdef COMBO_BUILD
+        return logic->ComboEvalWithForms(condition_function); // ComboShip: or as a form
+#else
         return condition_function();
+#endif
     }
     return true;
 }

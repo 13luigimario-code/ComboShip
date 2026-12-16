@@ -46,6 +46,13 @@ class Logic {
     // ComboShip (Cross-Game Boss Entrances): Link comes from Termina into boss room `room`, which sits behind a swapped
     // boss door (ComboCrossBosses.cpp).
     bool ComboCrossBoss(RandomizerRegion room);
+    // ComboShip (transformation masks): a condition passes as human Link, or as any form whose mask Link can use,
+    // evaluated a second time "as" that form (ComboFormMask set): CanUse then answers what the form can do, so a
+    // condition mixing a form's ability with a human item (Iron Boots underwater and the Hookshot) doesn't pass on the
+    // form's account. Called where events, locations and entrances test their conditions.
+    bool ComboEvalWithForms(bool (*condition)());
+    RandomizerGet ComboFormMask = RG_NONE; // the form being evaluated (its mask), or RG_NONE: human Link
+    bool ComboFormCanUse(RandomizerGet itemName);
 #endif
     bool HasProjectile(HasProjectileAge age);
     bool HasItem(RandomizerGet itemName);

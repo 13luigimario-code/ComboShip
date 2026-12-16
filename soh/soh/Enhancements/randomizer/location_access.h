@@ -34,7 +34,11 @@ class EventAccess {
     bool ConditionsMet() const {
         auto ctx = Rando::Context::GetInstance();
         if (ctx->GetOption(RSK_NO_LOGIC).Is(RO_GENERIC_OFF)) {
+#ifdef COMBO_BUILD
+            return logic->ComboEvalWithForms(condition_function); // ComboShip: or as a form
+#else
             return condition_function();
+#endif
         }
         return true;
     }
@@ -85,7 +89,11 @@ class LocationAccess {
     bool GetConditionsMet() const {
         auto ctx = Rando::Context::GetInstance();
         if (ctx->GetOption(RSK_NO_LOGIC).Is(RO_GENERIC_OFF)) {
+#ifdef COMBO_BUILD
+            return logic->ComboEvalWithForms(condition_function); // ComboShip: or as a form
+#else
             return condition_function();
+#endif
         }
         return true;
     }
