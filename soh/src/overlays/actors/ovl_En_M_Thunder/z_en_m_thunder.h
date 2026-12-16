@@ -6,6 +6,9 @@
 
 struct EnMThunder;
 
+// ComboShip (transformation masks): params for Fierce Deity Link's sword beam (MM's En_M_Thunder sword-beam subtype).
+#define COMBO_EN_M_THUNDER_FD_BEAM 0x80
+
 typedef void (*EnMThunderActionFunc)(struct EnMThunder*, PlayState*);
 
 typedef struct EnMThunder {

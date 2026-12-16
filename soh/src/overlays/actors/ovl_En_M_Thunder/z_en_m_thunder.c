@@ -59,6 +59,96 @@ void EnMThunder_SetupAction(EnMThunder* this, EnMThunderActionFunc actionFunc) {
     this->actionFunc = actionFunc;
 }
 
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks): Fierce Deity Link's sword beam (MM En_M_Thunder,
+// ENMTHUNDER_SUBTYPE_SWORDBEAM_GREAT, EnMThunder_SwordBeam_Attack): it leaves his waist along his facing and the pitch
+// it was spawned with (towards what he's locked on), 80 units a frame, growing to scale 12 while it fades over 20
+// frames, lighting the room as the spin attack does. MM's beam model (gameplay_keep gSwordBeamDL). It hits as a spin
+// attack of the Master Sword for now (MM DMG_SWORD_BEAM has no OOT flag; z_collision_check.c reads MM's damage for it).
+static const ALIGN_ASSET(2) char sComboSwordBeamDL[] = "__OTR__@mm:objects/gameplay_keep/gSwordBeamDL";
+
+static void EnMThunder_ComboBeamAttack(EnMThunder* this, PlayState* play) {
+    f32 step;
+
+    if (this->spinAttackTimer > (9.0f / 10.0f)) {
+        this->spinAttackAlpha = 1.0f;
+    } else {
+        this->spinAttackAlpha = this->spinAttackTimer * (10.0f / 9.0f);
+    }
+    if (Math_StepToF(&this->spinAttackTimer, 0.0f, 0.05f)) {
+        Actor_Kill(&this->actor);
+    } else {
+        step = -80.0f * Math_CosS(this->actor.world.rot.x);
+        this->actor.world.pos.x += step * Math_SinS(this->actor.shape.rot.y);
+        this->actor.world.pos.z += step * Math_CosS(this->actor.shape.rot.y);
+        this->actor.world.pos.y += -80.0f * Math_SinS(this->actor.world.rot.x);
+        Math_SmoothStepToF(&this->actor.scale.x, this->targetScale, 0.6f, 2.0f, 0.0f);
+        Actor_SetScale(&this->actor, this->actor.scale.x);
+        this->collider.dim.radius = (s16)(this->actor.scale.x * 5.0f);
+        this->collider.dim.pos.x =
+            (s16)((Math_SinS(this->actor.shape.rot.y) * -5.0f * this->actor.scale.x) + this->actor.world.pos.x);
+        this->collider.dim.pos.y = (s16)this->actor.world.pos.y;
+        this->collider.dim.pos.z =
+            (s16)((Math_CosS(this->actor.shape.rot.y) * -5.0f * this->actor.scale.z) + this->actor.world.pos.z);
+        CollisionCheck_SetAT(play, &play->colChkCtx, &this->collider.base);
+    }
+    this->spinTrailTexScroll += 2.0f * this->spinAttackAlpha;
+    if (this->dimmingIntensity < this->spinAttackTimer) {
+        this->dimmingIntensity += (this->spinAttackTimer - this->dimmingIntensity) * 0.1f;
+    } else {
+        this->dimmingIntensity = this->spinAttackTimer;
+    }
+}
+
+static void EnMThunder_ComboBeamInit(EnMThunder* this, PlayState* play) {
+    Player* player = GET_PLAYER(play);
+
+    this->collider.dim.radius = 0;
+    this->collider.dim.height = 40;
+    this->collider.dim.yShift = -20;
+    this->spinTrailTexScroll = 0.0f;
+    this->actor.world.pos = player->bodyPartsPos[PLAYER_BODYPART_WAIST];
+    this->dimmingIntensity = 0.0f;
+    this->actor.shape.rot.y = player->actor.shape.rot.y + 0x8000;
+    this->actor.shape.rot.x = -this->actor.world.rot.x;
+    this->actor.room = -1;
+    Actor_SetScale(&this->actor, 0.1f);
+    this->isUsingMagic = 0;
+    this->actor.child = NULL;
+    if (gSaveContext.magicState != MAGIC_STATE_IDLE) {
+        Audio_PlaySfxGeneral(NA_SE_IT_ROLLING_CUT, &player->actor.projectedPos, 4, &gSfxDefaultFreqAndVolScale,
+                             &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
+        Audio_PlaySfxGeneral(NA_SE_IT_SWORD_SWING_HARD, &player->actor.projectedPos, 4, &gSfxDefaultFreqAndVolScale,
+                             &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
+        Actor_Kill(&this->actor);
+        return;
+    }
+    this->attackStrength = 2; // not a spin attack's (EnMThunder_Draw)
+    this->followPlayerTimer = 1;
+    this->targetScale = 12;
+    this->collider.info.toucher.dmgFlags = DMG_SPIN_MASTER;
+    this->collider.info.toucher.damage = 3;
+    this->spinAttackTimer = 1.0f;
+    EnMThunder_SetupAction(this, EnMThunder_ComboBeamAttack);
+    Audio_PlaySfxGeneral(NA_SE_IT_ROLLING_CUT_LV1, &player->actor.projectedPos, 4, &gSfxDefaultFreqAndVolScale,
+                         &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
+}
+
+static void EnMThunder_ComboBeamDraw(EnMThunder* this, PlayState* play) {
+    OPEN_DISPS(play->state.gfxCtx);
+    Gfx_SetupDL_25Xlu(play->state.gfxCtx);
+    Matrix_Scale(0.02f, 0.02f, 0.02f, MTXMODE_APPLY);
+    gSPMatrix(POLY_XLU_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+    gSPSegment(POLY_XLU_DISP++, 0x08,
+               Gfx_TwoTexScroll(play->state.gfxCtx, 0, 0, 0, 16, 64, 1, 0,
+                                0x1FF - ((u16)(s32)(this->spinTrailTexScroll * 10.0f) & 0x1FF), 32, 128));
+    gDPSetPrimColor(POLY_XLU_DISP++, 0, 0x80, 0, 255, 255, (u8)(this->spinAttackAlpha * 255.0f));
+    gDPSetEnvColor(POLY_XLU_DISP++, 200, 200, 200, 128);
+    gSPDisplayList(POLY_XLU_DISP++, (Gfx*)sComboSwordBeamDL);
+    CLOSE_DISPS(play->state.gfxCtx);
+}
+#endif
+
 void EnMThunder_Init(Actor* thisx, PlayState* play2) {
     PlayState* play = play2;
     EnMThunder* this = (EnMThunder*)thisx;
@@ -70,6 +160,12 @@ void EnMThunder_Init(Actor* thisx, PlayState* play2) {
     Lights_PointNoGlowSetInfo(&this->lightInfo, this->actor.world.pos.x, this->actor.world.pos.y,
                               this->actor.world.pos.z, 255, 255, 255, 0);
     this->lightNode = LightContext_InsertLight(play, &play->lightCtx, &this->lightInfo);
+#ifdef COMBO_BUILD
+    if ((this->actor.params & 0xFF) == COMBO_EN_M_THUNDER_FD_BEAM) {
+        EnMThunder_ComboBeamInit(this, play);
+        return;
+    }
+#endif
     this->collider.dim.radius = 0;
     this->collider.dim.height = 40;
     this->collider.dim.yShift = -20;
@@ -323,6 +419,12 @@ void EnMThunder_Draw(Actor* thisx, PlayState* play2) {
     f32 phi_f14;
     s32 phi_t1;
 
+#ifdef COMBO_BUILD
+    if ((this->actor.params & 0xFF) == COMBO_EN_M_THUNDER_FD_BEAM) {
+        EnMThunder_ComboBeamDraw(this, play);
+        return;
+    }
+#endif
     OPEN_DISPS(play->state.gfxCtx);
     Gfx_SetupDL_25Xlu(play->state.gfxCtx);
     Matrix_Scale(0.02f, 0.02f, 0.02f, MTXMODE_APPLY);
