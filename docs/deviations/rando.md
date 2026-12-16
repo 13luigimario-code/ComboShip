@@ -3798,3 +3798,19 @@ A transformed Link's B button shows what MM's does (MM `Player_UpdateInterface`'
 
 The labels are MM's own (`do_action_static`), which MM has in English only, so they show in English whatever OOT's
 language. OOT's own B labels still take the button when they come up, as MM's interface ones do.
+
+## Transformation masks in Ocarina of Time: Goron Link's roll (2026-12-15)
+
+Goron Link curls up and rolls, as in MM (`Player_Action_96`), wherever OOT would have him roll (A while moving, or
+landing from a fall). The roll keeps going while A is held. Letting go of A uncurls him (MM `func_80857950`, the
+curl played backwards).
+
+- **Steering:** the stick steers the ball, up to 2.6 times his run speed (MM). Turning the stick back past 135 degrees
+  brakes it first. It leans into turns and with the ground across its path, and squashes and stretches with its spin.
+- **Slopes and walls:** slopes pull it downhill and slow or speed it up. A fast ball (speed 12 or more) glances off
+  walls, or bonks off one it hits head-on, as OOT's roll bonks: it bounces up, and trees and big crates react.
+- **The hit:** the ball hits what it rolls into for 1 damage (MM `DMG_NORMAL_ROLL`), as the Kokiri Sword's slash.
+- **The look:** MM's curled-up model (`gLinkGoronCurledDL`) replaces his skeleton while rolling, with a round
+  shadow. The curl/uncurl, roll, skid and wall-reflection sounds are MM's.
+- **Not yet:** the spiked roll (magic), the ground pound (B while rolling) and the roll's tracks in soft ground come in
+  later changes.
