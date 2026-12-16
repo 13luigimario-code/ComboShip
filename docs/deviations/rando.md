@@ -4041,3 +4041,38 @@ Zora Link guards with his fins on R, as in MM, where he guards as human Link doe
   electric attack, so it hits as a Deku Nut: a stun without damage, close to MM's barrier, which stuns most enemies
   without hurting them. MM's own barrier damage comes with Zora Link's damage table.
 
+
+## Transformation masks in Ocarina of Time: Zora Link's damage (2026-12-16)
+
+Zora Link's attacks hurt enemies as in MM, read the same way as Goron Link's: each OOT enemy with an MM counterpart (or
+nearest MM equivalent) takes MM's number of OOT Kokiri Sword slashes, with the slash's effect. **Stun** means no damage,
+with the reaction to his OOT stand-in (OOT's Boomerang for the fins, the Deku Nut for the barrier, both of which stun
+nearly everything): MM's barrier shocks most enemies without hurting them, and a few shrug off the fins with a stun.
+A barrier that hurts also stuns, where the enemy's Deku Nut entry does (MM's shock). 0 is nothing.
+
+| Enemy (MM counterpart) | Punch / kick | Fins | Barrier |
+| --- | --- | --- | --- |
+| Like Like | 2 | stun | 2 |
+| Stalchild | 1 | 3 | stun |
+| Mad Scrub, Withered Deku Baba, Skullwalltula, Shell Blade | 1 | 1 | 1 |
+| Bubble, Guay, Deku Baba, Keese, Floormaster, Peahat, Skulltula, Tektite, Wallmaster, Wolfos, Leever, Lizalfos | 1 | 1 | stun |
+| Dodongo, ReDead | 1 | stun | stun |
+| Octorok, Poe, Poe Sisters | 1 | 1 | 0 |
+| Armos, Freezard | 1 | 0 | 0 |
+| Iron Knuckle (armored), Beamos | 0 | 0 | 0 |
+| Bongo Bongo, Barinade, Big Octo (MM's bosses: Odolwa, Goht, Majora) | 1 | 1 | 0 |
+| Stalfos (Garo), Dark Link (Garo Master), Cursed Skulltula (Skulltula) | 1 | 1 | stun |
+| Dead Hand (ReDead) | 1 | stun | stun |
+| Gerudo fighter (Gerudo pirate: guards the barrier) | 1 | stun | 0 |
+| Big Poe and field Poes (Big Poe), Flare Dancer and its core (Fire Wizrobe) | 1 | 1 | 0 |
+| Dead Hand's hands (Dexihand) | 0 | 1 | 1 |
+| Biri, Bari (Chuchu) | 1 | 1 | 1 |
+| Shabom, Baby Dodongo, Torch Slug, Stingers, Moblins, Spike, Electric Tailpasaran, Skull Kid (MM's usual) | 1 | 1 | stun |
+
+Before, his fins only did what OOT's Boomerang does (stun, or kill only the weakest), and his barrier only stunned as a
+Deku Nut. Iron Knuckles are immune to all three in their armor in MM, so Zora Link can't fight them.
+
+Elsewhere his punches keep the Kokiri Sword slash's entry, his fins the Boomerang's and his barrier the Deku Nut's. The
+Razor and Gilded Swords' damage no longer carries over to his punches (they carry the Kokiri Sword's hit flags).
+Bosses that check what hit them themselves (Gohma, King Dodongo, Phantom Ganon, Volvagia, Morpha, Twinrova, Ganondorf,
+Ganon) still treat them as those three.

@@ -12846,6 +12846,27 @@ static ColliderCylinderInit sComboZoraBarrierCylinderInit = {
     { 50, 80, 0, { 0, 0, 0 } },
 };
 
+int Combo_Player_ZoraAttack(Actor* attacker, const void* hitInfo) {
+    Player* this;
+
+    if ((attacker != NULL) && (attacker->id == ACTOR_EN_BOOM)) {
+        return (attacker->params & COMBO_EN_BOOM_ZORA_FIN) ? COMBO_ZORA_ATTACK_FINS : COMBO_ZORA_ATTACK_NONE;
+    }
+    if ((attacker == NULL) || (attacker->id != ACTOR_PLAYER) || !Combo_IsZora((Player*)attacker)) {
+        return COMBO_ZORA_ATTACK_NONE;
+    }
+    this = (Player*)attacker;
+    if (hitInfo == &sComboZoraBarrierCylinder.info) {
+        return COMBO_ZORA_ATTACK_BARRIER;
+    }
+    if (((hitInfo == &this->meleeWeaponQuads[0].info) || (hitInfo == &this->meleeWeaponQuads[1].info)) &&
+        (this->meleeWeaponAnimation >= PLAYER_MWA_ZORA_PUNCH_LEFT) &&
+        (this->meleeWeaponAnimation <= PLAYER_MWA_ZORA_JUMPKICK_FINISH)) {
+        return COMBO_ZORA_ATTACK_PUNCH;
+    }
+    return COMBO_ZORA_ATTACK_NONE;
+}
+
 static void Combo_Player_ZoraBarrierInit(PlayState* play, Player* this) {
     memset(&sComboZoraBarrier, 0, sizeof(sComboZoraBarrier));
     Collider_InitCylinder(play, &sComboZoraBarrierCylinder);
