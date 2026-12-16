@@ -164,6 +164,10 @@ typedef enum {
     COMBO_ZORA_ATTACK_BARRIER, // MM DMG_ZORA_BARRIER
 } ComboZoraAttack;
 int Combo_Player_ZoraAttack(struct Actor* attacker, const void* hitInfo);
+// Zora Link swimming fast in the water, not leaping (z_player.c; z_camera.c's Camera_Jump3 uses MM's dash camera).
+int Combo_Player_IsZoraFastSwimming(struct Player* player);
+// One of Zora Link's two swim fins' trails, an EffectBlure (z_player.c; NULL if there's none).
+void* Combo_Player_ZoraFinTrail(int fin);
 // code_800EC960.c (OOT's ocarina): MM's instrument for the current form where MM plays one in place of the ocarina
 // (Deku pipes, Goron drums, Zora guitar: MM's sPlayerFormOcarinaInstruments), or 0 (human Link and Fierce Deity, whose
 // MM instrument is the ocarina, play OOT's).

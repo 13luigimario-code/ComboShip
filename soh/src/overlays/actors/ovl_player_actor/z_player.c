@@ -51,6 +51,7 @@ static void Combo_Player_ZoraSwimReset(Player* this, PlayerActionFunc next);
 static s32 Combo_Player_ZoraSwimStart(PlayState* play, Player* this);
 static s32 Combo_Player_ZoraSwimEnterWater(PlayState* play, Player* this);
 void Combo_Player_Action_ZoraSwim(Player* this, PlayState* play);
+void Combo_Player_Action_ZoraSwimBonk(Player* this, PlayState* play);
 static void Combo_TireMark_End(void);
 s32 Combo_Player_DrawGoronBall(PlayState* play, Player* this);
 // ComboShip (transformation masks): the forms hold up what they get with MM's animations: Deku Link his own (pn_getA /
@@ -8024,8 +8025,9 @@ void func_8083D53C(PlayState* play, Player* this) {
                  (Player_Action_8084E1EC != this->actionFunc) && (Player_Action_8084D7C4 != this->actionFunc)
 #ifdef COMBO_BUILD
                  && (Combo_Player_Action_ZoraSwim != this->actionFunc) // ComboShip: Zora Link's fast swim (MM's list)
+                 && (Combo_Player_Action_ZoraSwimBonk != this->actionFunc)
 #endif
-                 )) {
+                     )) {
                 func_8083D36C(play, this);
                 return;
             }
@@ -11952,13 +11954,11 @@ static s32 Combo_Goron_TryUncurl(PlayState* play, Player* this) {
     return true;
 }
 
-// MM func_80840A30 (rolling): a fast ball rolling head-on into a wall, a tree or a big crate bonks off it.
-static s32 Combo_Goron_RollBonk(PlayState* play, Player* this) {
+// MM func_80840A30: head-on into a wall, a tree or a big crate, he bonks off it (his speed turned back, a quake, a
+// rumble, the thud; the tree drops what it holds, the crate breaks). Goron Link's fast roll and Zora Link's fast swim.
+static s32 Combo_Player_Bonk(PlayState* play, Player* this, s32 voice) {
     Actor* oc = NULL;
 
-    if (sComboGoronRoll.speed < 12.0f) {
-        return false;
-    }
     if (!(((this->actor.bgCheckFlags & BGCHECKFLAG_PLAYER_WALL_INTERACT) && (sWorldYawToTouchedWall < 0x1C00)) ||
           ((this->cylinder.base.ocFlags1 & OC1_HIT) && ((oc = this->cylinder.base.oc) != NULL) &&
            (oc->id == ACTOR_EN_WOOD02) && (ABS((s16)(this->actor.world.rot.y - oc->yawTowardsPlayer)) > 0x6000)))) {
@@ -11980,8 +11980,18 @@ static s32 Combo_Goron_RollBonk(PlayState* play, Player* this) {
     Player_RequestQuake(play, 33267, 3, 12);
     Player_RequestRumble(this, 255, 20, 150, 0);
     Player_PlaySfx(&this->actor, NA_SE_PL_BODY_HIT);
-    Player_PlayVoiceSfx(this, NA_SE_VO_LI_CLIMB_END);
+    if (voice) {
+        Player_PlayVoiceSfx(this, NA_SE_VO_LI_CLIMB_END);
+    }
     return true;
+}
+
+// MM func_80840A30 (rolling): a fast ball rolling head-on into a wall, a tree or a big crate bonks off it.
+static s32 Combo_Goron_RollBonk(PlayState* play, Player* this) {
+    if (sComboGoronRoll.speed < 12.0f) {
+        return false;
+    }
+    return Combo_Player_Bonk(play, this, true);
 }
 
 // MM func_808576BC: skidding (the spin not matching the ground) kicks up dust.
@@ -12679,6 +12689,66 @@ static s32 Combo_ZoraSwim_Surface(PlayState* play, Player* this) {
     return true;
 }
 
+// MM func_80840A30 in Player_Action_56: swimming fast head-on into a wall, he bonks off it (MM Player_Action_61,
+// link_swimer_swim_hit), a fifth of his speed turned back.
+static s32 Combo_ZoraSwim_Bonk(PlayState* play, Player* this) {
+    f32 speed = this->linearVelocity;
+
+    if (!Combo_Player_Bonk(play, this, false)) {
+        return false;
+    }
+    Combo_ZoraSwim_StopLoop();
+    Player_SetupAction(play, this, Combo_Player_Action_ZoraSwimBonk, 0);
+    Player_AnimPlayOnceAdjusted(play, this, &gPlayerAnim_link_swimer_swim_hit);
+    this->linearVelocity = -(speed * 0.2f);
+    return true;
+}
+
+// MM Player_Action_61: drifting back from the wall, then the swim's idle.
+void Combo_Player_Action_ZoraSwimBonk(Player* this, PlayState* play) {
+    func_8084B000(this);
+    Math_StepToF(&this->linearVelocity, 0.0f, 0.4f);
+    if (LinkAnimation_Update(play, &this->skelAnime) && (this->linearVelocity < 10.0f)) {
+        func_80838F18(play, this);
+    }
+}
+
+// z_camera.c: swimming fast in the water (MM PLAYER_STATE3_8000 and PLAYER_STATE1_8000000: CAM_MODE_GORONDASH).
+int Combo_Player_IsZoraFastSwimming(Player* this) {
+    return Combo_IsZora(this) && sComboZoraSwim.active && (this->stateFlags1 & PLAYER_STATE1_IN_WATER) &&
+           (this->actionFunc != Combo_Player_Action_ZoraLeap);
+}
+
+// His swim fins' trails (MM: the sword's two trails, recolored pale blue for 8 frames by func_8083B850's
+// Player_OverrideBlureColors(1, 8)). OOT's player has one trail, his sword's: the fins get two of their own.
+static s32 sComboZoraFinTrails[2] = { TOTAL_EFFECT_COUNT, TOTAL_EFFECT_COUNT };
+
+static void Combo_Player_ZoraFinTrailsInit(PlayState* play) {
+    static EffectBlureInit2 sFinTrail = {
+        0, 8, 0, { 165, 185, 255, 185 }, { 205, 225, 255, 50 }, { 255, 255, 255, 0 }, { 255, 255, 255, 0 }, 8,
+        0, 2, 0, { 255, 255, 255, 255 }, { 255, 255, 255, 64 }, TRAIL_TYPE_REST,
+    };
+
+    Effect_Add(play, &sComboZoraFinTrails[0], EFFECT_BLURE2, 0, 0, &sFinTrail);
+    Effect_Add(play, &sComboZoraFinTrails[1], EFFECT_BLURE2, 0, 0, &sFinTrail);
+}
+
+static void Combo_Player_ZoraFinTrailsDestroy(PlayState* play) {
+    s32 i;
+
+    for (i = 0; i < 2; i++) {
+        if (sComboZoraFinTrails[i] != TOTAL_EFFECT_COUNT) {
+            Effect_Delete(play, sComboZoraFinTrails[i]);
+            sComboZoraFinTrails[i] = TOTAL_EFFECT_COUNT;
+        }
+    }
+}
+
+// z_player_lib.c: a swim fin's trail (NULL if there's none).
+void* Combo_Player_ZoraFinTrail(s32 fin) {
+    return Effect_GetByIndex(sComboZoraFinTrails[fin & 1]);
+}
+
 // MM Player_Action_56
 void Combo_Player_Action_ZoraSwim(Player* this, PlayState* play) {
     ComboZoraSwim* swim = &sComboZoraSwim;
@@ -12694,6 +12764,9 @@ void Combo_Player_Action_ZoraSwim(Player* this, PlayState* play) {
 
     if (Player_TryActionHandlerList(play, this, sActionHandlerList11, false) || Combo_ZoraSwim_Surface(play, this)) {
         Combo_ZoraSwim_StopLoop();
+        return;
+    }
+    if (Combo_ZoraSwim_Bonk(play, this)) {
         return;
     }
 
@@ -14054,6 +14127,7 @@ void Player_InitCommon(Player* this, PlayState* play, FlexSkeletonHeader* skelHe
     Collider_InitCylinder(play, &sComboDekuGuardCylinder);
     Collider_SetCylinder(play, &sComboDekuGuardCylinder, &this->actor, &sComboDekuGuardCylinderInit);
     Combo_Player_ZoraBarrierInit(play, this);
+    Combo_Player_ZoraFinTrailsInit(play);
 #endif
 
     this->ivanDamageMultiplier = 1;
@@ -14853,6 +14927,11 @@ void Player_UpdateCamAndSeqModes(PlayState* play, Player* this) {
                     camMode = CAM_MODE_HANG;
                 }
 #ifdef COMBO_BUILD
+            } else if (Combo_IsZora(this) && (this->actionFunc == Combo_Player_Action_ZoraLeap)) {
+                // ComboShip (transformation masks): Zora Link leaping out of his fast swim (MM: PLAYER_STATE3_8000 out
+                // of the water, CAM_MODE_FREEFALL). In the water it stays OOT's normal mode, which z_camera.c runs
+                // with MM's CAM_MODE_GORONDASH values.
+                camMode = CAM_MODE_FREEFALL;
             } else if (Combo_IsDeku(this) && Combo_Transform_DekuFlyState()->gliding &&
                        (this->actor.velocity.y < 0.0f)) {
                 // ComboShip (transformation masks): Deku Link coming down in a glide (MM CAM_MODE_DEKUFLY, its
@@ -16064,6 +16143,7 @@ void Player_Destroy(Actor* thisx, PlayState* play) {
 #ifdef COMBO_BUILD
     Collider_DestroyCylinder(play, &sComboDekuGuardCylinder);
     Combo_Player_ZoraBarrierDestroy(play);
+    Combo_Player_ZoraFinTrailsDestroy(play);
 #endif
 
     Magic_Reset(play);
