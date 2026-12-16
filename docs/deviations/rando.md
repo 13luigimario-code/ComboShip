@@ -3821,4 +3821,8 @@ curl played backwards).
 - **The red glow while charging** (MM `grt_01_model` / `grt_02_model`) grows with the charge and fades as the spikes
   come out. MM's texture animations for it (`AnimatedMat`, which OOT doesn't have) are done by hand: the glow's second
   texture layer scrolls 2 a frame, the flare's colors switch every frame (red / dark red, orange / red).
-- **Not yet:** MM's spiked-roll camera, the ground pound (B while rolling) and the roll's tracks in soft ground.
+- **The spiked roll's camera** is MM's (`CAM_MODE_GORONDASH` on the ground, `CAM_MODE_GORONJUMP` in the air), as
+  OOT's normal camera with MM's values for them: on the ground close behind and low (distance 160-255, y offset 50,
+  pitch -2 degrees, field of view 92); in the air pulled back and level (160-400, -10, 0 degrees, 80), barely following
+  the ball up and down (MM `NORMAL1_FLAG_3`).
+- **Not yet:** the ground pound (B while rolling) and the roll's tracks in soft ground.

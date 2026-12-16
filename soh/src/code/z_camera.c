@@ -1569,6 +1569,26 @@ static s32 Combo_Camera_DekuGliding(Camera* camera) {
     return (player != NULL) && Combo_Transform_IsTransformed(player) && (Combo_Transform_Form() == COMBO_FORM_DEKU) &&
            Combo_Transform_DekuFlyState()->gliding && (player->actor.velocity.y < 0.0f);
 }
+
+// What a transformed Link's moves make of OOT's normal camera (Camera_Normal1), as MM's own camera modes for them.
+typedef enum {
+    COMBO_NORMAL1_OOT,
+    COMBO_NORMAL1_DEKU_GLIDE, // MM CAM_MODE_DEKUFLY
+    COMBO_NORMAL1_GORON_DASH, // MM CAM_MODE_GORONDASH: the spiked roll on the ground
+    COMBO_NORMAL1_GORON_JUMP, // MM CAM_MODE_GORONJUMP: the spiked roll in the air
+} ComboNormal1Mode;
+
+static s32 Combo_Camera_Normal1Mode(Camera* camera) {
+    Player* player = camera->player;
+
+    if (Combo_Camera_DekuGliding(camera)) {
+        return COMBO_NORMAL1_DEKU_GLIDE;
+    }
+    if ((player != NULL) && Combo_Player_IsGoronSpiked(player)) { // MM Player_UpdateCamAndSeqModes
+        return (player->actor.bgCheckFlags & BGCHECKFLAG_GROUND) ? COMBO_NORMAL1_GORON_DASH : COMBO_NORMAL1_GORON_JUMP;
+    }
+    return COMBO_NORMAL1_OOT;
+}
 #endif
 
 s32 Camera_Normal1(Camera* camera) {
@@ -1598,14 +1618,17 @@ s32 Camera_Normal1(Camera* camera) {
 
     playerHeight = Player_GetHeight(camera->player);
 #ifdef COMBO_BUILD
-    // ComboShip (transformation masks): Deku Link's glide camera (MM CAM_MODE_DEKUFLY: Camera_Normal1 with
-    // sSetNormal0ModeDekuFlyData). Where it differs from MM's normal camera it looks from higher up and lower down,
-    // wider: y offset -80 (normal -20), pitch 40 degrees (10), field of view 80 (60); its distances are its normal
-    // camera's, so OOT's stay. Reloaded when the glide starts or ends (the mode can stay normal through either).
-    static s32 sComboNormal1Glide = false;
-    s32 comboGlide = Combo_Camera_DekuGliding(camera);
+    // ComboShip (transformation masks): MM's camera modes for a transformed Link's moves, as Camera_Normal1 data
+    // (MM's own camera runs them on Camera_Normal1 too). Reloaded when one starts or ends (OOT's mode stays normal).
+    // - Deku Link's glide (MM CAM_MODE_DEKUFLY, sSetNormal0ModeDekuFlyData): where it differs from MM's normal camera
+    //   it looks from higher up and lower down, wider: y offset -80 (normal -20), pitch 40 degrees (10), field of
+    //   view 80 (60); its distances are its normal camera's, so OOT's stay.
+    // - Goron Link's spiked roll (MM CAM_MODE_GORONDASH / GORONJUMP, sSetNormal0ModeGoronDashData /
+    //   GoronJumpData): MM's own values, close behind and low on the ground, pulled back and level in the air.
+    static s32 sComboNormal1Mode = COMBO_NORMAL1_OOT;
+    s32 comboMode = Combo_Camera_Normal1Mode(camera);
 
-    if (RELOAD_PARAMS || (comboGlide != sComboNormal1Glide)) {
+    if (RELOAD_PARAMS || (comboMode != sComboNormal1Mode)) {
 #else
     if (RELOAD_PARAMS) {
 #endif
@@ -1624,11 +1647,30 @@ s32 Camera_Normal1(Camera* camera) {
         norm1->atLERPScaleMax = NEXTPCT;
         norm1->interfaceFlags = NEXTSETTING;
 #ifdef COMBO_BUILD
-        sComboNormal1Glide = comboGlide;
-        if (comboGlide) {
+        sComboNormal1Mode = comboMode;
+        if (comboMode == COMBO_NORMAL1_DEKU_GLIDE) {
             norm1->yOffset = -80.0f * sp94;
             norm1->pitchTarget = DEGF_TO_BINANG(40.0f);
             norm1->fovTarget = 80.0f;
+        } else if ((comboMode == COMBO_NORMAL1_GORON_DASH) || (comboMode == COMBO_NORMAL1_GORON_JUMP)) {
+            // MM CAM_FUNCDATA_NORM1(yOffset, distMin, distMax, pitch, swing rate, unk_10, unk_14 %, fov, at lerp %);
+            // MM's NORMAL1_FLAG_2 (input direction from the camera's own angle) on top of OOT's normal flags.
+            static const f32 sGoron[2][9] = {
+                { 50.0f, 160.0f, 255.0f, -2.0f, 12.0f, 10.0f, 40.0f, 92.0f, 88.0f }, // GORONDASH
+                { -10.0f, 160.0f, 400.0f, 0.0f, 18.0f, 12.0f, 40.0f, 80.0f, 60.0f }, // GORONJUMP
+            };
+            const f32* v = sGoron[comboMode - COMBO_NORMAL1_GORON_DASH];
+
+            norm1->yOffset = v[0] * sp94;
+            norm1->distMin = v[1] * sp94;
+            norm1->distMax = v[2] * sp94;
+            norm1->pitchTarget = DEGF_TO_BINANG(v[3]);
+            norm1->unk_0C = v[4];
+            norm1->unk_10 = v[5];
+            norm1->unk_14 = PCT(v[6]);
+            norm1->fovTarget = v[7];
+            norm1->atLERPScaleMax = PCT(v[8]);
+            norm1->interfaceFlags |= 4;
         }
 #endif
     }
@@ -1712,6 +1754,13 @@ s32 Camera_Normal1(Camera* camera) {
     }
 
     camera->pitchUpdateRateInv = Camera_LERPCeilF(R_CAM_DEFA_PHI_UPDRATE, camera->pitchUpdateRateInv, sp9C, rate);
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): MM's NORMAL1_FLAG_3 (CAM_MODE_GORONJUMP): flying, the spiked ball's camera
+    // barely follows it up and down.
+    if ((sComboNormal1Mode == COMBO_NORMAL1_GORON_JUMP) && (camera->speedRatio > 0.01f)) {
+        camera->pitchUpdateRateInv = Camera_LERPCeilF(100.0f, camera->pitchUpdateRateInv, 0.5f, 0.1f);
+    }
+#endif
     camera->xzOffsetUpdateRate = Camera_LERPCeilF(PCT(OREG(2)), camera->xzOffsetUpdateRate, spA0, rate);
     camera->yOffsetUpdateRate = Camera_LERPCeilF(PCT(OREG(3)), camera->yOffsetUpdateRate, sp9C, rate);
     camera->fovUpdateRate = Camera_LERPCeilF(PCT(OREG(4)), camera->yOffsetUpdateRate, camera->speedRatio * 0.05f, rate);
