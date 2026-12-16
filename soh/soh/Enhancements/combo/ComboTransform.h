@@ -177,6 +177,9 @@ int Combo_Player_IsDekuSpinTrailing(struct Player* player);
 // Player_OverrideLimbDrawGameplayCommon (defined in z_player.c): Deku Link's upper body is playing his blow
 // (pn_tamahaki), which squashes his head (MM D_801C03C0).
 int Combo_Player_IsDekuBlowing(struct Player* player);
+// Player_OverrideLimbDrawGameplayCommon (defined in z_player.c): Deku Link is finishing a drink (pn_drinkend), which
+// squashes his head (MM D_801C03E0).
+int Combo_Player_IsDekuDrinkEnd(struct Player* player);
 
 #ifdef __cplusplus
 }
