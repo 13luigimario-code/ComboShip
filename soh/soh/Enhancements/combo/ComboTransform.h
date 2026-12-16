@@ -126,8 +126,11 @@ int Combo_Player_IsGoronSpiked(struct Player* player);
 // ComboShip (transformation masks): Zora Link's dive (B swimming: down to the bottom, MM PLAYER_BOOTS_ZORA_UNDERWATER,
 // carried by OOT's Iron Boots state; z_player_lib.c).
 int Combo_Player_IsZoraDiving(struct Player* player);
-// A do action past OOT's (DO_ACTION_MAX), shown with MM's label (z_parameter.c Interface_LoadActionLabel).
+// ... and his fast swim's body roll (and its speed), while it's on (z_player.c).
+int Combo_Player_ZoraSwimRoll(struct Player* player, short* roll, short* rollSpeed);
+// Do actions past OOT's (DO_ACTION_MAX), shown with MM's labels (z_parameter.c Interface_LoadActionLabel).
 #define COMBO_DO_ACTION_MM_SURFACE 0x80
+#define COMBO_DO_ACTION_MM_SWIM 0x81
 
 // ComboShip (transformation masks): the craters Goron Link's pound and punches leave (MM En_Test,
 // ComboGoronCrater.c), owned by Player: reset on his init, updated and drawn with him.

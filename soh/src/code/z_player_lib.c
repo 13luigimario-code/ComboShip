@@ -1905,7 +1905,19 @@ s32 Player_OverrideLimbDrawGameplayCommon(PlayState* play, s32 limbIndex, Gfx** 
         pos->y -= this->unk_6C4;
 
 #ifdef COMBO_BUILD
+        s16 comboRoll = 0;
+        s16 comboRollSpeed;
+        // ComboShip (transformation masks): Zora Link's fast swim rolls his body too (MM: unk_B86[1] after the tilt).
+        s32 comboSwim = Combo_Player_ZoraSwimRoll(this, &comboRoll, &comboRollSpeed);
+
         if (Combo_Player_DekuGlideRoot(this, pos, rot)) {
+        } else if (comboSwim) {
+            Matrix_Translate(pos->x, ((Math_CosS(this->unk_6C2) - 1.0f) * 200.0f) + pos->y, pos->z, MTXMODE_APPLY);
+            Matrix_RotateX(this->unk_6C2 * (M_PI / 0x8000), MTXMODE_APPLY);
+            Matrix_RotateZ(comboRoll * (M_PI / 0x8000), MTXMODE_APPLY);
+            Matrix_RotateZYX(rot->x, rot->y, rot->z, MTXMODE_APPLY);
+            pos->x = pos->y = pos->z = 0.0f;
+            rot->x = rot->y = rot->z = 0;
         } else
 #endif
             if (this->unk_6C2 != 0) {
@@ -2419,6 +2431,7 @@ static s32 Combo_Player_ZoraAttacking(Player* this) {
 }
 
 void* Combo_Player_ZoraJumpKickAnim(s32 end); // z_player.c
+void* Combo_Player_ZoraSwimAnim(s32 which);   // z_player.c
 int Combo_Player_ZoraFinsOut(Player* this);   // z_player.c
 
 // Zora Link's fins (MM func_80126BD0, D_801C0AB4), drawn on his forearms apart from his skeleton: folded (0.4, 0.6,
@@ -2429,6 +2442,49 @@ static const ALIGN_ASSET(2) char sComboZoraFinDLs[2][64] = {
     "__OTR__@mm:objects/object_link_zora/object_link_zora_DL_00CC38",
     "__OTR__@mm:objects/object_link_zora/object_link_zora_DL_00CDA0",
 };
+
+// The swept-back fins of his fast swim (MM D_801C0ABC), on his forearms over the folded ones.
+static const ALIGN_ASSET(2) char sComboZoraSwimFinDLs[2][64] = {
+    "__OTR__@mm:objects/object_link_zora/object_link_zora_DL_010868",
+    "__OTR__@mm:objects/object_link_zora/object_link_zora_DL_010978",
+};
+
+// MM func_80126BD0's second half: the swim fins grow as he rolls into the swim (D_801C05C8), spread with his roll's
+// speed
+// (|unk_B8A| * 0.00003 + 0.5) and fold away as he slows out of it (D_801C05F0, from where they were).
+static void Combo_Player_ZoraSwimFins(PlayState* play, Player* this, s32 fin) {
+    static const ComboScaleKey sRollIn[] = { { 0, { 0, 0, 0 } }, { 17, { 50, 50, 50 } } };
+    static f32 sLastScale = 0.5f;
+    void* anim = this->skelAnime.animation;
+    s16 roll;
+    s16 rollSpeed;
+    Vec3f scale;
+
+    if (anim == Combo_Player_ZoraSwimAnim(0)) {
+        Combo_ScaleFromKeys(sRollIn, ARRAY_COUNT(sRollIn), this->skelAnime.curFrame, &scale);
+        sLastScale = 0.5f;
+    } else if (anim == Combo_Player_ZoraSwimAnim(2)) {
+        ComboScaleKey out[3] = { { 0, { 0, 0, 0 } }, { 5, { 0, 0, 0 } }, { 9, { 0, 0, 0 } } };
+
+        out[0].scale.x = out[0].scale.y = out[0].scale.z = out[1].scale.x = out[1].scale.y = out[1].scale.z =
+            (s16)(sLastScale * 100.0f);
+        Combo_ScaleFromKeys(out, ARRAY_COUNT(out), this->skelAnime.curFrame, &scale);
+    } else if (anim == Combo_Player_ZoraSwimAnim(1)) {
+        rollSpeed = 0;
+        Combo_Player_ZoraSwimRoll(this, &roll, &rollSpeed);
+        scale.x = scale.y = scale.z = sLastScale = (ABS(rollSpeed) * 0.00003f) + 0.5f;
+    } else {
+        return;
+    }
+
+    OPEN_DISPS(play->state.gfxCtx);
+    Matrix_Push();
+    Matrix_Scale(scale.x, scale.y, scale.z, MTXMODE_APPLY);
+    gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+    gSPDisplayList(POLY_OPA_DISP++, (Gfx*)sComboZoraSwimFinDLs[fin]);
+    Matrix_Pop();
+    CLOSE_DISPS(play->state.gfxCtx);
+}
 
 static const ALIGN_ASSET(2) char sComboZoraFinGuardDL[] =
     "__OTR__@mm:objects/object_link_zora/object_link_zora_DL_0110A8";
@@ -2497,8 +2553,23 @@ static void Combo_Player_ZoraFins(PlayState* play, Player* this, s32 limbIndex, 
         }
     }
 
+    Combo_Player_ZoraSwimFins(play, this, fin);
+    if (anim == Combo_Player_ZoraSwimAnim(1)) {
+        return; // MM: swimming, only the swim fins
+    }
+
     if (Combo_Player_IsInstrumentAnim(this, COMBO_INSTRUMENT_ANIM_START)) {
         Combo_ScaleFromKeys(sGuitarStart, ARRAY_COUNT(sGuitarStart), this->skelAnime.curFrame, &scale);
+    } else if (anim == Combo_Player_ZoraSwimAnim(0)) { // MM D_801C05A8: folding away as he rolls in
+        static const ComboScaleKey sRollIn[] = {
+            { 0, { 100, 100, 100 } }, { 6, { 100, 100, 100 } }, { 7, { 0, 0, 0 } }, { 17, { 0, 0, 0 } }
+        };
+
+        Combo_ScaleFromKeys(sRollIn, ARRAY_COUNT(sRollIn), this->skelAnime.curFrame, &scale);
+    } else if (anim == Combo_Player_ZoraSwimAnim(2)) { // MM D_801C05D8: back as he slows
+        static const ComboScaleKey sOut[] = { { 0, { 0, 0, 0 } }, { 5, { 0, 0, 0 } }, { 9, { 100, 100, 100 } } };
+
+        Combo_ScaleFromKeys(sOut, ARRAY_COUNT(sOut), this->skelAnime.curFrame, &scale);
     } else if (anim == Combo_Player_ZoraJumpKickAnim(false)) {
         Combo_ScaleFromKeys(sJumpKick, ARRAY_COUNT(sJumpKick), this->skelAnime.curFrame, &scale);
     } else if (anim == Combo_Player_ZoraJumpKickAnim(true)) {
