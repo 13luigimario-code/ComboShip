@@ -8,6 +8,7 @@
 f32 Combo_ChildSwordDamage(u32 dmgFlags, f32 damage); // ComboChildSwords.cpp
 #include "soh/Enhancements/combo/ComboTransform.h"
 #include "overlays/actors/ovl_En_Arrow/z_en_arrow.h"
+#include "overlays/actors/ovl_En_M_Thunder/z_en_m_thunder.h"
 
 // ComboShip (transformation masks): Deku Link's attacks against OOT's enemies, as against MM's. MM's enemies have
 // damage-table entries of their own for his spin and bubble, which OOT's don't; each attack reads the OOT entry that
@@ -303,6 +304,76 @@ static s32 Combo_ZoraAttackDamage(Collider* collider, ColliderInfo* info, Damage
     return true;
 }
 #undef ZSTUN
+
+// ComboShip (transformation masks): Fierce Deity Link's sword beam (En_M_Thunder in its Fierce Deity mode).
+static s32 Combo_IsFierceDeityBeam(Actor* actor) {
+    return (actor != NULL) && (actor->id == ACTOR_EN_M_THUNDER) &&
+           ((actor->params & 0xFF) == COMBO_EN_M_THUNDER_FD_BEAM);
+}
+
+// MM's sword beam (3 damage, DMG_SWORD_BEAM) hurts only bosses (x2: Odolwa, Majora) and a few enemies (Stalchild x2,
+// Dinolfos and Big Poe x1); every other enemy's entry is 0 with no effect. In Kokiri Sword slashes on the same enemy
+// (MM's sword entry being x1 on all of them): 6 or 3. 0: the beam passes through it (see CollisionCheck_SetATvsAC).
+static s32 Combo_FierceDeityBeamSlashes(s16 actorId) {
+    switch (actorId) {
+        case ACTOR_BOSS_GOMA:
+        case ACTOR_BOSS_DODONGO:
+        case ACTOR_BOSS_VA:
+        case ACTOR_BOSS_GANONDROF:
+        case ACTOR_BOSS_FD:
+        case ACTOR_BOSS_FD2:
+        case ACTOR_BOSS_MO:
+        case ACTOR_BOSS_TW:
+        case ACTOR_BOSS_SST:
+        case ACTOR_BOSS_GANON:
+        case ACTOR_BOSS_GANON2:
+        case ACTOR_EN_BIGOKUTA: // a miniboss, MM's bosses' x2 (MM's Big Octo has no table)
+        case ACTOR_EN_SKB:      // Stalchild (MM En_Skb: x2)
+            return 6;
+        case ACTOR_EN_ZF:       // Lizalfos / Dinolfos (MM En_Dinofos: x1)
+        case ACTOR_EN_PO_FIELD: // Big Poe (MM En_Bigpo: x1)
+            return 3;
+        default:
+            return 0;
+    }
+}
+
+// ComboShip (transformation masks): Fierce Deity Link's sword and beam hurt as MM's. His sword hits with MM's sword
+// flag, like the Kokiri Sword's, for 4 (8 in a jump attack) where the Kokiri Sword's does 1 (MM D_8085D09C: the
+// two-handed sword's transformed damage): 4 or 8 of OOT's Kokiri Sword slashes on every enemy, with the slash's
+// effect. His beam: Combo_FierceDeityBeamSlashes slashes. Bosses that read what hit them themselves still see OOT's
+// Biggoron's Sword (his sword) and a Master Sword spin attack (his beam).
+static s32 Combo_FierceDeityDamage(Collider* collider, ColliderInfo* info, DamageTable* tbl, f32* damage) {
+    Actor* attacker = collider->ac;
+    Player* player;
+    s32 slashes;
+    u8 slash;
+
+    if (attacker == NULL) {
+        return false;
+    }
+    if (Combo_IsFierceDeityBeam(attacker)) {
+        slashes = Combo_FierceDeityBeamSlashes(collider->actor->id);
+    } else {
+        if ((attacker->id != ACTOR_PLAYER) || !Combo_Transform_IsTransformed((Player*)attacker) ||
+            (Combo_Transform_Form() != COMBO_FORM_FIERCE_DEITY)) {
+            return false;
+        }
+        player = (Player*)attacker;
+        if ((info->acHitInfo != &player->meleeWeaponQuads[0].info) &&
+            (info->acHitInfo != &player->meleeWeaponQuads[1].info)) {
+            return false;
+        }
+        slashes = ((player->meleeWeaponAnimation == PLAYER_MWA_JUMPSLASH_START) ||
+                   (player->meleeWeaponAnimation == PLAYER_MWA_JUMPSLASH_FINISH))
+                      ? 8
+                      : 4;
+    }
+    slash = Combo_FormSlashUnit(tbl);
+    *damage = (f32)(slashes * (slash & 0xF));
+    collider->actor->colChkInfo.damageEffect = ((slashes != 0) && ((slash & 0xF) != 0)) ? ((slash >> 4) & 0xF) : 0;
+    return true;
+}
 
 typedef s32 (*ColChkResetFunc)(PlayState*, Collider*);
 typedef void (*ColChkBloodFunc)(PlayState*, Collider*, Vec3f*);
@@ -2023,6 +2094,14 @@ void CollisionCheck_SetBounce(Collider* at, Collider* ac) {
  */
 s32 CollisionCheck_SetATvsAC(PlayState* play, Collider* at, ColliderInfo* atInfo, Vec3f* atPos, Collider* ac,
                              ColliderInfo* acInfo, Vec3f* acPos, Vec3f* hitPos) {
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): Fierce Deity Link's beam passes through the enemies MM's doesn't hurt (no
+    // damage, no effect, no reaction); it still hits everything else (switches, bosses, those it hurts).
+    if (Combo_IsFierceDeityBeam(at->actor) && (ac->actor != NULL) && (ac->actor->category == ACTORCAT_ENEMY) &&
+        (Combo_FierceDeityBeamSlashes(ac->actor->id) == 0)) {
+        return 0;
+    }
+#endif
     if (ac->acFlags & AC_HARD && at->actor != NULL && ac->actor != NULL) {
         CollisionCheck_SetBounce(at, ac);
     }
@@ -3326,7 +3405,8 @@ void CollisionCheck_ApplyDamage(PlayState* play, CollisionCheckContext* colChkCt
 #ifdef COMBO_BUILD
         i = (i < 0x20) ? Combo_FormAttackDamageIndex(collider, info, i) : i;
         comboGoronHit = Combo_GoronAttackDamage(collider, info, tbl, &damage) ||
-                        Combo_ZoraAttackDamage(collider, info, tbl, &damage);
+                        Combo_ZoraAttackDamage(collider, info, tbl, &damage) ||
+                        Combo_FierceDeityDamage(collider, info, tbl, &damage);
         if (comboGoronHit) {
             // ComboShip (transformation masks): Goron and Zora Link's attacks, as MM's (damage and effect set there)
         } else if (i < 0) {
