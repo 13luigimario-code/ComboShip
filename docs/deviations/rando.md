@@ -3811,6 +3811,7 @@ curl played backwards).
   walls, or bonks off one it hits head-on, as OOT's roll bonks: it bounces up, and trees and big crates react.
 - **The hit:** the ball hits what it rolls into for 1 damage (MM `DMG_NORMAL_ROLL`), as the Kokiri Sword's slash.
 - **The look:** MM's curled-up model (`gLinkGoronCurledDL`) replaces his skeleton while rolling, with a round
-  shadow. The curl/uncurl, roll, skid and wall-reflection sounds are MM's.
+  shadow. Drawn without his skeleton, the ball sets the segments his models read itself (hilite, eyes and
+  mouth, render mode, limb matrices); left over from earlier frames, they crashed the game. The curl/uncurl, roll, skid and wall-reflection sounds are MM's.
 - **Not yet:** the spiked roll (magic), the ground pound (B while rolling) and the roll's tracks in soft ground come in
   later changes.
