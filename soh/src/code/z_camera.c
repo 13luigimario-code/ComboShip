@@ -2803,6 +2803,18 @@ s32 Camera_Jump3(Camera* camera) {
         anim->mode = CAM_MODE_AIM_BOOMERANG;
         modeSwitch = true;
     }
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): Zora Link's fast swim in open water (MM CAM_MODE_GORONDASH in this
+    // setting, sSetNormal3ModeGoronDashData): close behind him and nearly level, wider. Reloaded when it starts or
+    // ends.
+    static s32 sComboZoraDash = false;
+    s32 comboZoraDash = (camera->setting == CAM_SET_NORMAL3) && (camera->player != NULL) &&
+                        Combo_Player_IsZoraFastSwimming(camera->player);
+
+    if (comboZoraDash != sComboZoraDash) {
+        modeSwitch = true;
+    }
+#endif
 
     OLib_Vec3fDiffToVecSphGeo(&eyeAtOffset, at, eye);
     OLib_Vec3fDiffToVecSphGeo(&eyeNextAtOffset, at, eyeNext);
@@ -2822,6 +2834,20 @@ s32 Camera_Jump3(Camera* camera) {
         jump3->fovTarget = NEXTSETTING;
         jump3->unk_1C = NEXTPCT;
         jump3->interfaceFlags = NEXTSETTING;
+#ifdef COMBO_BUILD
+        sComboZoraDash = comboZoraDash;
+        if (comboZoraDash) { // MM CAM_FUNCDATA_JUMP3(-40, 180, 200, 5, 20, 5, 40, 80, 35, ...)
+            jump3->yOffset = -40.0f * t2;
+            jump3->distMin = 180.0f * t2;
+            jump3->distMax = 200.0f * t2;
+            jump3->pitchTarget = DEGF_TO_BINANG(5.0f);
+            jump3->swingUpdateRate = 20.0f;
+            jump3->unk_10 = 5.0f;
+            jump3->unk_14 = PCT(40.0f);
+            jump3->fovTarget = 80.0f;
+            jump3->unk_1C = PCT(35.0f);
+        }
+#endif
     }
 
     if (R_RELOAD_CAM_PARAMS) {
