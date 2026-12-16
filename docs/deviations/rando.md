@@ -4127,6 +4127,9 @@ Fierce Deity Link fights with his own sword, two-handed, as in MM (`PLAYER_IA_SW
   put away (MM `Player_ProcessItemButtons`), out of water. It's carried by OOT's Biggoron's Sword item action (OOT's
   two-handed sword: its animations, spin attack, swing sound and damage for now), drawn as his own blade in his left
   hand (MM `gLinkFierceDeityLeftHandHoldingSwordDL`).
+- **On B whatever B shows (2026-12-16).** OOT puts an item away when no button holds it
+  (`VB_PUTAWAY_BECAUSE_DISABLED_ITEM_BUTTONS`); his sword counts as on B, as Deku Link's bubble does. Before, it was
+  put away as soon as it was out and he drew it again, over and over.
 - **Never the Giant's Knife.** It doesn't break, doesn't count as broken, and charges spin attacks whatever the
   knife's state.
 - **Guard.** R guards with it, always, locked on or not (MM `func_80830B88`), with OOT's two-handed sword guard.
