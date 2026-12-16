@@ -123,6 +123,14 @@ int Combo_Player_IsDekuSpinning(struct Player* player);
 int Combo_Player_IsDekuLaunching(struct Player* player);
 // Goron Link's spiked roll (z_player.c; MM PLAYER_STATE3_80000), which has MM's dash camera (z_camera.c).
 int Combo_Player_IsGoronSpiked(struct Player* player);
+
+// ComboShip (transformation masks): the craters Goron Link's pound and punches leave (MM En_Test,
+// ComboGoronCrater.c), owned by Player: reset on his init, updated and drawn with him.
+void Combo_Crater_Reset(void);
+void Combo_Crater_SpawnOnFloor(struct PlayState* play, const void* pos);                  // pos: Vec3f*
+void Combo_Crater_SpawnOnSurface(struct PlayState* play, const void* pos, void* colPoly); // CollisionPoly*
+void Combo_Crater_Update(void);
+void Combo_Crater_Draw(struct PlayState* play);
 // Goron Link rolling, curled up (z_player.c; MM PLAYER_STATE3_1000): B ground-pounds.
 int Combo_Player_IsGoronRolling(struct Player* player);
 // Which of Goron Link's attacks a hit of his came from (z_player.c; z_collision_check.c reads MM's damage for it).

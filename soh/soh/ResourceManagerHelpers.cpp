@@ -727,6 +727,30 @@ static SkeletonHeader* Combo_LoadRoutedSkeleton(const char* path) {
 }
 #endif
 
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks in OOT): any "__OTR__@<game>:<path>" resource's data, loaded by that game's own
+// ResourceManager (its factories: MM's keyframe skeletons and animations, texture animations), scoped to it like the
+// routed skeletons above. NULL if the game or the resource isn't there. Display lists inside it are that game's raw
+// Gfx*: draw them inside a gSPComboRMPush(game) bracket.
+extern "C" void* ResourceMgr_LoadRoutedData(const char* path) {
+    if (strncmp(path, "__OTR__@", sizeof("__OTR__@") - 1) != 0) {
+        return nullptr;
+    }
+    const char* game = path + sizeof("__OTR__@") - 1;
+    const char* colon = strchr(game, ':');
+    if (colon == nullptr) {
+        return nullptr;
+    }
+    auto rm = Ship::CrossRMRegistry::Get(std::string(game, colon - game));
+    if (rm == nullptr) {
+        return nullptr;
+    }
+    Ship::ResourceManagerScope rmScope(rm);
+    auto res = rm->LoadResource(std::string(colon + 1));
+    return (res != nullptr) ? res->GetRawPointer() : nullptr;
+}
+#endif
+
 extern "C" SkeletonHeader* ResourceMgr_LoadSkeletonByName(const char* path, SkelAnime* skelAnime) {
 #ifdef COMBO_BUILD
     if (strncmp(path, "__OTR__@", sizeof("__OTR__@") - 1) == 0) {
