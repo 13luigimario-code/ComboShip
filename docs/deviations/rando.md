@@ -3861,3 +3861,14 @@ locked on or not: MM's curled-up guard model (`gLinkGoronShieldingSkel`, with it
 takes his body's place while he guards, with MM's squat sound going in and ball-to-Goron sound coming out. Like Deku
 Link's guard, it's a hard cylinder around him (30 wide, 35 tall): hits on it bounce off, pushing him back without a
 recoil animation (MM: `Player_IsGoronOrDeku` skips it).
+
+## Transformation masks in Ocarina of Time: what Goron Link can't climb (2026-12-15)
+
+As in MM:
+
+- **No climbing:** Goron Link doesn't pull himself up ledges, or climb vines or ladders (MM
+  `Player_ActionHandler_12` leaves him out).
+- **No automatic jump** off a ledge he walks or runs off: he just drops (MM's walk-off check leaves him out).
+- **No catching the ledge** he walks off to hang from it, for Goron or Deku Link (MM `func_80837DEC`).
+
+He keeps the sidehops and backflips (MM gives them to him too).
