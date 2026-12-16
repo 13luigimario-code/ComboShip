@@ -4170,3 +4170,18 @@ A seed setting next to the mask, "Fierce Deity's Mask Usable" (`RSK_COMBO_FIERCE
 
 Outside a randomizer seed (the Dev Tools picker) it works anywhere. Logic will read this setting with the forms'
 logic.
+
+## Transformation masks in Ocarina of Time: Fierce Deity Link's damage (2026-12-16)
+
+MM gives each attack a damage of its own, which an enemy's damage-table entry multiplies (x0, x1, x2, x1/2, x1/4,
+x3 or x4). Fierce Deity Link's sword hits with the swords' flag, so its multiplier on an enemy is the Kokiri Sword's:
+
+- **His sword** does 4 where the Kokiri Sword does 1, 8 in a jump attack (MM `D_8085D09C`, the two-handed sword's
+  damage while transformed): on every OOT enemy, 4 or 8 of OOT's Kokiri Sword slashes (half the Master Sword's where
+  child Link's sword does nothing), with the slash's effect. Enemies the Kokiri Sword can't hurt, he can't either.
+- **His beam** (3, `DMG_SWORD_BEAM`) only hurts bosses and a few enemies in MM: bosses x2 (Odolwa, Majora), Stalchild
+  x2, Dinolfos and Big Poe x1. So 6 slashes on OOT's bosses (and Big Octo) and Stalchildren, 3 on Lizalfos/Dinolfos
+  and Big Poes. Every other enemy it passes through untouched, no damage and no reaction, as MM's 0 entries with no
+  effect do; it still hits switches and anything that isn't an enemy.
+- Bosses that judge what hit them themselves (Gohma, King Dodongo, Phantom Ganon, Volvagia, Morpha, Twinrova,
+  Ganondorf, Ganon) still see the Biggoron's Sword and a Master Sword spin attack.
