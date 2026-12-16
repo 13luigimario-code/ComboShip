@@ -3818,5 +3818,7 @@ curl played backwards).
   `MAGIC_STATE_CONSUME_GORON_ZORA`). It keeps going until A is let go, the magic runs out, it slows below 12, or it
   turns too sharply; then the spikes go back in. Spiked, it flies on further off ledges (gravity -1) and hits as his
   punch does (OOT's Megaton Hammer swing; MM `DMG_GORON_SPIKES`). A spiked bonk off a wall uncurls him as he comes down.
-- **Not yet:** the red glow while charging (it needs MM's texture animations), MM's spiked-roll camera, the ground
-  pound (B while rolling) and the roll's tracks in soft ground.
+- **The red glow while charging** (MM `grt_01_model` / `grt_02_model`) grows with the charge and fades as the spikes
+  come out. MM's texture animations for it (`AnimatedMat`, which OOT doesn't have) are done by hand: the glow's second
+  texture layer scrolls 2 a frame, the flare's colors switch every frame (red / dark red, orange / red).
+- **Not yet:** MM's spiked-roll camera, the ground pound (B while rolling) and the roll's tracks in soft ground.
