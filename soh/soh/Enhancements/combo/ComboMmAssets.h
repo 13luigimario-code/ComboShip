@@ -39,6 +39,9 @@ static const ALIGN_ASSET(2) char gComboMmDoActionPunchTex[] = COMBO_MM_ASSET("do
 static const ALIGN_ASSET(2) char gComboMmDoActionPoundTex[] = COMBO_MM_ASSET("do_action_static/gDoActionPoundENGTex");
 static const ALIGN_ASSET(2) char gComboMmDoActionDiveTex[] = COMBO_MM_ASSET("do_action_static/gDoActionDiveENGTex");
 static const ALIGN_ASSET(2) char gComboMmDoActionShootTex[] = COMBO_MM_ASSET("do_action_static/gDoActionShootENGTex");
+// ... and Zora Link's A in water (MM: "Surface" on the bottom).
+static const ALIGN_ASSET(2) char gComboMmDoActionSurfaceTex[] =
+    COMBO_MM_ASSET("do_action_static/gDoActionSurfaceENGTex");
 static const ALIGN_ASSET(2) char gComboMmIconFierceDeitySwordTex[] =
     COMBO_MM_ASSET("icon_item_static_yar/gItemIconFierceDeitySwordTex");
 

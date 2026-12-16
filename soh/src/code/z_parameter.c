@@ -2785,6 +2785,14 @@ void func_80086D5C(s32* buf, u16 size) {
 
 void Interface_LoadActionLabel(InterfaceContext* interfaceCtx, u16 action, s16 loadOffset) {
     static void* sDoActionTextures[] = { gAttackDoActionENGTex, gCheckDoActionENGTex };
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): MM's labels for a transformed Link (English only in MM).
+    if (action == COMBO_DO_ACTION_MM_SURFACE) {
+        interfaceCtx->doActionSegment[loadOffset] = (char*)gComboMmDoActionSurfaceTex;
+        gSegments[7] = interfaceCtx->doActionSegment[loadOffset];
+        return;
+    }
+#endif
     if (action >= DO_ACTION_MAX) {
         action = DO_ACTION_NONE;
     }
@@ -5141,10 +5149,10 @@ static ComboBDisplay Combo_Interface_FormB(PlayState* play, Player* player, cons
             *tex = Combo_Player_IsGoronRolling(player) ? gComboMmDoActionPoundTex : gComboMmDoActionPunchTex;
             return COMBO_B_LABEL;
         case COMBO_FORM_ZORA:
-            *tex =
-                ((player->stateFlags1 & PLAYER_STATE1_IN_WATER) && !(player->actor.bgCheckFlags & BGCHECKFLAG_GROUND))
-                    ? gComboMmDoActionDiveTex
-                    : gComboMmDoActionPunchTex;
+            *tex = ((player->stateFlags1 & PLAYER_STATE1_IN_WATER) &&
+                    !(player->actor.bgCheckFlags & BGCHECKFLAG_GROUND) && !Combo_Player_IsZoraDiving(player))
+                       ? gComboMmDoActionDiveTex
+                       : gComboMmDoActionPunchTex;
             return COMBO_B_LABEL;
         case COMBO_FORM_DEKU:
             if (!gSaveContext.isMagicAcquired) {

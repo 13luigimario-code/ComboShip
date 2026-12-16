@@ -3995,3 +3995,17 @@ Zora Link guards with his fins on R, as in MM, where he guards as human Link doe
   transformed; it's back when he's human again. So Zora Link's guard is never the Deku Shield (no burning) or the Mirror
   Shield (no reflected light). Before, a shield on Link's back also covered Deku and Goron Link from behind.
 
+## Transformation masks in Ocarina of Time: Zora Link's dive (2026-12-16)
+
+- **Breathing:** Zora Link doesn't run out of air under water (MM `func_8083BB4C` keeps his underwater timer at 0),
+  and never gets the "Zora Tunic" warning.
+- **Diving:** swimming, B ("Dive") takes him down, as in MM (`func_8083A04C`, `PLAYER_BOOTS_ZORA_UNDERWATER`). He
+  sinks and walks on the bottom, where he can punch, guard and throw his fins. A ("Surface", MM's label) brings him back
+  up; he also stops diving once out of the water.
+- **How:** his dive is OOT's Iron Boots state on him without the boots equipped. OOT's own boot changes in water do the
+  sinking, landing and rising, with MM's movement values for his dive (MM's in-water row: gravity -140). So what reacts
+  to the Iron Boots reacts to his dive too (the Water Temple's whirlpools, the Shadow Temple's fans), as a heavy Zora
+  on the bottom. A form change puts back the equipped boots.
+- **Not yet:** on the surface, A is still OOT's short dive; MM's fast swim replaces it next. The electric barrier (R)
+  comes after.
+
