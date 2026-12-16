@@ -4091,3 +4091,20 @@ Ganon) still treat them as those three.
 - **Walls:** swimming fast head-on into a wall (or a tree, or a big crate), he bonks off it as MM's does
   (`func_80840A30` in `Player_Action_56`): a quake, a rumble and the thud, then he drifts back at a fifth of his speed
   (`link_swimer_swim_hit`, MM `Player_Action_61`) into the swim's idle.
+
+## Transformation masks in Ocarina of Time: Deku and Goron Link, MM rules missed (2026-12-16)
+
+A pass over MM's player code for everything it does differently for Deku and Goron Link found these still missing:
+
+- **Deku Link doesn't press floor switches.** He's too light: MM's `Player_Init` withholds
+  `ACTOR_FLAG_CAN_PRESS_SWITCHES` from him, the same flag OOT's floor switches (`Obj_Switch`, Jabu-Jabu's) check.
+  Switches that only look for Link standing on them (platforms, Fire Temple pillars) still react.
+- **Deku Link lifts nothing:** pots, bushes, rocks, bombs, Cuccos (MM `func_8083798C` / `Player_ActionHandler_2`). No
+  "Grab" label for them either. Chests and items held up are unchanged.
+- **Goron Link never catches a ledge in the air** (jumping or falling against one), nor Deku Link once he has used his
+  five water hops (MM `Player_Action_25`). Walking off ledges was already handled.
+- **Only human Link rides Epona** (MM `Player_ActionHandler_3`): a transformed Link gets no "Climb" label by her and A
+  doesn't mount. MM shows a message about it, which OOT doesn't have, so nothing happens.
+- **Deku Link drinks with his own animations** (MM `Player_Action_67`): `pn_drinkstart`, `pn_drink` while it takes
+  effect, and `pn_drinkend`, which pauses on its fifth frame for a puff in front of his mouth (MM `func_808530E0`) while
+  his head squashes (MM `D_801C03E0`).

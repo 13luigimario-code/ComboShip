@@ -1963,7 +1963,7 @@ s32 Player_OverrideLimbDrawGameplayCommon(PlayState* play, s32 limbIndex, Gfx** 
             // leaves where he faces; during the blow, his head squashes (D_801C03C0). Only the head: the matrix is
             // pushed here and popped at the end of its post-limb draw (MM func_80125340 / func_8012536C).
             EnArrow* comboBubble = Combo_Player_HeldDekuBubble(this);
-            if ((comboBubble != NULL) || Combo_Player_IsDekuBlowing(this)) {
+            if ((comboBubble != NULL) || Combo_Player_IsDekuBlowing(this) || Combo_Player_IsDekuDrinkEnd(this)) {
                 static const ComboScaleKey sBlowKeys[] = {
                     { 0, { 200, 100, 110 } },
                     { 2, { 90, 100, 100 } },
@@ -1982,6 +1982,13 @@ s32 Player_OverrideLimbDrawGameplayCommon(PlayState* play, s32 limbIndex, Gfx** 
                     headScale.y = 1.0f - (comboBubble->comboBubbleSize * 0.01f);
                     headScale.z = 1.0f - (comboBubble->comboBubbleSize * 0.04f);
                     rot->z = (s16)(comboBubble->comboBubbleSize * 320.0f);
+                } else if (Combo_Player_IsDekuDrinkEnd(this)) {
+                    static const ComboScaleKey sDrinkKeys[] = {
+                        { 0, { 100, 100, 110 } }, { 2, { 60, 100, 80 } },    { 3, { 130, 105, 110 } },
+                        { 7, { 130, 105, 110 } }, { 10, { 100, 100, 100 } }, { 19, { 100, 100, 100 } },
+                    }; // MM D_801C03E0
+
+                    Combo_ScaleFromKeys(sDrinkKeys, ARRAY_COUNT(sDrinkKeys), this->skelAnime.curFrame, &headScale);
                 } else {
                     Combo_ScaleFromKeys(sBlowKeys, ARRAY_COUNT(sBlowKeys), this->upperSkelAnime.curFrame, &headScale);
                 }

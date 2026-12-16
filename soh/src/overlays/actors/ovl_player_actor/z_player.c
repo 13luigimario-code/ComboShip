@@ -73,6 +73,13 @@ static const ALIGN_ASSET(2) char sComboGetItemAnims[2][2][72] = {
 // ComboShip (transformation masks): Deku Link's guard (MM's Deku R: pn_gurd and a hard cylinder in place of a shield).
 static ColliderCylinder sComboDekuGuardCylinder;
 static const ALIGN_ASSET(2) char sComboDekuGuardAnim[] = "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pn_gurd";
+// ComboShip (transformation masks): Deku Link drinks from a bottle with his own animations (MM Player_Action_67):
+// pn_drinkstart, pn_drink while it takes effect, pn_drinkend (which ends in a puff).
+static const ALIGN_ASSET(2) char sComboDekuDrinkAnims[3][64] = {
+    "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pn_drinkstart",
+    "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pn_drink",
+    "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pn_drinkend",
+};
 // ComboShip (transformation masks): Goron Link's punches (MM sMeleeAttackAnimInfo: each punch, its end, and its end
 // while locked on).
 #define COMBO_MM_SE_IT_GORON_PUNCH_SWING 0x1857
@@ -6730,7 +6737,14 @@ s32 Player_ActionHandler_13(Player* this, PlayState* play) {
                         Player_SetTurnAroundCamera(play, (sp2C == 1) ? CAM_ITEM_TYPE_1 : CAM_ITEM_TYPE_5);
                     } else {
                         Player_SetupActionPreserveItemAction(play, this, Player_Action_8084EAC0, 0);
+#ifdef COMBO_BUILD
+                        Player_AnimChangeOnceMorphAdjusted(
+                            play, this,
+                            Combo_IsDeku(this) ? (LinkAnimationHeader*)sComboDekuDrinkAnims[0]
+                                               : (LinkAnimationHeader*)gPlayerAnim_link_bottle_drink_demo_start);
+#else
                         Player_AnimChangeOnceMorphAdjusted(play, this, &gPlayerAnim_link_bottle_drink_demo_start);
+#endif
                         Player_SetTurnAroundCamera(play, CAM_ITEM_TYPE_2);
                     }
                 } else {
@@ -7720,6 +7734,24 @@ static s32 Combo_Deku_IsSpinAnim(Player* this) {
     return this->skelAnime.animation == (void*)sComboDekuSpinAnim;
 }
 
+// MM func_808530E0: Deku Link's puff after drinking, in front of his mouth.
+static void Combo_Player_DekuDrinkPuff(PlayState* play, Player* this) {
+    static Color_RGBA8 sWhite = { 255, 255, 255, 255 };
+    f32 sin = Math_SinS(this->actor.shape.rot.y);
+    f32 cos = Math_CosS(this->actor.shape.rot.y);
+    Vec3f pos = { this->actor.world.pos.x + (19.0f * sin), this->actor.world.pos.y + 24.0f,
+                  this->actor.world.pos.z + (19.0f * cos) };
+    Vec3f velocity = { 2.0f * sin, 0.0f, 2.0f * cos };
+    Vec3f accel = { -0.2f * sin, 0.0f, -0.2f * cos };
+
+    EffectSsDust_Spawn(play, 0, &pos, &velocity, &accel, &sWhite, &sWhite, 40, 10, 10, 0);
+}
+
+// z_player_lib.c: Deku Link's pn_drinkend is playing (his head squashes, MM D_801C03E0).
+int Combo_Player_IsDekuDrinkEnd(Player* this) {
+    return Combo_IsDeku(this) && (this->skelAnime.animation == (void*)sComboDekuDrinkAnims[2]);
+}
+
 int Combo_Player_IsDekuBlowing(Player* this) {
     return Combo_IsDeku(this) && (this->upperSkelAnime.animation == (void*)sComboDekuBlowAnim);
 }
@@ -8251,6 +8283,12 @@ s32 Player_ActionHandler_3(Player* this, PlayState* play) {
     f32 sp34;
     s32 temp;
 
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): only human Link rides Epona (MM Player_ActionHandler_3).
+    if (Combo_Transform_IsTransformed(this)) {
+        return 0;
+    }
+#endif
     if ((rideActor != NULL) && CHECK_BTN_ALL(sControlInput->press.button, BTN_A)) {
         sp38 = Math_CosS(rideActor->actor.shape.rot.y);
         sp34 = Math_SinS(rideActor->actor.shape.rot.y);
@@ -8516,7 +8554,12 @@ s32 Player_ActionHandler_2(Player* this, PlayState* play) {
                 return 1;
             }
 
+#ifdef COMBO_BUILD
+            // ComboShip (transformation masks): Deku Link lifts nothing (MM func_8083798C / Player_ActionHandler_2).
+            if (((this->heldActor == NULL) || Player_HoldsHookshot(this)) && !Combo_IsDeku(this)) {
+#else
             if ((this->heldActor == NULL) || Player_HoldsHookshot(this)) {
+#endif
                 if (GameInteractor_Should(VB_SHOW_MASTER_SWORD_TO_PLACE_IN_PEDESTAL,
                                           (interactedActor->id == ACTOR_BG_TOKI_SWD) && LINK_IS_ADULT)) {
                     s32 sp24 = this->itemAction;
@@ -11322,6 +11365,11 @@ void Player_Action_8084411C(Player* this, PlayState* play) {
                         (this->actor.bgCheckFlags & BGCHECKFLAG_PLAYER_WALL_INTERACT) &&
                         !(this->stateFlags2 & PLAYER_STATE2_HOPPING) &&
                         !(this->stateFlags1 & (PLAYER_STATE1_CARRYING_ACTOR | PLAYER_STATE1_IN_WATER)) &&
+#ifdef COMBO_BUILD
+                        // ComboShip (transformation masks): in the air, Goron Link never catches a ledge, nor Deku
+                        // Link out of hops (MM Player_Action_25).
+                        !Combo_IsGoron(this) && !(Combo_IsDeku(this) && (sComboDekuHops == 0)) &&
+#endif
                         (this->linearVelocity > 0.0f)) {
                         if ((this->yDistToLedge >= 150.0f) &&
                             (this->controlStickDirections[this->controlStickDataIndex] == 0)) {
@@ -14412,6 +14460,9 @@ void Player_UpdateInterface(PlayState* play, Player* this) {
                     doAction = DO_ACTION_OPEN;
                 } else if ((!(this->stateFlags1 & PLAYER_STATE1_CARRYING_ACTOR) || (heldActor == NULL)) &&
                            (interactRangeActor != NULL) &&
+#ifdef COMBO_BUILD
+                           !(Combo_IsDeku(this) && (this->getItemId == GI_NONE)) && // ComboShip: he lifts nothing
+#endif
                            ((!sp1C && (this->getItemId == GI_NONE)) ||
                             (this->getItemId < 0 && !(this->stateFlags1 & PLAYER_STATE1_IN_WATER)))) {
                     if (this->getItemId < 0) {
@@ -14424,7 +14475,11 @@ void Player_UpdateInterface(PlayState* play, Player* this) {
                 } else if (!sp1C && (this->stateFlags2 & PLAYER_STATE2_DO_ACTION_GRAB)) {
                     doAction = DO_ACTION_GRAB;
                 } else if ((this->stateFlags2 & PLAYER_STATE2_DO_ACTION_CLIMB) ||
-                           (!(this->stateFlags1 & PLAYER_STATE1_ON_HORSE) && (this->rideActor != NULL))) {
+                           (!(this->stateFlags1 & PLAYER_STATE1_ON_HORSE) && (this->rideActor != NULL)
+#ifdef COMBO_BUILD
+                            && !Combo_Transform_IsTransformed(this) // ComboShip: only human Link rides Epona
+#endif
+                            )) {
                     doAction = DO_ACTION_CLIMB;
                 } else if ((this->stateFlags1 & PLAYER_STATE1_ON_HORSE) &&
                            !EN_HORSE_CHECK_4((EnHorse*)this->rideActor) &&
@@ -15260,6 +15315,13 @@ void Player_UpdateCommon(Player* this, PlayState* play, Input* input) {
     sControlInput = input;
 #ifdef COMBO_BUILD
     Combo_Player_ZoraDive(play, this);
+    // ComboShip (transformation masks): Deku Link is too light to press floor switches (MM Player_Init: no
+    // ACTOR_FLAG_CAN_PRESS_SWITCHES for him).
+    if (Combo_IsDeku(this)) {
+        this->actor.flags &= ~ACTOR_FLAG_CAN_PRESS_SWITCHES;
+    } else {
+        this->actor.flags |= ACTOR_FLAG_CAN_PRESS_SWITCHES;
+    }
 #endif
 
     if (this->unk_A86 < 0) {
@@ -18314,16 +18376,45 @@ void Player_Action_8084EAC0(Player* this, PlayState* play) {
                 }
             }
 
+#ifdef COMBO_BUILD
+            Player_AnimPlayLoopAdjusted(play, this,
+                                        Combo_IsDeku(this)
+                                            ? (LinkAnimationHeader*)sComboDekuDrinkAnims[1]
+                                            : (LinkAnimationHeader*)gPlayerAnim_link_bottle_drink_demo_wait);
+#else
             Player_AnimPlayLoopAdjusted(play, this, &gPlayerAnim_link_bottle_drink_demo_wait);
+#endif
             this->av2.actionVar2 = 1;
+#ifdef COMBO_BUILD
+        } else if (this->av2.actionVar2 < 0) {
+            // ComboShip: Deku Link's pn_drinkend holds its fifth frame (6 frames, a puff on the first), then plays on.
+            this->av2.actionVar2++;
+            if (this->av2.actionVar2 == 0) {
+                this->av2.actionVar2 = 3;
+                this->skelAnime.endFrame = Animation_GetLastFrame(this->skelAnime.animation);
+            } else if (this->av2.actionVar2 == -6) {
+                Combo_Player_DekuDrinkPuff(play, this);
+            }
+#endif
         } else {
             func_8083C0E8(this, play);
             func_8005B1A4(Play_GetCamera(play, 0));
         }
     } else if (this->av2.actionVar2 == 1) {
         if ((gSaveContext.healthAccumulator == 0) && (gSaveContext.magicState != MAGIC_STATE_FILL)) {
+#ifdef COMBO_BUILD
+            if (Combo_IsDeku(this)) { // MM: pn_drinkend to its fifth frame first
+                LinkAnimation_Change(play, &this->skelAnime, (LinkAnimationHeader*)sComboDekuDrinkAnims[2],
+                                     PLAYER_ANIM_ADJUSTED_SPEED, 0.0f, 5.0f, ANIMMODE_ONCE, -6.0f);
+                this->av2.actionVar2 = -7;
+            } else {
+                Player_AnimChangeOnceMorphAdjusted(play, this, &gPlayerAnim_link_bottle_drink_demo_end);
+                this->av2.actionVar2 = 2;
+            }
+#else
             Player_AnimChangeOnceMorphAdjusted(play, this, &gPlayerAnim_link_bottle_drink_demo_end);
             this->av2.actionVar2 = 2;
+#endif
             Player_UpdateBottleHeld(play, this, ITEM_BOTTLE, PLAYER_IA_BOTTLE);
         }
         Player_PlayVoiceSfx(this, NA_SE_VO_LI_DRINK - SFX_FLAG);
