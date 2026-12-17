@@ -2131,7 +2131,14 @@ void Player_ApplyAnimMovementScaledByAge(Player* this, s32 movementFlags) {
     SkelAnime_UpdateTranslation(&this->skelAnime, &diff, this->actor.shape.rot.y);
 
     if (movementFlags & 1) {
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): Fierce Deity Link plays OOT's animations, made at adult Link's size, but
+        // MM moves him by its own, made at child Link's (OOT's 0.64 of them), times his 1.5 scale. Unshrunk, each
+        // attack's root motion carried him half again as far as MM's (z-targeted stabs sliding him far).
+        if (!LINK_IS_ADULT || Combo_IsFierceDeity(this)) {
+#else
         if (!LINK_IS_ADULT) {
+#endif
             diff.x *= 0.64f;
             diff.z *= 0.64f;
         }
@@ -5028,8 +5035,12 @@ void func_80837948(PlayState* play, Player* this, s32 arg2) {
         // them (func_80833864: ANIM_FLAG_1 | ANIM_FLAG_ENABLE_MOVEMENT | ANIM_FLAG_NOMOVE): from where the root is,
         // its first frame not moving him. OOT's 0x209 measures the first frame from OOT Link's own root position,
         // which MM's animations don't start from: each attack began with a step forward of that difference.
+        // Fierce Deity Link too: 0x209 scales that start by his 1.5 (ageProperties unk_08) while his root isn't
+        // (Combo_Transform_ScaleRoot leaves it, as MM does), so every slash started off by that difference.
         Player_StartAnimMovement(play, this,
-                                 (Combo_IsGoron(this) || Combo_IsZora(this)) ? (1 | 8 | ANIM_FLAG_NOMOVE) : 0x209);
+                                 (Combo_IsGoron(this) || Combo_IsZora(this) || Combo_IsFierceDeity(this))
+                                     ? (1 | 8 | ANIM_FLAG_NOMOVE)
+                                     : 0x209);
 #else
         Player_StartAnimMovement(play, this, 0x209);
 #endif

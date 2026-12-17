@@ -4347,3 +4347,12 @@ A section of the combined randomizer menu (after Shared Items): items the player
   one fails to generate; the error ends with "Excluded Items took out progression the seed may need: ..." naming the
   excluded progression items.
 - Before Shared Items: excluding a shared item's OOT copy leaves the family with none, so MM keeps its own.
+
+## Transformation masks in Ocarina of Time: Fierce Deity Link's attack movement (2026-12-17)
+
+Fierce Deity Link plays OOT's sword animations, made at adult Link's size, while MM moves him by its own, made at child
+Link's size (OOT's 0.64 of adult), times his 1.5 scale. Unshrunk, an attack's root motion carried him about half again
+as far as in MM: chained z-targeted stabs (with their beams) slid him far forward. `Player_ApplyAnimMovementScaledByAge`
+now shrinks his horizontal root motion by OOT's child factor (0.64) at either age, and his attacks start their root
+motion as Goron and Zora Link's do (MM `func_80833864`: from where the root is), since OOT's age-scaled start (0x209)
+measured from his root scaled by 1.5, which his drawn root isn't. The sword lunge (15) is unchanged, as in MM.
