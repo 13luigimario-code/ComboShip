@@ -12,6 +12,11 @@ on:
   push:
     branches: ['switch/**']
 
+# A new push to the same branch replaces a run still going (a full build takes over an hour).
+concurrency:
+  group: switch-${{ github.ref }}
+  cancel-in-progress: true
+
 defaults:
   run:
     shell: bash
