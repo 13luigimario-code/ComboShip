@@ -532,28 +532,10 @@ void Hint::logHint(oJson& jsonData) {
 const HintText Hint::GetItemHintText(uint8_t slot, bool mysterious) const {
     // RANDOTODO make unreliant on locations, or make Hint accept ItemLocation
     auto ctx = Rando::Context::GetInstance();
-    RandomizerCheck hintedCheck = locations[slot];
-    RandomizerGet targetRG = ctx->GetItemLocation(hintedCheck)->GetPlacedRandomizerGet();
     if (mysterious) {
         return StaticData::hintTextTable[RHT_MYSTERIOUS_ITEM];
-    } else if (targetRG == RG_ICE_TRAP) { // RANDOTODO store in item hint instead of item
-        // item hints read as sentences, so the fake name needs its article like a real item's hint has
-        return HintText(CustomMessage(
-            { ctx->overrides[hintedCheck].GetTrickArticle() + ctx->overrides[hintedCheck].GetTrickName() }));
-#ifdef COMBO_BUILD
-    } else if (targetRG == RG_COMBO_FOREIGN) {
-        // ComboShip: the sentinel's own hint text is "No Hint" — name the real MM item instead.
-        // A foreign trap is hinted under its typo'd disguise name, like OOT's own ice traps.
-        const ComboRando::ForeignItem* fi = OOT_LookupForeignByCheck(hintedCheck);
-        std::string shown = fi == nullptr ? "" : (fi->fakeTrickName.empty() ? fi->displayName : fi->fakeTrickName);
-        if (shown.empty()) { // lookup raced the blob push: "something", never the sentinel's "No Hint"
-            return StaticData::hintTextTable[RHT_MYSTERIOUS_ITEM];
-        }
-        return HintText(CustomMessage(shown, shown, shown));
-#endif
-    } else {
-        return ctx->GetItemLocation(hintedCheck)->GetPlacedItem().GetHint();
     }
+    return ctx->GetItemLocation(locations[slot])->GetPlacedItemHintText();
 }
 
 const HintText Hint::GetAreaHintText(uint8_t slot) const {
@@ -723,7 +705,9 @@ CustomMessage Hint::GetWinconText() {
     auto ctx = Rando::Context::GetInstance();
     CustomMessage winconMessage;
 
-    if (ctx->GetOption(RSK_WINCON).Is(RO_WINCON_ANYWHERE)) {
+    if (ctx->GetOption(RSK_WINCON).Is(RO_WINCON_DEFEAT_GANON)) {
+        return StaticData::hintTextTable[RHT_WINCON_DEFEAT_GANON_HINT].GetHintMessage();
+    } else if (ctx->GetOption(RSK_WINCON).Is(RO_WINCON_ANYWHERE)) {
         return StaticData::hintTextTable[RHT_WINCON_ANYWHERE_HINT].GetHintMessage();
     } else if (ctx->GetOption(RSK_WINCON).Is(RO_WINCON_STONES)) {
         winconMessage = StaticData::hintTextTable[RHT_WINCON_STONES_HINT].GetHintMessage();

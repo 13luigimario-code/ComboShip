@@ -143,7 +143,7 @@ void BuildSkulltulaPeopleMessage(uint16_t* textId, bool* loadFromMessageTable) {
     } else {
         return;
     }
-    Rando::Item& item = Rando::StaticData::RetrieveItem(RAND_GET_ITEM_LOC(rc)->GetPlacedRandomizerGet());
+    Rando::ItemLocation* itemLoc = RAND_GET_ITEM_LOC(rc);
     CustomMessage msg = CustomMessage("Yeaaarrgh! I'm cursed!!^Please save me by destroying %y[[d]] Spiders of the "
                                       "Curse%w and I will give you [[color]][[1]]%w!",
                                       /*german*/
@@ -153,22 +153,8 @@ void BuildSkulltulaPeopleMessage(uint16_t* textId, bool* loadFromMessageTable) {
                                       "Yeaaarrgh! Je suis maudit!^Détruit encore %y[[d]] Araignées de la Malédiction%w "
                                       "et j'aurai quelque chose à te donner! [[color]]([[1]])%w");
     msg.InsertNumber(count);
-    msg.Replace("[[color]]", item.GetColor());
-    CustomMessage hintName = item.GetHint().GetHintMessage();
-#ifdef COMBO_BUILD
-    // ComboShip: this reward was cross-placed into MM; show the real item instead of the sentinel's.
-    if (RAND_GET_ITEM_LOC(rc)->GetPlacedRandomizerGet() == RG_COMBO_FOREIGN) {
-        const ComboRando::ForeignItem* fi =
-            OOT_LookupForeign(gSaveContext.fileNum, Rando::StaticData::GetLocation(rc)->GetName());
-        // A foreign trap is hinted under its typo'd disguise name, like OOT's own ice traps.
-        if (fi != nullptr && !fi->fakeTrickName.empty()) {
-            hintName = CustomMessage(fi->fakeTrickName);
-        } else if (fi != nullptr && !fi->displayName.empty()) {
-            hintName = CustomMessage(fi->displayName);
-        }
-    }
-#endif
-    msg.InsertNames({ hintName });
+    msg.Replace("[[color]]", itemLoc->GetPlacedItemColor());
+    msg.InsertNames({ itemLoc->GetPlacedItemHintText().GetHintMessage() });
     msg.AutoFormat();
     msg.LoadIntoFont();
     *loadFromMessageTable = false;
@@ -183,24 +169,9 @@ void Build100SkullsHintMessage(uint16_t* textId, bool* loadFromMessageTable) {
                                       /*french*/
                                       "Yeaaarrgh! Je suis maudit!^Détruit encore %y100 Araignées de la Malédiction%w "
                                       "et j'aurai quelque chose à te donner! [[color]]([[1]])%w");
-    Rando::Item& item =
-        Rando::StaticData::RetrieveItem(RAND_GET_ITEM_LOC(RC_KAK_100_GOLD_SKULLTULA_REWARD)->GetPlacedRandomizerGet());
-    msg.Replace("[[color]]", item.GetColor());
-    CustomMessage hintName = item.GetHint().GetHintMessage();
-#ifdef COMBO_BUILD
-    // ComboShip: this reward was cross-placed into MM; show the real item instead of the sentinel's.
-    if (RAND_GET_ITEM_LOC(RC_KAK_100_GOLD_SKULLTULA_REWARD)->GetPlacedRandomizerGet() == RG_COMBO_FOREIGN) {
-        const ComboRando::ForeignItem* fi = OOT_LookupForeign(
-            gSaveContext.fileNum, Rando::StaticData::GetLocation(RC_KAK_100_GOLD_SKULLTULA_REWARD)->GetName());
-        // A foreign trap is hinted under its typo'd disguise name, like OOT's own ice traps.
-        if (fi != nullptr && !fi->fakeTrickName.empty()) {
-            hintName = CustomMessage(fi->fakeTrickName);
-        } else if (fi != nullptr && !fi->displayName.empty()) {
-            hintName = CustomMessage(fi->displayName);
-        }
-    }
-#endif
-    msg.InsertNames({ hintName });
+    Rando::ItemLocation* itemLoc = RAND_GET_ITEM_LOC(RC_KAK_100_GOLD_SKULLTULA_REWARD);
+    msg.Replace("[[color]]", itemLoc->GetPlacedItemColor());
+    msg.InsertNames({ itemLoc->GetPlacedItemHintText().GetHintMessage() });
     msg.AutoFormat();
     msg.LoadIntoFont();
     *loadFromMessageTable = false;
