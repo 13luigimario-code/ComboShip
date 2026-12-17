@@ -673,7 +673,9 @@ else()
     target_link_libraries(${PROJECT_NAME} PRIVATE "${ADDITIONAL_LIBRARY_DEPENDENCIES}")
 endif()
 
-if(CMAKE_SYSTEM_NAME MATCHES "NintendoSwitch")
+# ComboShip: 2ship is a library of the ComboShip launcher, not a program of its own, so it gets no .nro: the Switch
+# .nro is ComboShip's (combo/CMakeLists.txt). Upstream's 2s2h.nro rules are kept, off.
+if(CMAKE_SYSTEM_NAME MATCHES "NintendoSwitch" AND FALSE)
 
 nx_generate_nacp(2s2h.nacp
    NAME "2s2h of Harkinian"
