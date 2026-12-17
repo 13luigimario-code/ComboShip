@@ -4249,3 +4249,23 @@ Two more abilities in the forms' own logic pass (stage 6b):
 
 The forms are tried in turn: Zora Link, then Deku Link. A location's own check is known to the pass
 (`Logic::ComboFormCheck`), for exceptions like these.
+
+## Transformation masks in Ocarina of Time, stage 6d: logic, the forms' fighting (2026-12-17)
+
+The forms fight in their own logic pass (stages 6b and 6c), at either age, as the weapons their hits are in-game:
+
+- **Goron Link's punch and ground pound** count as the Megaton Hammer (`CanUse(RG_MEGATON_HAMMER)`): they carry its
+  swing's and jump attack's damage flags, so they break bronze boulders, brown rocks and big crates, flatten rusty
+  switches and the Fire Temple's hammer steps, and hit Volvagia.
+- **Zora Link's punches and jump kick** count as the Kokiri Sword (`CanUse(RG_KOKIRI_SWORD)`): they hit as its slash
+  and jump attack (enemies, grass, pots, switches).
+- **Fierce Deity Link's sword** counts as the Biggoron's Sword (`CanUse(RG_BIGGORON_SWORD)`), its item action
+  in-game. He is tried only where the Fierce Deity's Mask works: anywhere, or, with the "Boss Rooms" setting, in a
+  boss's room (`CanUse(RG_COMBO_MASK_FIERCE_DEITY)` checks the region's scene).
+- Deku Link's spin, short and weak, isn't counted.
+
+Enemies MM's damage tables leave a form unable to hurt don't count as killed by it: an armored Iron Knuckle and a
+Beamos for Zora Link; a Shell Blade, a Beamos and a Bari (its jelly bounces his punch) for Goron Link.
+
+OOT's tricks are Link's (jump slashes, item extension, hover boosts): in the forms' pass, every trick is off. The forms
+are tried in turn: Zora, Deku, Goron, then Fierce Deity Link.

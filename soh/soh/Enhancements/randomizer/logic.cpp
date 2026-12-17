@@ -835,6 +835,30 @@ bool Logic::CanUse(RandomizerGet itemName) {
         case RG_COMBO_MASK_GORON:
         case RG_COMBO_MASK_ZORA:
             return true;
+        // The Fierce Deity's Mask: per RSK_COMBO_FIERCE_DEITY_WHERE, anywhere or in a boss's room only (in-game he
+        // turns back on leaving one).
+        case RG_COMBO_MASK_FIERCE_DEITY:
+            if (ctx->GetOption(RSK_COMBO_FIERCE_DEITY_WHERE).Is(RO_COMBO_FIERCE_DEITY_ANYWHERE)) {
+                return true;
+            }
+            if (CurrentRegionKey == RR_NONE) {
+                return false;
+            }
+            switch (RegionTable(CurrentRegionKey)->scene) {
+                case SCENE_DEKU_TREE_BOSS:
+                case SCENE_DODONGOS_CAVERN_BOSS:
+                case SCENE_JABU_JABU_BOSS:
+                case SCENE_FOREST_TEMPLE_BOSS:
+                case SCENE_FIRE_TEMPLE_BOSS:
+                case SCENE_WATER_TEMPLE_BOSS:
+                case SCENE_SPIRIT_TEMPLE_BOSS:
+                case SCENE_SHADOW_TEMPLE_BOSS:
+                case SCENE_GANONDORF_BOSS:
+                case SCENE_GANON_BOSS:
+                    return true;
+                default:
+                    return false;
+            }
 #endif
 
         default:
@@ -963,6 +987,16 @@ bool Logic::CanDoGlitch(GlitchType glitch) {
 bool Logic::CanKillEnemy(RandomizerEnemy enemy, EnemyDistance distance, bool wallOrFloor, uint8_t quantity, bool timer,
                          bool inWater) {
     bool killed = false;
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): as a form (ComboEvalWithForms), the enemies MM's damage tables leave its
+    // attacks unable to hurt: an armored Iron Knuckle (Zora Link), a Shell Blade (Goron Link), a Beamos (both); a
+    // Bari's jelly bounces Goron Link's punch.
+    if (((ComboFormMask == RG_COMBO_MASK_ZORA) && ((enemy == RE_IRON_KNUCKLE) || (enemy == RE_BEAMOS))) ||
+        ((ComboFormMask == RG_COMBO_MASK_GORON) &&
+         ((enemy == RE_SHELL_BLADE) || (enemy == RE_BEAMOS) || (enemy == RE_BARI)))) {
+        return false;
+    }
+#endif
     switch (enemy) {
         case RE_GERUDO_GUARD:
         case RE_BREAK_ROOM_GUARD:
@@ -3467,7 +3501,8 @@ void Logic::Reset(bool resetSaveContext /*= true*/) {
 // ComboShip (transformation masks): see logic.h. A condition that passes as human Link is never evaluated again.
 bool Logic::ComboEvalWithForms(bool (*condition)()) {
     // The forms a condition is tried as, in order (their masks).
-    static const RandomizerGet sForms[] = { RG_COMBO_MASK_ZORA, RG_COMBO_MASK_DEKU };
+    static const RandomizerGet sForms[] = { RG_COMBO_MASK_ZORA, RG_COMBO_MASK_DEKU, RG_COMBO_MASK_GORON,
+                                            RG_COMBO_MASK_FIERCE_DEITY };
 
     if (condition()) {
         return true;
@@ -3493,7 +3528,7 @@ bool Logic::ComboEvalWithForms(bool (*condition)()) {
 
 // What a form can use, evaluated as it (ComboEvalWithForms): its own abilities, and the few things every form does
 // as Link does (play its instrument for the ocarina's songs, use bottles, change masks). Nothing else of Link's: no
-// swords, shields, tools, boots or spells. No form crawls; Zora Link climbs as Link does.
+// swords, shields, tools, boots or spells. No form crawls; Zora and Fierce Deity Link climb as Link does.
 bool Logic::ComboFormCanUse(RandomizerGet itemName) {
     const RandomizerGet form = ComboFormMask;
     bool human;
@@ -3511,6 +3546,17 @@ bool Logic::ComboFormCanUse(RandomizerGet itemName) {
             return (form == RG_COMBO_MASK_ZORA) && (ComboFormCheck != RC_ZR_NEAR_OPEN_GROTTO_FREESTANDING_POH) &&
                    (ComboFormCheck != RC_ZR_NEAR_DOMAIN_FREESTANDING_POH) &&
                    ((CurrentRegionKey == RR_NONE) || (RegionTable(CurrentRegionKey)->scene != SCENE_JABU_JABU));
+        // Their fighting, as the weapons their hits are in-game (the forms' damage, MM's, is per enemy: see
+        // CanKillEnemy for the enemies one can't hurt). Goron Link's punch and pound hit as the Megaton Hammer's
+        // swing and jump attack (boulders, rusty switches, Volvagia); Zora Link's punches and jump kick as the Kokiri
+        // Sword's slash and jump attack; Fierce Deity Link's sword is the Biggoron's Sword's item action. At either
+        // age. Deku Link's spin, short and weak, isn't counted.
+        case RG_MEGATON_HAMMER:
+            return form == RG_COMBO_MASK_GORON;
+        case RG_KOKIRI_SWORD:
+            return form == RG_COMBO_MASK_ZORA;
+        case RG_BIGGORON_SWORD:
+            return form == RG_COMBO_MASK_FIERCE_DEITY;
         // Deku Link's bubble: the Slingshot seed's hits (eye and crystal switches, Skulltulas, stuns) at either age,
         // for magic instead of seeds. Not the Lost Woods target (a Slingshot game's prize).
         case RG_FAIRY_SLINGSHOT:
@@ -3547,7 +3593,7 @@ bool Logic::ComboFormCanUse(RandomizerGet itemName) {
         case RG_COMBO_MASK_DEKU:
         case RG_COMBO_MASK_GORON:
         case RG_COMBO_MASK_ZORA:
-            if ((itemName == RG_CLIMB) && (form != RG_COMBO_MASK_ZORA)) {
+            if ((itemName == RG_CLIMB) && (form != RG_COMBO_MASK_ZORA) && (form != RG_COMBO_MASK_FIERCE_DEITY)) {
                 return false;
             }
             ComboFormMask = RG_NONE;

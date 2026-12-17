@@ -561,6 +561,15 @@ OptionValue& Context::GetOption(const RandomizerSettingKey key) {
 }
 
 OptionValue& Context::GetTrickOption(const RandomizerTrick key) {
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): OOT's tricks are Link's (a jump slash, an item's extension, a hover boost):
+    // while logic evaluates a condition as a form (Logic::ComboEvalWithForms), they're off.
+    if ((mLogic != nullptr) && (mLogic->ComboFormMask != RG_NONE)) {
+        static OptionValue sOff;
+        sOff.Set(0);
+        return sOff;
+    }
+#endif
     return mTrickOptions[key];
 }
 
