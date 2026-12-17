@@ -17,6 +17,7 @@
 #include "rando/ComboGames.h"       // Games (OoT only / MM only / Combo)
 #include "rando/CrossShuffle.h"     // Cross-game shuffles
 #include "rando/CombinedRewards.h"  // Combined dungeon rewards
+#include "rando/ExcludedItems.h"    // Excluded Items
 #include <imgui.h>
 #include <libultraship/libultraship.h>         // CVar bridge (CVarGet/Set* incl. color) + color.h (Color_RGBA8)
 #include <ship/window/gui/IconsFontAwesome4.h> // ICON_FA_* for the header action buttons
@@ -1267,6 +1268,154 @@ void DrawComboPlandoPanel() {
     ImGui::EndChild();
 }
 
+// Excluded Items (rando/ExcludedItems.h): the picker's list is the pool items of both games' dumps under the current
+// settings, built on demand (a dump generates the pools, as the plandomizer's Load does).
+struct ExcludePickItem {
+    std::string name; // the pool item's name, as the dump and the CVar have it
+    ComboRando::GameId game;
+    bool advancement;
+};
+struct ExcludePickerState {
+    bool loaded = false;
+    std::vector<ExcludePickItem> items;
+    char filter[96] = {};
+    std::string status;
+};
+ExcludePickerState sExcludePicker;
+
+void ExcludePickerLoad() {
+    sExcludePicker.items.clear();
+    sExcludePicker.loaded = false;
+    auto add = [&](FnDump dump, ComboRando::GameId g) {
+        if (!dump)
+            return;
+        try {
+            std::unordered_set<std::string> seen;
+            for (const auto& it : nlohmann::json::parse(dump()).value("pool", nlohmann::json::array())) {
+                std::string n = it.value("name", std::string{});
+                if (n.empty() || it.value("dungeonReward", false) || !seen.insert(n).second)
+                    continue;
+                sExcludePicker.items.push_back({ n, g, it.value("advancement", true) });
+            }
+        } catch (...) {}
+    };
+    add(sSohDump, ComboRando::GAME_OOT);
+    add(sMmDump, ComboRando::GAME_MM);
+    std::sort(sExcludePicker.items.begin(), sExcludePicker.items.end(), [](const auto& a, const auto& b) {
+        return (a.game != b.game) ? (a.game == ComboRando::GAME_OOT) : (a.name < b.name);
+    });
+    sExcludePicker.loaded = !sExcludePicker.items.empty();
+    sExcludePicker.status = sExcludePicker.loaded ? "" : "Couldn't read the item pools.";
+}
+
+void DrawExcludedItems(const ImVec4& theme) {
+    using namespace ComboRando;
+    ResolvePlandoSyms();
+    std::vector<std::string> lists[2] = { ExcludedItemsParse(CVarGetString(kExcludedItemsOotCVar, "[]")),
+                                          ExcludedItemsParse(CVarGetString(kExcludedItemsMmCVar, "[]")) };
+    const char* cvars[2] = { kExcludedItemsOotCVar, kExcludedItemsMmCVar };
+    auto save = [&](int g) { CVarSetString(cvars[g], ExcludedItemsSerialize(lists[g]).c_str()); };
+
+    const bool onFileSelect = sIsOnFileSelect && sIsOnFileSelect();
+    ImGui::BeginDisabled(!onFileSelect);
+    ComboMenu_PushButton(theme);
+    if (ImGui::Button("Add Items...")) {
+        if (!sExcludePicker.loaded)
+            ExcludePickerLoad();
+        sExcludePicker.filter[0] = '\0';
+        if (sExcludePicker.loaded)
+            ImGui::OpenPopup("##excludepicker");
+    }
+    ComboMenu_PopButton();
+    ImGui::EndDisabled();
+    if (!onFileSelect) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("(available on the file-select screen)");
+    }
+    const size_t total = lists[0].size() + lists[1].size();
+    if (total > 0) {
+        ImGui::SameLine();
+        ComboMenu_PushButton(theme);
+        if (ImGui::Button("Clear All")) {
+            for (int g = 0; g < 2; ++g) {
+                lists[g].clear();
+                save(g);
+            }
+        }
+        ComboMenu_PopButton();
+    }
+    if (!sExcludePicker.status.empty())
+        ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "%s", sExcludePicker.status.c_str());
+
+    if (ImGui::BeginPopup("##excludepicker")) {
+        ImGui::SetNextItemWidth(320.0f);
+        ComboMenu_PushInput(theme);
+        ImGui::InputTextWithHint("##excludefilter", "Search items...", sExcludePicker.filter,
+                                 sizeof(sExcludePicker.filter));
+        ComboMenu_PopInput();
+        ImGui::SameLine();
+        ComboMenu_PushButton(theme);
+        if (ImGui::Button("Refresh"))
+            ExcludePickerLoad(); // settings changed since: re-read the pools
+        ComboMenu_PopButton();
+        const std::string q = NormalizeSearch(sExcludePicker.filter);
+        ImGui::BeginChild("##excludelist", ImVec2(380.0f, 380.0f));
+        for (const auto& it : sExcludePicker.items) {
+            const int g = it.game == GAME_OOT ? 0 : 1;
+            if (std::find(lists[g].begin(), lists[g].end(), it.name) != lists[g].end())
+                continue; // already excluded
+            if (!q.empty() && NormalizeSearch(it.name).find(q) == std::string::npos)
+                continue;
+            std::string label = it.name + (g == 0 ? " (OOT)" : " (MM)") + "##" + std::to_string(g);
+            if (it.advancement)
+                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.85f, 0.4f, 1.0f));
+            const bool picked = ImGui::Selectable(label.c_str(), false, ImGuiSelectableFlags_DontClosePopups);
+            if (it.advancement)
+                ImGui::PopStyleColor();
+            if (picked) {
+                lists[g].push_back(it.name);
+                save(g);
+            }
+        }
+        ImGui::EndChild();
+        ImGui::TextDisabled("Gold: progression (logic may need it).");
+        ImGui::EndPopup();
+    }
+
+    if (total == 0) {
+        ImGui::TextDisabled("No items excluded.");
+        return;
+    }
+    const ImGuiTableFlags tf = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_NoSavedSettings |
+                               ImGuiTableFlags_SizingStretchProp;
+    if (ImGui::BeginTable("##excludedrows", 3, tf)) {
+        ImGui::TableSetupColumn("Game", ImGuiTableColumnFlags_WidthFixed, 48.0f);
+        ImGui::TableSetupColumn("Item", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn("##remove", ImGuiTableColumnFlags_WidthFixed, 70.0f);
+        for (int g = 0; g < 2; ++g) {
+            for (size_t i = 0; i < lists[g].size(); ++i) {
+                ImGui::TableNextRow();
+                ImGui::TableSetColumnIndex(0);
+                ImGui::TextUnformatted(g == 0 ? "OOT" : "MM");
+                ImGui::TableSetColumnIndex(1);
+                ImGui::TextUnformatted(lists[g][i].c_str());
+                ImGui::TableSetColumnIndex(2);
+                ImGui::PushID(g * 10000 + static_cast<int>(i));
+                ComboMenu_PushButton(theme);
+                const bool remove = ImGui::SmallButton("Remove");
+                ComboMenu_PopButton();
+                ImGui::PopID();
+                if (remove) {
+                    lists[g].erase(lists[g].begin() + static_cast<std::ptrdiff_t>(i));
+                    save(g);
+                    break; // the list changed under the loop; the next frame draws the rest
+                }
+            }
+        }
+        ImGui::EndTable();
+    }
+}
+
 // Title screen + file select front end (item #27): Ocarina of Time's (default) or Majora's Mask's. Read by the launcher
 // at startup and whenever the game goes back to the title screen.
 static void DrawFrontEndPanel() {
@@ -1804,6 +1953,15 @@ void ComboMenu::DrawComboPanel() {
     ImGui::EndDisabled();
     if (solo)
         ImGui::TextDisabled("Off in a one-game seed.");
+    ImGui::Separator();
+
+    // Excluded Items (rando/ExcludedItems.h): items taken out of the pools, junk in their place.
+    ImGui::SeparatorText("Excluded Items");
+    DrawExcludedItems(goalTheme);
+    ImGui::TextDisabled("Every copy of an excluded item is taken out of its game's item pool, and junk takes its\n"
+                        "place. Logic plays without it: if a seed can't be finished without an excluded item,\n"
+                        "generation fails and names it. Items outside the pool (starting items, or items left on\n"
+                        "their vanilla check by your settings) and dungeon rewards aren't affected.");
     ImGui::Separator();
 
     // Cross-game shuffles (combo/rando/CrossShuffle.h, OoTMM's cross-games options): pooled over both games.
