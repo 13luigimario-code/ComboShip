@@ -4303,3 +4303,27 @@ a setting of the same name in SoH's Enhancements menu, under Boomerang (`gEnhanc
 default; each game's own, as MM's is). With it on, B pressed while the fins are out brings back at once every fin not
 carrying something: it's caught as it would be (`EnBoom_Destroy`, Link's catch). A fin carrying an item or a Gold
 Skulltula token flies back with it, as in 2Ship. In `Combo_Player_ZoraFinWait`, his upper body's action while they fly.
+
+## Transformation masks in Ocarina of Time: MM's Goron and Zora Masks replace OOT's (2026-12-17)
+
+OOT's own Goron and Zora Masks do nothing in a randomizer but change some NPCs' lines. With MM's Goron Mask in OOT on
+(`RSK_COMBO_MASK_GORON`, "Goron Mask (MM Transformation in OoT)"), OOT's Goron Mask is gone; the same for the Zora
+Mask (`RSK_COMBO_MASK_ZORA`):
+
+- **Shuffle Masks:** OOT's mask isn't added to the pool (`item_pool.cpp`). MM's is, as before: one Goron Mask.
+- **Starting with the mask** (`RSK_STARTING_GORON_MASK` / `_ZORA_MASK`): Link starts with MM's mask instead
+  (`starting_inventory.cpp` for logic, `savefile.cpp` in-game: its obtained flag and the trade slot), and it's taken
+  out of the pool.
+- **Happy Mask Shop** (Shuffle Masks off): the shop doesn't lend OOT's Goron and Zora Masks; their shelf spots are sold
+  out (`EnOssan_SpawnItemsOnShelves`). The other masks are lent as before.
+- **Shared Items:** "Shared Goron Mask" links OOT's own mask, which no longer exists; with the option on it finds none
+  and leaves MM's alone (as the combined fill already does), and its tooltip points to "Shared Goron Mask (Transform)".
+  Same for Zora.
+
+- **Names:** with only one Goron Mask and one Zora Mask in OOT, MM's are shown as plain "Goron Mask" / "Zora Mask"
+  (OOT's own masks' names, in every language): the item get message, shop names, the check and item trackers, their
+  hints ("the Goron Mask"), and in MM when found there (the dump's `displayName`). `Combo_ItemDisplayName`
+  (`combo/ComboItemNames.h`). Their item names stay "Goron Mask (Transform)" / "Zora Mask (Transform)": names identify
+  items (spoilers, the combined fill, Shared Items), and OOT's own masks have the plain ones.
+
+The options' descriptions say so, and no longer say the transformation masks are out of logic (stage 6).

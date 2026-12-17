@@ -171,11 +171,13 @@ inline const SharedFamilyDef* SharedFamilyTable() {
         { SF_SONG_OF_STORMS, "songOfStorms", "gCombo.Rando.Shared.SongOfStorms", "Shared Song of Storms",
           "One Song of Storms counts for both games.", "Song of Storms", "Song of Storms", 1, false, true, false },
         { SF_GORON_MASK, "goronMask", "gCombo.Rando.Shared.GoronMask", "Shared Goron Mask",
-          "One Goron Mask counts for both games. Requires OOT Shuffle Masks.", "Goron Mask", "Goron Mask", 1, true,
-          true, false },
+          "One Goron Mask counts for both games. Requires OOT Shuffle Masks. With Ocarina of Time's Goron Mask (MM "
+          "Transformation in OoT), which replaces Ocarina of Time's own, use Shared Goron Mask (Transform) instead.",
+          "Goron Mask", "Goron Mask", 1, true, true, false },
         { SF_ZORA_MASK, "zoraMask", "gCombo.Rando.Shared.ZoraMask", "Shared Zora Mask",
-          "One Zora Mask counts for both games. Requires OOT Shuffle Masks.", "Zora Mask", "Zora Mask", 1, true, true,
-          false },
+          "One Zora Mask counts for both games. Requires OOT Shuffle Masks. With Ocarina of Time's Zora Mask (MM "
+          "Transformation in OoT), which replaces Ocarina of Time's own, use Shared Zora Mask (Transform) instead.",
+          "Zora Mask", "Zora Mask", 1, true, true, false },
         { SF_KEATON_MASK, "keatonMask", "gCombo.Rando.Shared.KeatonMask", "Shared Keaton Mask",
           "One Keaton Mask counts for both games. Requires OOT Shuffle Masks.", "Keaton Mask", "Keaton Mask", 1, true,
           true, false },

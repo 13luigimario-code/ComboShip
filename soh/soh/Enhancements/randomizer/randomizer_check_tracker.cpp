@@ -9,6 +9,13 @@
 #include <ship/Context.h>
 
 #include "randomizer_check_tracker.h"
+#ifdef COMBO_BUILD
+#include "soh/Enhancements/combo/ComboItemNames.h"
+// ComboShip (transformation masks): the placed item's name as the player sees it (ComboItemNames.h).
+#define COMBO_PLACED_ITEM_NAME(itemLoc) Combo_ItemDisplayName((itemLoc)->GetPlacedItem().GetRandomizerGet())
+#else
+#define COMBO_PLACED_ITEM_NAME(itemLoc) (itemLoc)->GetPlacedItem().GetName()
+#endif
 #include "randomizer_entrance_tracker.h"
 #include "randomizer_item_tracker.h"
 #include "randomizer_tracker_windows.h"
@@ -2355,7 +2362,7 @@ void DrawLocation(RandomizerCheck rc) {
             case RCSHOW_COLLECTED:
             case RCSHOW_SCUMMED:
                 if (IS_RANDO) {
-                    txt = itemLoc->GetPlacedItem().GetName().GetForLanguage(gSaveContext.language);
+                    txt = COMBO_PLACED_ITEM_NAME(itemLoc).GetForLanguage(gSaveContext.language);
 #ifdef COMBO_BUILD
                     // ComboShip: collected foreign checks (marked RCSHOW_COLLECTED by
                     // RandomizerOnItemReceiveHandler like any other item) must also show the real MM item.
@@ -2401,7 +2408,7 @@ void DrawLocation(RandomizerCheck rc) {
                                       .GetForLanguage(gSaveContext.language);
                         }
                     } else if (revealItemName) {
-                        txt = itemLoc->GetPlacedItem().GetName().GetForLanguage(gSaveContext.language);
+                        txt = COMBO_PLACED_ITEM_NAME(itemLoc).GetForLanguage(gSaveContext.language);
 #ifdef COMBO_BUILD
                         // ComboShip: reveal the real MM item behind the foreign sentinel.
                         if (itemLoc->GetPlacedRandomizerGet() == RG_COMBO_FOREIGN) {

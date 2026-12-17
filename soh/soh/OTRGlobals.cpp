@@ -48,6 +48,11 @@
 #include "Enhancements/randomizer/randomizer_entrance_tracker.h"
 #include "Enhancements/randomizer/randomizer_check_tracker.h"
 #include "Enhancements/randomizer/static_data.h"
+#ifdef COMBO_BUILD
+// After static_data.h, not with the combo headers above: pulled in that early, its includes bring in SDL's main
+// macro ahead of SOH_IsOnFileSelect's GameState::main (MSVC).
+#include "soh/Enhancements/combo/ComboItemNames.h"
+#endif
 #include "soh/Enhancements/randomizer/settings.h"
 #include "soh/Enhancements/randomizer/logic.h"
 #include "soh/Enhancements/randomizer/Traps.h" // ComboShip: Rando::Traps::CanBeTrapModel for disguise curation
@@ -4869,8 +4874,10 @@ extern "C" COMBO_EXPORT const char* SOH_DumpRandoStaticData(void) {
         // ComboShip: "trap" lets the cross-world layer disguise a foreign trap in the other game.
         // ComboShip: "trickNames" are OOT's curated fake names, so a foreign trap disguised as this
         // item can lie with a real near-miss name instead of a letter-doubled one.
+        // ComboShip (transformation masks): MM's Goron and Zora Masks in OOT show as plain "Goron Mask" / "Zora
+        // Mask" (ComboItemNames.h), in MM too.
         items.push_back({ { "name", name },
-                          { "displayName", name },
+                          { "displayName", Combo_ItemDisplayName(static_cast<RandomizerGet>(rg)).GetEnglish() },
                           { "advancement", comboIsAdv(static_cast<RandomizerGet>(rg)) },
                           { "trap", rg == RG_ICE_TRAP },
                           { "trickNames", Rando::Traps::GetTrickNamesEnglish(static_cast<uint16_t>(rg)) } });
