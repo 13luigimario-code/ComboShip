@@ -17,6 +17,7 @@
 #include "soh/Enhancements/randomizer/hook_handlers.h"
 #include "soh/Enhancements/randomizer/draw.h"
 #include "rando/CrossForeign.h"
+#include "soh/Enhancements/combo/ComboItemNames.h"
 #endif
 #include "soh/Enhancements/custom-message/CustomMessageTypes.h"
 #include "soh/ShipInit.hpp"
@@ -80,7 +81,11 @@ void BuildMerchantMessage(CustomMessage& msg, RandomizerCheck rc, bool mysteriou
         color = "%g";
 #endif
     } else if (inShop) {
+#ifdef COMBO_BUILD
+        itemName = CustomMessage(Combo_ItemDisplayName(rgid));
+#else
         itemName = CustomMessage(Rando::StaticData::RetrieveItem(rgid).GetName());
+#endif
     } else {
         // Hint text brings its own article
         itemName = Rando::StaticData::RetrieveItem(rgid).GetHint().GetHintMessage();

@@ -4,6 +4,7 @@
 #include "ComboResolve.h"
 #ifdef COMBO_BUILD
 #include "soh/Enhancements/combo/ComboMmSfx.h"
+#include "soh/Enhancements/combo/ComboItemNames.h"
 #endif
 #include <algorithm>
 #include <atomic>
@@ -4869,8 +4870,10 @@ extern "C" COMBO_EXPORT const char* SOH_DumpRandoStaticData(void) {
         // ComboShip: "trap" lets the cross-world layer disguise a foreign trap in the other game.
         // ComboShip: "trickNames" are OOT's curated fake names, so a foreign trap disguised as this
         // item can lie with a real near-miss name instead of a letter-doubled one.
+        // ComboShip (transformation masks): MM's Goron and Zora Masks in OOT show as plain "Goron Mask" / "Zora
+        // Mask" (ComboItemNames.h), in MM too.
         items.push_back({ { "name", name },
-                          { "displayName", name },
+                          { "displayName", Combo_ItemDisplayName(static_cast<RandomizerGet>(rg)).GetEnglish() },
                           { "advancement", comboIsAdv(static_cast<RandomizerGet>(rg)) },
                           { "trap", rg == RG_ICE_TRAP },
                           { "trickNames", Rando::Traps::GetTrickNamesEnglish(static_cast<uint16_t>(rg)) } });

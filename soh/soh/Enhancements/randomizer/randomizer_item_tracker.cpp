@@ -1020,10 +1020,10 @@ void DrawItem(ItemTrackerItem item) {
                 itemName = "Deku Mask";
                 break;
             case RG_COMBO_MASK_GORON:
-                itemName = "Goron Mask (Transform)";
+                itemName = "Goron Mask";
                 break;
             case RG_COMBO_MASK_ZORA:
-                itemName = "Zora Mask (Transform)";
+                itemName = "Zora Mask";
                 break;
             case RG_COMBO_MASK_FIERCE_DEITY:
                 itemName = "Fierce Deity Mask";

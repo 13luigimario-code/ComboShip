@@ -2065,16 +2065,16 @@ void StaticData::HintTable_Init_Item() {
                                                   CustomMessage("a mask", /*german*/"eine Maske", /*french*/"un masque")
                                                   }, {
                                                   CustomMessage("a wooden face", /*german*/"die Deku-Maske", /*french*/"le Masque Mojo")});
-    hintTextTable[RHT_COMBO_MASK_GORON] = HintText(CustomMessage("the Goron transformation mask", /*german*/"die Goronen-Verwandlungsmaske", /*french*/"le masque de transformation Goron"),
+    hintTextTable[RHT_COMBO_MASK_GORON] = HintText(CustomMessage("the Goron Mask", /*german*/"die Goronen-Maske", /*french*/"le Masque de Goron"),
                                                   {
                                                   CustomMessage("a mask", /*german*/"eine Maske", /*french*/"un masque")
                                                   }, {
-                                                  CustomMessage("a rolling face", /*german*/"die Goronen-Verwandlungsmaske", /*french*/"le masque de transformation Goron")});
-    hintTextTable[RHT_COMBO_MASK_ZORA] = HintText(CustomMessage("the Zora transformation mask", /*german*/"die Zora-Verwandlungsmaske", /*french*/"le masque de transformation Zora"),
+                                                  CustomMessage("a rolling face", /*german*/"die Goronen-Maske", /*french*/"le Masque de Goron")});
+    hintTextTable[RHT_COMBO_MASK_ZORA] = HintText(CustomMessage("the Zora Mask", /*german*/"die Zora-Maske", /*french*/"le Masque de Zora"),
                                                   {
                                                   CustomMessage("a mask", /*german*/"eine Maske", /*french*/"un masque")
                                                   }, {
-                                                  CustomMessage("a swimming face", /*german*/"die Zora-Verwandlungsmaske", /*french*/"le masque de transformation Zora")});
+                                                  CustomMessage("a swimming face", /*german*/"die Zora-Maske", /*french*/"le Masque de Zora")});
     hintTextTable[RHT_COMBO_MASK_FIERCE_DEITY] = HintText(CustomMessage("the Fierce Deity's Mask", /*german*/"die Maske der grimmigen Gottheit", /*french*/"le Masque du Dieu Démon"),
                                                   {
                                                   CustomMessage("a mask", /*german*/"eine Maske", /*french*/"un masque")

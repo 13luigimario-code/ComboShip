@@ -18,6 +18,7 @@
 #include <soh/ResourceManagerHelpers.h>
 #ifdef COMBO_BUILD
 #include "rando/CrossForeign.h"
+#include "soh/Enhancements/combo/ComboItemNames.h"
 #include "soh/Enhancements/randomizer/hook_handlers.h"
 #include "soh/Enhancements/randomizer/draw.h"
 extern "C" int gComboGoalRequired;
@@ -185,8 +186,12 @@ void BuildCustomItemMessage(Player* player, CustomMessage& msg) {
     } else {
         rgid = player->getItemId;
     }
+#ifdef COMBO_BUILD
+    CustomMessage name = CustomMessage(Combo_ItemDisplayName(static_cast<RandomizerGet>(rgid)), TEXTBOX_TYPE_BLUE);
+#else
     CustomMessage name =
         CustomMessage(Rando::StaticData::RetrieveItem(static_cast<RandomizerGet>(rgid)).GetName(), TEXTBOX_TYPE_BLUE);
+#endif
     if (rgid == RG_OPEN_CHEST &&
         OTRGlobals::Instance->gRandoContext->GetOption(RSK_SHUFFLE_OPEN_CHEST).Is(RO_OPEN_CHEST_PROGRESSIVE)) {
         // message is built before the item is given, so the flags still say which copy this is
@@ -361,8 +366,12 @@ void BuildMapMessage(uint16_t* textId, bool* loadFromMessageTable) {
             sceneNum = SCENE_ICE_CAVERN;
             break;
     }
+#ifdef COMBO_BUILD
+    CustomMessage name = CustomMessage(Combo_ItemDisplayName(static_cast<RandomizerGet>(itemEntry.getItemId)));
+#else
     CustomMessage name =
         CustomMessage(Rando::StaticData::RetrieveItem(static_cast<RandomizerGet>(itemEntry.getItemId)).GetName());
+#endif
     msg.Replace("[[name]]", name);
     if (ctx->GetOption(RSK_MQ_DUNGEON_RANDOM).Is(RO_MQ_DUNGEONS_NONE) ||
         (ctx->GetOption(RSK_MQ_DUNGEON_RANDOM).Is(RO_MQ_DUNGEONS_SET_NUMBER) &&

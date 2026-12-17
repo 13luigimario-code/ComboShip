@@ -4320,4 +4320,10 @@ Mask (`RSK_COMBO_MASK_ZORA`):
   and leaves MM's alone (as the combined fill already does), and its tooltip points to "Shared Goron Mask (Transform)".
   Same for Zora.
 
+- **Names:** with only one Goron Mask and one Zora Mask in OOT, MM's are shown as plain "Goron Mask" / "Zora Mask"
+  (OOT's own masks' names, in every language): the item get message, shop names, the check and item trackers, their
+  hints ("the Goron Mask"), and in MM when found there (the dump's `displayName`). `Combo_ItemDisplayName`
+  (`combo/ComboItemNames.h`). Their item names stay "Goron Mask (Transform)" / "Zora Mask (Transform)": names identify
+  items (spoilers, the combined fill, Shared Items), and OOT's own masks have the plain ones.
+
 The options' descriptions say so, and no longer say the transformation masks are out of logic (stage 6).
