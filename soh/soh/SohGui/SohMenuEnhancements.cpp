@@ -1123,6 +1123,14 @@ void SohMenu::AddMenuEnhancements() {
         .CVar(CVAR_ENHANCEMENT("FastBoomerang"))
         .Options(CheckboxOptions().Tooltip("Instantly return the Boomerang to Link by pressing its item button while "
                                            "it's in the air."));
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): 2Ship's setting of the same name, for Zora Link's fins in OOT.
+    AddWidget(path, "Instant Fin Boomerangs Recall", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_ENHANCEMENT("InstantFinRecall"))
+        .Options(CheckboxOptions().Tooltip(
+            "Pressing B will instantly recall Zora Link's fin boomerangs after they are thrown. A fin carrying an item "
+            "or a token still flies back with it."));
+#endif
     AddWidget(path, "Aim Boomerang in First-Person Mode", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_ENHANCEMENT("BoomerangFirstPerson"))
         .Callback([](WidgetInfo& info) {

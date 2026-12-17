@@ -4285,3 +4285,11 @@ stay off in the forms' pass (stage 6d); these are the ones it uses.
 Not in logic: Goron Link's roll jumps and Zora Link's leaps. Rolling off an edge, the spiked roll (18 units a frame)
 drops about 35 units over a 150-unit gap, so it only crosses to lower ground, which the logic already reaches by
 falling; the leap out of water rises about 90 units. Either needs spots checked in-game before it can be counted.
+
+## Transformation masks in Ocarina of Time: instant fin recall (2026-12-17)
+
+2Ship's "Instant Fin Boomerangs Recall" (`Enhancements/Equipment/InstantRecall.cpp`), for Zora Link's fins in OOT:
+a setting of the same name in SoH's Enhancements menu, under Boomerang (`gEnhancements.InstantFinRecall`, off by
+default; each game's own, as MM's is). With it on, B pressed while the fins are out brings back at once every fin not
+carrying something: it's caught as it would be (`EnBoom_Destroy`, Link's catch). A fin carrying an item or a Gold
+Skulltula token flies back with it, as in 2Ship. In `Combo_Player_ZoraFinWait`, his upper body's action while they fly.
