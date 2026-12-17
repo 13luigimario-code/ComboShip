@@ -87,6 +87,12 @@ add_subdirectory("libultraship")
 
 add_subdirectory("ship")
 
+#=================== Switch ===================
+# ComboShip (Switch): libultraship's former Switch layer (port/switch/SwitchImpl).
+if(CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch")
+    target_sources(libultraship PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/port/switch/SwitchImpl.cpp)
+endif()
+
 if (CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR CMAKE_SYSTEM_NAME STREQUAL "iOS")
     set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/ship/utils/AppleFolderManager.mm PROPERTIES COMPILE_FLAGS -fno-objc-arc)
 endif()
@@ -104,7 +110,9 @@ target_include_directories(libultraship
 
 #=================== Linking ===================
 if(INCLUDE_MPQ_SUPPORT)
-    if (NOT CMAKE_SYSTEM_NAME STREQUAL "Windows" AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    # ComboShip: not on the Switch either - CMake has no WHOLE_ARCHIVE link feature for it (and its build is all static).
+    if (NOT CMAKE_SYSTEM_NAME STREQUAL "Windows" AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS"
+        AND NOT CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch")
         target_link_libraries(libultraship PUBLIC "$<LINK_LIBRARY:WHOLE_ARCHIVE,storm>")
     else()
         target_link_libraries(libultraship PUBLIC storm)

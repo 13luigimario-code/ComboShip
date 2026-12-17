@@ -179,6 +179,9 @@ else()
         "soh/Extractor/*.h"
         "soh/Extractor/*.hpp"
     )
+    # ComboShip (Switch): the filter above names ship__ (2ship's list), so soh__ still has the extractor's sources;
+    # on the Switch, which has no extractor (the asset archives come from a PC), take them out here.
+    list(FILTER soh__ EXCLUDE REGEX "soh/Extractor/.*\\.(c|cpp)$")
 endif()
 # }}}
 

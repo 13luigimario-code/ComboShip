@@ -30,6 +30,10 @@
 #include <SDL.h>
 #include "fast/backends/gfx_metal.h"
 #include "ship/utils/macUtils.h"
+#elif defined(__SWITCH__)
+// ComboShip (Switch): desktop GL through devkitPro's glad.
+#include <SDL2/SDL.h>
+#include <glad/glad.h>
 #else
 #include <SDL2/SDL.h>
 #define GL_GLEXT_PROTOTYPES 1
@@ -414,6 +418,10 @@ void GfxWindowBackendSDL2::Init(const char* gameName, const char* gfxApiName, bo
         mCtx = SDL_GL_CreateContext(mWnd);
 
         SDL_GL_MakeCurrent(mWnd, mCtx);
+#ifdef __SWITCH__
+        // ComboShip (Switch): GL's functions come through glad, loaded before anything (ImGui, the renderer) calls one.
+        gladLoadGLLoader((GLADloadproc)SDL_GL_GetProcAddress);
+#endif
         SDL_GL_SetSwapInterval(mVsyncEnabled ? 1 : 0);
 
         window_impl.Opengl = { mWnd, mCtx };

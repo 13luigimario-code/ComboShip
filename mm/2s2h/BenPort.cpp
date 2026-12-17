@@ -1,3 +1,6 @@
+#ifdef __SWITCH__
+#include <port/switch/SwitchImpl.h> // ComboShip (Switch): Ship::Switch
+#endif
 #include "BenPort.h"
 #ifdef COMBO_BUILD
 #include "ComboExport.h"

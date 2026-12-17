@@ -188,6 +188,15 @@ endif()
 # Global configuration types
 ################################################################################
 if (CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch")
+    # ComboShip (Switch, docs/SWITCH.md): newlib hides POSIX (fileno, ftruncate, fseeko, ...) from strict C++ without
+    # _GNU_SOURCE; devkitA64's GCC 15 makes the decomp's int/pointer conversions errors, which other platforms' older
+    # compilers only warn about (and -w hides); opusfile's header sits in include/opus; and ComboSwitchCompat.h goes
+    # first into every file.
+    add_compile_definitions(_GNU_SOURCE)
+    add_compile_options("$<$<COMPILE_LANGUAGE:C>:-Wno-error=int-conversion;-Wno-error=incompatible-pointer-types;-Wno-error=implicit-function-declaration;-Wno-error=implicit-int>")
+    # (Joined -include<file>: as two options, CMake would fold a target's own second -include into this one.)
+    add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:-include${CMAKE_CURRENT_SOURCE_DIR}/combo/switch/ComboSwitchCompat.h>")
+    include_directories(SYSTEM "$ENV{DEVKITPRO}/portlibs/switch/include" "$ENV{DEVKITPRO}/portlibs/switch/include/opus")
     set(CMAKE_C_FLAGS_DEBUG "-g -ffast-math -DDEBUG")
     set(CMAKE_CXX_FLAGS_DEBUG "-g -ffast-math -DDEBUG")
     set(CMAKE_C_FLAGS_RELEASE "-O3 -ffast-math -DNDEBUG")

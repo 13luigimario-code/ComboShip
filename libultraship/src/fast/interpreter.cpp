@@ -7,7 +7,7 @@
 #include <stdbool.h>
 #include <assert.h>
 #include <stdio.h>
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__SWITCH__) // ComboShip: the Switch has no dlfcn.h (nothing here uses it)
 #include <dlfcn.h>
 #endif
 
@@ -4221,6 +4221,10 @@ static bool IsValidResolvedAddress(uintptr_t addr) {
     HMODULE module = nullptr;
     return GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                               reinterpret_cast<LPCSTR>(addr), &module) != 0;
+#elif defined(__SWITCH__)
+    // ComboShip (Switch): no dladdr, and a homebrew program's code and heap sit far above this range, so it's a
+    // segmented address.
+    return false;
 #else
     // For non-Windows platforms, check whether the address belongs to a loaded object.
     Dl_info info;

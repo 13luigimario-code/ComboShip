@@ -1,0 +1,162 @@
+name: Build (Switch, experimental)
+
+# Nintendo Switch homebrew build (devkitPro's devkitA64 + libnx, in devkitPro's official container image). The Switch
+# port is in progress: this configures the project for the Switch, then builds each part on its own (libultraship,
+# soh, 2ship, the menu, the launcher), keeps going past errors, and reports in the run summary which parts built and
+# their first errors. Every log is uploaded, and the .nro too once one links. The job fails until every part builds.
+#
+# Runs on demand (Actions tab > "Build (Switch, experimental)" > Run workflow) and on every push to a switch/* branch.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['switch/**']
+
+# A new push to the same branch replaces a run still going (a full build takes over an hour).
+concurrency:
+  group: switch-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  switch:
+    runs-on: ubuntu-24.04
+    container: devkitpro/devkita64:latest
+    steps:
+      # The image carries devkitA64, libnx and the Switch portlibs (SDL2, glad, ...). The project needs CMake 3.26+,
+      # newer than the image's, and Ninja.
+      - name: Install host tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ninja-build python3 python3-pip ca-certificates
+          pip3 install --break-system-packages "cmake>=3.26,<4" || pip3 install "cmake>=3.26,<4"
+          hash -r
+          cmake --version
+          echo "DEVKITPRO=$DEVKITPRO"
+
+      # Switch portlibs the project links that the image may not carry. One at a time, so a name devkitPro doesn't
+      # have only notes itself in the log instead of stopping the others.
+      - name: Install Switch libraries
+        run: |
+          # devkitPro's package server sometimes turns a runner away (HTTP 403); try the database a few times.
+          synced=0
+          for attempt in 1 2 3 4 5; do
+            if dkp-pacman -Sy --noconfirm || pacman -Sy --noconfirm; then synced=1; break; fi
+            echo "package database update failed (attempt $attempt), retrying"
+            sleep $((attempt * 20))
+          done
+          [ "$synced" = 1 ] || echo "::warning::package database update failed"
+          for p in switch-libzip switch-nlohmann-json switch-spdlog switch-sdl2 switch-sdl2_net \
+                   switch-glad switch-libpng switch-zlib switch-bzip2 switch-libogg switch-libvorbis switch-libopus \
+                   switch-opusfile switch-glm; do
+            (dkp-pacman -S --needed --noconfirm "$p" || pacman -S --needed --noconfirm "$p") >/dev/null 2>&1 \
+              && echo "installed: $p" || echo "::warning::not installed: $p"
+          done
+          ls "$DEVKITPRO/portlibs/switch/lib/cmake" || true
+          # Without these the build can't get far; stop now rather than an hour in.
+          for h in glad/glad.h SDL2/SDL.h SDL2/SDL_net.h; do
+            [ -f "$DEVKITPRO/portlibs/switch/include/$h" ] || { echo "::error::missing $h (Switch libraries not installed)"; exit 1; }
+          done
+
+      - uses: actions/checkout@v5
+
+      - name: Mark the checkout safe for git
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Configure
+        id: configure
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          mkdir -p logs
+          cmake -B build-switch -S . -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/Switch.cmake" 2>&1 | tee logs/configure.log
+
+      # One step per part, each past its own errors (-k 0), so a run shows every part's state at once.
+      - name: Build libultraship
+        id: lus
+        if: steps.configure.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cmake --build build-switch --target libultraship -j 4 -- -k 0 2>&1 | tee logs/libultraship.log
+      - name: Build soh
+        id: soh
+        if: steps.configure.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cmake --build build-switch --target soh -j 4 -- -k 0 2>&1 | tee logs/soh.log
+      - name: Build 2ship
+        id: mm
+        if: steps.configure.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cmake --build build-switch --target 2ship -j 4 -- -k 0 2>&1 | tee logs/2ship.log
+      - name: Build comboui
+        id: comboui
+        if: steps.configure.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cmake --build build-switch --target comboui -j 4 -- -k 0 2>&1 | tee logs/comboui.log
+      - name: Build ComboShip
+        id: launcher
+        if: steps.configure.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cmake --build build-switch --target ComboShip -j 4 -- -k 0 2>&1 | tee logs/ComboShip.log
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Switch build"
+            echo
+            echo "| Part | Result |"
+            echo "|------|--------|"
+            echo "| configure | ${{ steps.configure.outcome }} |"
+            echo "| libultraship | ${{ steps.lus.outcome }} |"
+            echo "| soh | ${{ steps.soh.outcome }} |"
+            echo "| 2ship | ${{ steps.mm.outcome }} |"
+            echo "| comboui | ${{ steps.comboui.outcome }} |"
+            echo "| ComboShip | ${{ steps.launcher.outcome }} |"
+            for f in logs/*.log; do
+              [ -f "$f" ] || continue
+              n=$(grep -cE "(error|Error)[: ]" "$f" || true)
+              [ "$n" -gt 0 ] || continue
+              echo
+              echo "### $(basename "$f" .log): $n error line(s), first 40"
+              echo '```'
+              grep -E "(error|Error)[: ]" "$f" | sed 's|'"$GITHUB_WORKSPACE"'/||g' | head -40
+              echo '```'
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: switch-build-logs
+          path: logs/
+
+      - name: Upload .nro
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ComboShip-switch
+          path: build-switch/**/*.nro
+          if-no-files-found: ignore
+
+      - name: Fail unless every part built
+        if: always()
+        run: |
+          for o in "${{ steps.configure.outcome }}" "${{ steps.lus.outcome }}" "${{ steps.soh.outcome }}" \
+                   "${{ steps.mm.outcome }}" "${{ steps.comboui.outcome }}" "${{ steps.launcher.outcome }}"; do
+            [ "$o" = "success" ] || { echo "Switch build incomplete (see the summary)"; exit 1; }
+          done
