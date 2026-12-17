@@ -14,7 +14,7 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#else
+#elif !defined(__SWITCH__) // the Switch has no dladdr: addresses are logged raw
 #include <dlfcn.h>
 #endif
 
@@ -39,7 +39,7 @@ std::string DescribeAddress(void* addr) {
         snprintf(buf, sizeof(buf), "%s+0x%llx", name, (unsigned long long)((uintptr_t)addr - (uintptr_t)mod));
         return buf;
     }
-#else
+#elif !defined(__SWITCH__)
     Dl_info info;
     if ((dladdr(addr, &info) != 0) && (info.dli_fbase != nullptr)) {
         const char* name = (info.dli_fname != nullptr) ? info.dli_fname : "?";

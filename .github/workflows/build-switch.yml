@@ -41,7 +41,14 @@ jobs:
       # have only notes itself in the log instead of stopping the others.
       - name: Install Switch libraries
         run: |
-          (dkp-pacman -Sy --noconfirm || pacman -Sy --noconfirm) || echo "::warning::package database update failed"
+          # devkitPro's package server sometimes turns a runner away (HTTP 403); try the database a few times.
+          synced=0
+          for attempt in 1 2 3 4 5; do
+            if dkp-pacman -Sy --noconfirm || pacman -Sy --noconfirm; then synced=1; break; fi
+            echo "package database update failed (attempt $attempt), retrying"
+            sleep $((attempt * 20))
+          done
+          [ "$synced" = 1 ] || echo "::warning::package database update failed"
           for p in switch-libzip switch-nlohmann-json switch-spdlog switch-sdl2 switch-sdl2_net \
                    switch-glad switch-libpng switch-zlib switch-bzip2 switch-libogg switch-libvorbis switch-libopus \
                    switch-opusfile switch-glm; do
@@ -49,6 +56,10 @@ jobs:
               && echo "installed: $p" || echo "::warning::not installed: $p"
           done
           ls "$DEVKITPRO/portlibs/switch/lib/cmake" || true
+          # Without these the build can't get far; stop now rather than an hour in.
+          for h in glad/glad.h SDL2/SDL.h SDL2/SDL_net.h; do
+            [ -f "$DEVKITPRO/portlibs/switch/include/$h" ] || { echo "::error::missing $h (Switch libraries not installed)"; exit 1; }
+          done
 
       - uses: actions/checkout@v5
 

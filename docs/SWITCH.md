@@ -35,6 +35,13 @@ summary lists each part's result and its first errors; the full logs are an arti
   ImGui, the on-screen keyboard, docked/handheld display size), removed upstream with its Switch support, is back from
   libultraship `1ca7d0fa7` (Ship of Harkinian 8.0.6's) in namespace `Ship`, which soh's and 2ship's `__SWITCH__` code
   still calls. Two old bugs fixed on the way (an out-of-range random text, a null input-text state).
+- **No `dlfcn.h`:** libultraship's segmented-address check returns "not a loaded module" without `dladdr` (homebrew
+  code and heap sit far above that range); 2ship's matrix guard logs raw addresses; `combo/ComboResolve.h` looks the
+  combo ABI up through `Combo_StaticResolveSym`, which the one-program build (step 1) will provide.
+- **No extractor:** soh's extractor sources are left out (soh's CMake filtered the wrong list on the Switch); the asset
+  archives are made on a PC.
+- **CI:** devkitPro's package server sometimes turns a runner away, so the database update retries, and the job stops
+  early if glad or SDL2 aren't there.
 - **2ship's own `.nro`** (upstream's `2s2h.nro`) is off: 2ship is a library of the launcher here; the `.nro` will be
   the launcher's.
 

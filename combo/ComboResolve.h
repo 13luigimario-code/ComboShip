@@ -16,6 +16,10 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#elif defined(__SWITCH__)
+// Switch (docs/SWITCH.md): no dynamic loader. Every module is linked into one program, and the combo ABI is looked
+// up in a table the one-program build generates.
+extern "C" void* Combo_StaticResolveSym(const char* module, const char* name);
 #else
 #include <dlfcn.h>
 #endif
@@ -26,6 +30,8 @@ inline void* Combo_ResolveSym(const char* module, const char* name) {
     snprintf(dll, sizeof(dll), "%s.dll", module);
     HMODULE h = GetModuleHandleA(dll);
     return h != NULL ? reinterpret_cast<void*>(GetProcAddress(h, name)) : nullptr;
+#elif defined(__SWITCH__)
+    return Combo_StaticResolveSym(module, name);
 #else
     (void)module;
     return dlsym(RTLD_DEFAULT, name);

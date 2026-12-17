@@ -20,6 +20,9 @@
 // ComboShip (Switch): desktop GL through devkitPro's glad (loaded in gfx_sdl2.cpp once the context exists).
 #include <SDL2/SDL.h>
 #include <glad/glad.h>
+#ifndef GL_MIRROR_CLAMP_TO_EDGE // GL 4.4 / ARB_texture_mirror_clamp_to_edge, past devkitPro's glad; Mesa has it
+#define GL_MIRROR_CLAMP_TO_EDGE 0x8743
+#endif
 #elif USE_OPENGLES
 #include <SDL2/SDL.h>
 #include <GLES3/gl3.h>
