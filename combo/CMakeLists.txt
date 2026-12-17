@@ -102,7 +102,14 @@ target_compile_definitions(ComboShip PRIVATE COMBO_RELEASE_VERSION="${COMBO_RELE
 # Mirrors soh's linkage (SDL2_net::SDL2_net-static on the static-md triplet, plain otherwise). We do
 # NOT link SDL2main here — ComboShip provides its own main().
 find_package(SDL2 REQUIRED)
-find_package(SDL2_net REQUIRED)
+if(CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch")
+    # ComboShip (Switch): devkitPro's switch-sdl2_net ships a pkg-config file, not a CMake package.
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(COMBO_SDL2_NET REQUIRED IMPORTED_TARGET SDL2_net)
+    add_library(SDL2_net::SDL2_net ALIAS PkgConfig::COMBO_SDL2_NET)
+else()
+    find_package(SDL2_net REQUIRED)
+endif()
 # SDL2_net before SDL2: a static libSDL2_net.a needs SDL2 symbols resolved by what FOLLOWS it on
 # the link line, and Linux's default --as-needed would otherwise drop the earlier libSDL2.so.
 if(TARGET SDL2_net::SDL2_net-static)
