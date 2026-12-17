@@ -4,7 +4,6 @@
 #include "ComboResolve.h"
 #ifdef COMBO_BUILD
 #include "soh/Enhancements/combo/ComboMmSfx.h"
-#include "soh/Enhancements/combo/ComboItemNames.h"
 #endif
 #include <algorithm>
 #include <atomic>
@@ -49,6 +48,11 @@
 #include "Enhancements/randomizer/randomizer_entrance_tracker.h"
 #include "Enhancements/randomizer/randomizer_check_tracker.h"
 #include "Enhancements/randomizer/static_data.h"
+#ifdef COMBO_BUILD
+// After static_data.h, not with the combo headers above: pulled in that early, its includes bring in SDL's main
+// macro ahead of SOH_IsOnFileSelect's GameState::main (MSVC).
+#include "soh/Enhancements/combo/ComboItemNames.h"
+#endif
 #include "soh/Enhancements/randomizer/settings.h"
 #include "soh/Enhancements/randomizer/logic.h"
 #include "soh/Enhancements/randomizer/Traps.h" // ComboShip: Rando::Traps::CanBeTrapModel for disguise curation
