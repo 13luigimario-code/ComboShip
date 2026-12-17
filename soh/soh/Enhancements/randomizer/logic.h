@@ -54,6 +54,8 @@ class Logic {
     RandomizerGet ComboFormMask = RG_NONE;             // the form being evaluated (its mask), or RG_NONE: human Link
     RandomizerCheck ComboFormCheck = RC_UNKNOWN_CHECK; // the location whose condition is evaluated, if one is
     bool ComboFormCanUse(RandomizerGet itemName);
+    // A form's own trick (RT_COMBO_*): on, and logic evaluating as that form. For spots no item stands in for.
+    bool ComboFormTrick(RandomizerTrick trick);
 #endif
     bool HasProjectile(HasProjectileAge age);
     bool HasItem(RandomizerGet itemName);

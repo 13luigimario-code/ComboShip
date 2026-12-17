@@ -3529,6 +3529,19 @@ bool Logic::ComboEvalWithForms(bool (*condition)()) {
 // What a form can use, evaluated as it (ComboEvalWithForms): its own abilities, and the few things every form does
 // as Link does (play its instrument for the ocarina's songs, use bottles, change masks). Nothing else of Link's: no
 // swords, shields, tools, boots or spells. No form crawls; Zora and Fierce Deity Link climb as Link does.
+bool Logic::ComboFormTrick(RandomizerTrick trick) {
+    RandomizerGet form;
+
+    switch (trick) {
+        case RT_COMBO_DEKU_FLIGHT:
+            form = RG_COMBO_MASK_DEKU;
+            break;
+        default:
+            return false;
+    }
+    return (ComboFormMask == form) && ctx->GetTrickOption(trick);
+}
+
 bool Logic::ComboFormCanUse(RandomizerGet itemName) {
     const RandomizerGet form = ComboFormMask;
     bool human;
