@@ -158,6 +158,7 @@
 #include "ComboFileNames.h"         // ComboShip: file-name glyph codes shared with MM
 #include "rando/CrossForeign.h"     // ComboShip (#164): g_comboForeignJson for the hint-key map replay
 #include "rando/SharedItems.h"      // ComboShip: Shared Items family table
+#include "rando/ExcludedItems.h"    // ComboShip: Excluded Items (the dump carries them to the fill)
 #include "rando/CrossShuffle.h"     // ComboShip: cross-game shuffles
 #include "rando/ComboGames.h"       // ComboShip: Games (OoT only / MM only / Combo)
 #include "rando/CrossWarpLogic.h"   // ComboShip (teleport songs): cross-game warp logic bits
@@ -4883,6 +4884,12 @@ extern "C" COMBO_EXPORT const char* SOH_DumpRandoStaticData(void) {
                           { "trickNames", Rando::Traps::GetTrickNamesEnglish(static_cast<uint16_t>(rg)) } });
     }
 
+    // ComboShip (Excluded Items): the combined menu's lists, for the fill (rando/ExcludedItems.h).
+    nlohmann::json comboExcludedItems = {
+        { "oot", ComboRando::ExcludedItemsParse(CVarGetString(ComboRando::kExcludedItemsOotCVar, "[]")) },
+        { "mm", ComboRando::ExcludedItemsParse(CVarGetString(ComboRando::kExcludedItemsMmCVar, "[]")) },
+    };
+
     cached = nlohmann::json{
         { "checks", std::move(checks) },
         { "pool", std::move(pool) },
@@ -4891,7 +4898,8 @@ extern "C" COMBO_EXPORT const char* SOH_DumpRandoStaticData(void) {
         { "prices", std::move(prices) },
         { "iceTrapModels", std::move(iceTrapModels) },
         { "accessibility", std::move(accessibility) },
-        { "startingItems", std::move(startingItems) }
+        { "startingItems", std::move(startingItems) },
+        { "comboExcludedItems", std::move(comboExcludedItems) }
     }.dump();
     return cached.c_str();
 }

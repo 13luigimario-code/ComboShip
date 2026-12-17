@@ -4327,3 +4327,23 @@ Mask (`RSK_COMBO_MASK_ZORA`):
   items (spoilers, the combined fill, Shared Items), and OOT's own masks have the plain ones.
 
 The options' descriptions say so, and no longer say the transformation masks are out of logic (stage 6).
+
+## Excluded Items (2026-12-17)
+
+A section of the combined randomizer menu (after Shared Items): items the player takes out of either game's item pool.
+`combo/rando/ExcludedItems.h`.
+
+- **Menu:** "Add Items..." opens a searchable list of both games' pool items under the current settings (read from
+  each game's dump, as the plandomizer's Load does, so on the file-select screen only; Refresh re-reads them after a
+  settings change). Progression items show in gold. The excluded ones are listed with a Remove button each, and
+  Clear All. Stored as `gCombo.Rando.ExcludedItems.Oot` / `.Mm`, JSON arrays of pool item names.
+- **Generation:** soh.dll copies the lists into its dump (`comboExcludedItems`), and the combined fill takes every
+  pool copy of each excluded item out (`CrossWorldCombinedFill`, right after the pools are parsed, before Shared
+  Items), putting a junk item of the same game in each one's place (the game's junk names in turn, sorted:
+  deterministic and RNG-free). Dungeon rewards are never taken out (bosses hold them). An item that isn't in the pool
+  (off, a starting item, or left on its vanilla check by the settings, like the Wasteland carpet salesman's Bombchus)
+  isn't affected; the log says so.
+- **Logic:** the fill never owns an excluded item, so logic plays without it. A seed that can't be finished without
+  one fails to generate; the error ends with "Excluded Items took out progression the seed may need: ..." naming the
+  excluded progression items.
+- Before Shared Items: excluding a shared item's OOT copy leaves the family with none, so MM keeps its own.

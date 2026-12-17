@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cstdint>
 #include <iostream>
+#include <map>
 #include <string>
 #include <vector>
 #include <set>
@@ -517,6 +518,67 @@ inline CombinedFillResult CrossWorldCombinedFill(
         std::cerr << "[ComboShip] CrossWorldCombinedFill: " << result.error << "\n";
         return result;
     }
+    // Excluded Items (rando/ExcludedItems.h): every pool copy of an excluded item comes out, and a junk item of its
+    // game takes its place (cycling through the game's junk names, sorted, so it's deterministic and RNG-free). Dungeon
+    // rewards stay: bosses hold them. Logic then never owns an excluded item; if the seed needs one, the fill fails
+    // and its error names the excluded progression items (excludedNote).
+    std::string excludedNote;
+    {
+        std::set<std::pair<int, std::string>> excluded;
+        try {
+            auto ex = nlohmann::json::parse(sohDumpJson).value("comboExcludedItems", nlohmann::json::object());
+            for (const auto& [key, game] :
+                 { std::pair<const char*, Game>{ "oot", GAME_OOT }, std::pair<const char*, Game>{ "mm", GAME_MM } })
+                for (const auto& n : ex.value(key, nlohmann::json::array()))
+                    if (n.is_string())
+                        excluded.insert({ game, n.get<std::string>() });
+        } catch (...) {}
+        if (!excluded.empty()) {
+            std::map<std::pair<int, std::string>, size_t> removedCount;
+            std::vector<std::string> excludedAdv;
+            size_t removedPerGame[2] = { 0, 0 };
+            for (auto* src : { &advItems, &junkItems }) {
+                std::vector<CwItem> kept;
+                kept.reserve(src->size());
+                for (auto& it : *src) {
+                    if (!it.reward && excluded.count({ it.game, it.name })) {
+                        if (removedCount[{ it.game, it.name }]++ == 0 && it.advancement)
+                            excludedAdv.push_back(it.name + (it.game == GAME_OOT ? " (OOT)" : " (MM)"));
+                        ++removedPerGame[it.game == GAME_OOT ? 0 : 1];
+                        continue;
+                    }
+                    kept.push_back(std::move(it));
+                }
+                *src = std::move(kept);
+            }
+            for (const auto& [key, n] : removedCount)
+                std::cout << "[ComboShip] Excluded Items: removed " << n << " '" << key.second << "' ("
+                          << (key.first == GAME_OOT ? "OOT" : "MM") << ")\n";
+            for (const auto& key : excluded)
+                if (!removedCount.count(key))
+                    std::cout << "[ComboShip] Excluded Items: '" << key.second << "' ("
+                              << (key.first == GAME_OOT ? "OOT" : "MM")
+                              << ") isn't in the pool (off, a starting item, or on its vanilla check)\n";
+            for (Game g : { GAME_OOT, GAME_MM }) {
+                std::vector<const CwItem*> junk; // one of each discardable junk name, sorted by name
+                std::set<std::string> seen;
+                for (const auto& it : junkItems)
+                    if (it.game == g && it.discardable() && seen.insert(it.name).second)
+                        junk.push_back(&it);
+                std::sort(junk.begin(), junk.end(), [](const CwItem* a, const CwItem* b) { return a->name < b->name; });
+                std::vector<CwItem> fillers;
+                for (size_t k = 0; !junk.empty() && k < removedPerGame[g == GAME_OOT ? 0 : 1]; ++k)
+                    fillers.push_back(*junk[k % junk.size()]);
+                junkItems.insert(junkItems.end(), fillers.begin(), fillers.end()); // (the balancer pads if none)
+            }
+            if (!excludedAdv.empty()) {
+                excludedNote = ". Excluded Items took out progression the seed may need: ";
+                for (size_t i = 0; i < excludedAdv.size(); ++i)
+                    excludedNote += (i ? ", " : "") + excludedAdv[i];
+            }
+        }
+    }
+
     // Cross-Game Dungeon Rewards needs both dumps to mark their bosses; a game with none is a stale DLL.
     if (crossRewards) {
         size_t bosses[2] = { 0, 0 };
@@ -1570,7 +1632,7 @@ inline CombinedFillResult CrossWorldCombinedFill(
                       << " OOT check(s) unreachable under All Locations Reachable (pass " << pass
                       << ") — rerolling seed\n";
             result.error = "OOT All Locations Reachable violated (" + std::to_string(junkUnreachableOot) +
-                           " unreachable checks) — reroll for a new entrance layout";
+                           " unreachable checks) — reroll for a new entrance layout" + excludedNote;
             return result;
         }
         // #135: MM start frees the OOT root, so mmAdvUnreachable can't catch a portal that A0's fallback
@@ -1598,7 +1660,8 @@ inline CombinedFillResult CrossWorldCombinedFill(
 
     if (!fillOk) {
         result.error = "assumed fill failed after " + std::to_string(kMaxPasses) +
-                       " passes; last cause: " + (lastPassError.empty() ? "unknown (see log)" : lastPassError);
+                       " passes; last cause: " + (lastPassError.empty() ? "unknown (see log)" : lastPassError) +
+                       excludedNote;
         // Cross-Games Age: name the usual culprit when MM wanted adult Link and logic never got him to Termina.
         if (mmAgeNeedsAdult && !sawAdultInMm) {
             result.error += ". Some MM items are for adult Link only, but in this seed adult Link never reaches "
