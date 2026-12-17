@@ -35,6 +35,13 @@ target_sources(ImGui
 
 target_include_directories(ImGui PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends PRIVATE ${SDL2_INCLUDE_DIRS})
 
+# ComboShip (Switch): ImGui's OpenGL backend loads GL with dlopen, which the Switch lacks; it uses devkitPro's glad
+# instead (loaded by gfx_sdl2.cpp right after the GL context is made).
+if(CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch")
+    target_compile_definitions(ImGui PRIVATE IMGUI_IMPL_OPENGL_LOADER_CUSTOM)
+    target_compile_options(ImGui PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-includeglad/glad.h>")
+endif()
+
 # ========= StormLib =============
 if(INCLUDE_MPQ_SUPPORT)
     set(stormlib_patch_file ${CMAKE_CURRENT_SOURCE_DIR}/cmake/dependencies/patches/stormlib-optimizations.patch)

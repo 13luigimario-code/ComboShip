@@ -194,8 +194,8 @@ if (CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch")
     # first into every file.
     add_compile_definitions(_GNU_SOURCE)
     add_compile_options("$<$<COMPILE_LANGUAGE:C>:-Wno-error=int-conversion;-Wno-error=incompatible-pointer-types;-Wno-error=implicit-function-declaration;-Wno-error=implicit-int>")
-    add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:-include>"
-                        "$<$<COMPILE_LANGUAGE:C,CXX>:${CMAKE_CURRENT_SOURCE_DIR}/combo/switch/ComboSwitchCompat.h>")
+    # (Joined -include<file>: as two options, CMake would fold a target's own second -include into this one.)
+    add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:-include${CMAKE_CURRENT_SOURCE_DIR}/combo/switch/ComboSwitchCompat.h>")
     include_directories(SYSTEM "$ENV{DEVKITPRO}/portlibs/switch/include/opus")
     set(CMAKE_C_FLAGS_DEBUG "-g -ffast-math -DDEBUG")
     set(CMAKE_CXX_FLAGS_DEBUG "-g -ffast-math -DDEBUG")

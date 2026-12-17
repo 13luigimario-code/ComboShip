@@ -28,6 +28,13 @@ summary lists each part's result and its first errors; the full logs are an arti
   newlib's `quad` macro (it renamed the colliders' `quad` member) and brings `memalign` (`<malloc.h>`).
 - **tinyxml2** is built from source at 10.0.0, as on desktop: devkitPro's is 11, where the non-const `FindAttribute`
   that both games' skeleton importers call is private.
+- **OpenGL:** the Switch has desktop OpenGL (Mesa) but no `dlopen`, so GL's functions come through devkitPro's glad,
+  loaded right after SDL makes the GL context (`gfx_sdl2.cpp`); `gfx_opengl` includes glad and skips `glewInit`; ImGui's
+  OpenGL backend uses glad too (`IMGUI_IMPL_OPENGL_LOADER_CUSTOM`, in `common.cmake`).
+- **libultraship's Switch layer** (`port/switch/SwitchImpl`: applet mode, overclock profiles, the system font for
+  ImGui, the on-screen keyboard, docked/handheld display size), removed upstream with its Switch support, is back from
+  libultraship `1ca7d0fa7` (Ship of Harkinian 8.0.6's) in namespace `Ship`, which soh's and 2ship's `__SWITCH__` code
+  still calls. Two old bugs fixed on the way (an out-of-range random text, a null input-text state).
 - **2ship's own `.nro`** (upstream's `2s2h.nro`) is off: 2ship is a library of the launcher here; the `.nro` will be
   the launcher's.
 
