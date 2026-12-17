@@ -3746,6 +3746,22 @@ static s32 Combo_Player_ZoraFinThrow(Player* this, PlayState* play) {
 
 // MM Player_UpperAction_15: the fins are out; each one back plays the catch.
 static s32 Combo_Player_ZoraFinWait(Player* this, PlayState* play) {
+    // 2Ship's "Instant Fin Boomerangs Recall" (InstantRecall.cpp), as OOT's own setting: B pressed while they're out
+    // brings back at once every fin not carrying something (it's caught, EnBoom_Destroy); one carrying an item or a
+    // token flies back with it.
+    if (CVarGetInteger(CVAR_ENHANCEMENT("InstantFinRecall"), 0) && CHECK_BTN_ALL(sControlInput->press.button, BTN_B) &&
+        (this->stateFlags1 & PLAYER_STATE1_BOOMERANG_THROWN)) {
+        EnBoom* fin = (EnBoom*)this->boomerangActor;
+
+        while (fin != NULL) {
+            EnBoom* next = (EnBoom*)fin->actor.child;
+
+            if (fin->grabbed == NULL) {
+                Actor_Kill(&fin->actor);
+            }
+            fin = next;
+        }
+    }
     if (sComboZoraFinCaught) {
         sComboZoraFinCaught = false;
         Player_SetUpperActionFunc(this, Combo_Player_ZoraFinCatch);

@@ -4296,6 +4296,14 @@ As MM's `Player_GetIdleAnim` and its fidget check (`Player_ChooseNextIdleAnim` h
 - Readying an item (`func_80834D2C`, MM `func_80830E30`), the legs go to the form's idle; Zora Link's keep what
   they're doing while he readies his fins.
 
+## Transformation masks in Ocarina of Time: instant fin recall (2026-12-17)
+
+2Ship's "Instant Fin Boomerangs Recall" (`Enhancements/Equipment/InstantRecall.cpp`), for Zora Link's fins in OOT:
+a setting of the same name in SoH's Enhancements menu, under Boomerang (`gEnhancements.InstantFinRecall`, off by
+default; each game's own, as MM's is). With it on, B pressed while the fins are out brings back at once every fin not
+carrying something: it's caught as it would be (`EnBoom_Destroy`, Link's catch). A fin carrying an item or a Gold
+Skulltula token flies back with it, as in 2Ship. In `Combo_Player_ZoraFinWait`, his upper body's action while they fly.
+
 ## Transformation masks in Ocarina of Time: MM's Goron and Zora Masks replace OOT's (2026-12-17)
 
 OOT's own Goron and Zora Masks do nothing in a randomizer but change some NPCs' lines. With MM's Goron Mask in OOT on
