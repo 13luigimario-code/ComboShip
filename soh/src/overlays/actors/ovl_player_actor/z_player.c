@@ -10745,6 +10745,17 @@ static void Combo_Player_DekuGust(PlayState* play, Player* this) {
     Combo_Player_DekuFlyDust(play, this, 20.0f, 3.8f, -0.1f, 140, 23, 15); // MM's full-charge puff
     Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_DEKUNUTS_OUT_GRD, true);
 
+    // Empty hands into the flight, at once (MM launches him from a flower, nothing in hand). With his bubble out (A
+    // showing "Put Away"), its item action stayed through the launch: the A that sent the gust also put the bubble
+    // away, and the glide was cut off before the propellers opened, dropping him straight back down.
+    if (this->heldItemAction != PLAYER_IA_NONE) {
+        this->nextModelGroup = Player_ActionToModelGroup(this, PLAYER_IA_NONE);
+        Player_InitItemAction(play, this, PLAYER_IA_NONE);
+        this->heldItemId = ITEM_NONE;
+        Player_SetUpperActionFunc(this, sItemActionUpdateFuncs[this->heldItemAction]);
+        this->meleeWeaponState = 0;
+    }
+
     this->stateFlags1 &= ~PLAYER_STATE1_SHIELDING; // out of his guard (the actions below keep it otherwise)
     fly->start[0] = this->actor.world.pos.x;
     fly->start[1] = this->actor.world.pos.y;
