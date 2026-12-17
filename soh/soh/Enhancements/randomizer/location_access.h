@@ -90,7 +90,10 @@ class LocationAccess {
         auto ctx = Rando::Context::GetInstance();
         if (ctx->GetOption(RSK_NO_LOGIC).Is(RO_GENERIC_OFF)) {
 #ifdef COMBO_BUILD
-            return logic->ComboEvalWithForms(condition_function); // ComboShip: or as a form
+            logic->ComboFormCheck = location; // ComboShip: or as a form (some checks rule out a form's way)
+            const bool met = logic->ComboEvalWithForms(condition_function);
+            logic->ComboFormCheck = RC_UNKNOWN_CHECK;
+            return met;
 #else
             return condition_function();
 #endif
