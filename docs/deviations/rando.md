@@ -4277,7 +4277,11 @@ stay off in the forms' pass (stage 6d); these are the ones it uses.
 
 - **Deku Link's Flight as Hover Boots** (`RT_COMBO_DEKU_FLIGHT`, "CmbDkFly"): as Deku Link, the Hover Boots
   (`CanUse(RG_HOVER_BOOTS)`) are his gust launch (R + A in his guard) and the glide after it (600 units), or his hops
-  across water: over gaps, lava, quicksand and water. A low ceiling can cut the launch short, hence a trick.
+  across water: over gaps, lava, quicksand and water. He also crosses Gerudo Valley's broken bridge, both ways at
+  either age, where a child's Cucco jump goes (`Logic::ComboFormTrick`, for spots no item stands in for): the launch
+  rises about 100 units before the glide, more than the Cucco's jump. A low ceiling can cut the launch short, hence a
+  trick.
 
-Goron Link's roll jumps and Zora Link's leaps out of water aren't in logic yet: they need the spots they reach checked
-in-game first.
+Not in logic: Goron Link's roll jumps and Zora Link's leaps. Rolling off an edge, the spiked roll (18 units a frame)
+drops about 35 units over a 150-unit gap, so it only crosses to lower ground, which the logic already reaches by
+falling; the leap out of water rises about 90 units. Either needs spots checked in-game before it can be counted.

@@ -2076,7 +2076,7 @@
         "tricks": {
             "combo_deku_flight": {
                 "name": "Deku Link's Flight as Hover Boots",
-                "description": "ComboShip: as Deku Link, the logic expects the gust launch from his guard (R + A) and the glide that follows, or his hops across water, wherever it would expect the Hover Boots: over gaps, lava, quicksand and water. Low ceilings can cut the launch short."
+                "description": "ComboShip: as Deku Link, the logic expects the gust launch from his guard (R + A) and the glide that follows, or his hops across water, wherever it would expect the Hover Boots: over gaps, lava, quicksand and water, and across Gerudo Valley's broken bridge (where a child's Cucco jump goes). Low ceilings can cut the launch short."
             },
             "acute_angle_clip": {
                 "name": "Acute angle clip",
