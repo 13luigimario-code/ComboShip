@@ -1,5 +1,5 @@
-# ComboShip: Nintendo Switch (devkitPro). The portlibs carry SDL2, tinyxml2, zlib, bzip2, png, ogg/vorbis/opus;
-# libzip, nlohmann-json and spdlog have no Switch package, so they're built from source here, as on Android. The rest
+# ComboShip: Nintendo Switch (devkitPro). The portlibs carry SDL2, zlib, bzip2, png, ogg/vorbis/opus;
+# libzip, nlohmann-json and spdlog have no Switch package (and tinyxml2 is built too, see below), so they're built from source here, as on Android. The rest
 # of this file is android.cmake's, to keep the two in step.
 include(FetchContent)
 
@@ -29,13 +29,14 @@ if (NOT ${nlohmann_json_FOUND})
 endif()
 
 #=================== tinyxml2 ===================
-find_package(tinyxml2 QUIET)
-if (NOT ${tinyxml2_FOUND})
+# ComboShip: built from source on the Switch too, at the version the desktop builds use: devkitPro's tinyxml2 is 11,
+# where XMLElement's non-const FindAttribute is private (soh's and 2ship's SkeletonFactory call it).
+if (TRUE)
     set(tinyxml2_BUILD_TESTING OFF)
     FetchContent_Declare(
         tinyxml2
         GIT_REPOSITORY https://github.com/leethomason/tinyxml2.git
-        GIT_TAG 11.0.0
+        GIT_TAG 10.0.0
         OVERRIDE_FIND_PACKAGE
     )
     FetchContent_MakeAvailable(tinyxml2)

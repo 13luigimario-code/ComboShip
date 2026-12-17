@@ -21,6 +21,13 @@ summary lists each part's result and its first errors; the full logs are an arti
 - **SDL2_net** is found through pkg-config (devkitPro ships no CMake package for it), in `combo/CMakeLists.txt`.
 - **storm** links plainly into libultraship: CMake has no `WHOLE_ARCHIVE` link feature for the Switch, and the
   Switch build is all static anyway.
+- **Compiler and C library:** newlib (devkitPro's C library) hides POSIX functions (`fileno`, `ftruncate`, `fseeko`,
+  ...) from strict C++, so the Switch build defines `_GNU_SOURCE`. devkitA64's GCC 15 makes the decomp's int/pointer
+  conversions errors (older compilers only warn, and `-w` hides those), so they're warnings again for C. opusfile's
+  header is in `include/opus`. `combo/switch/ComboSwitchCompat.h` is force-included first into every file: it drops
+  newlib's `quad` macro (it renamed the colliders' `quad` member) and brings `memalign` (`<malloc.h>`).
+- **tinyxml2** is built from source at 10.0.0, as on desktop: devkitPro's is 11, where the non-const `FindAttribute`
+  that both games' skeleton importers call is private.
 - **2ship's own `.nro`** (upstream's `2s2h.nro`) is off: 2ship is a library of the launcher here; the `.nro` will be
   the launcher's.
 
