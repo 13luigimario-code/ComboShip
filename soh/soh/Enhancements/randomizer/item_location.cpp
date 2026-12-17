@@ -4,6 +4,9 @@
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "SeedContext.h"
 #include "rng.h"
+#ifdef COMBO_BUILD
+#include "hook_handlers.h" // ComboShip: OOT_LookupForeignByCheck
+#endif
 
 namespace Rando {
 ItemLocation::ItemLocation() : rc(RC_UNKNOWN_CHECK) {
@@ -37,6 +40,35 @@ RandomizerGet& ItemLocation::RefPlacedItem() {
 
 const Text& ItemLocation::GetPlacedItemName() const {
     return StaticData::RetrieveItem(placedItem).GetName();
+}
+
+HintText ItemLocation::GetPlacedItemHintText() const {
+#ifdef COMBO_BUILD
+    if (placedItem == RG_COMBO_FOREIGN) {
+        // ComboShip: the sentinel's own hint text is "No Hint" - name the real MM item instead. A foreign trap is
+        // hinted under its typo'd disguise name, like OOT's own ice traps. (Was in Hint::GetItemHintText and the
+        // Skulltula reward hints, before upstream moved them all here.)
+        const ComboRando::ForeignItem* fi = OOT_LookupForeignByCheck(rc);
+        std::string shown = fi == nullptr ? "" : (fi->fakeTrickName.empty() ? fi->displayName : fi->fakeTrickName);
+        if (shown.empty()) { // lookup raced the blob push: "something", never the sentinel's "No Hint"
+            return StaticData::hintTextTable[RHT_MYSTERIOUS_ITEM];
+        }
+        return HintText(CustomMessage(shown, shown, shown));
+    }
+#endif
+    if (placedItem == RG_ICE_TRAP) {
+        // item hints read as sentences, so the fake name needs its article like a real item's hint has
+        ItemOverride& itemOverride = Context::GetInstance()->overrides[rc];
+        return HintText(CustomMessage(itemOverride.GetTrickArticle() + itemOverride.GetTrickName()));
+    }
+    return GetPlacedItem().GetHint();
+}
+
+const std::string& ItemLocation::GetPlacedItemColor() const {
+    if (placedItem == RG_ICE_TRAP) {
+        return StaticData::RetrieveItem(Context::GetInstance()->overrides[rc].LooksLike()).GetColor();
+    }
+    return GetPlacedItem().GetColor();
 }
 
 RandomizerGet ItemLocation::GetPlacedRandomizerGet() const {
