@@ -2284,7 +2284,22 @@ void func_808332F4(Player* this, PlayState* play) {
  * For fidget idle animations (which can for example, change based on environment)
  * see `sFidgetAnimations`.
  */
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks): Goron Link's own idle (MM Player_GetIdleAnim). Zora Link's is pz_wait, above.
+static const ALIGN_ASSET(2) char sComboGoronAnim_pg_wait[] = "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_pg_wait";
+#endif
+
 LinkAnimationHeader* Player_GetIdleAnim(Player* this) {
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): as MM's Player_GetIdleAnim, Zora and Goron Link stand in their own idles;
+    // Deku and Fierce Deity Link in Link's.
+    if (Combo_IsZora(this)) {
+        return (LinkAnimationHeader*)sComboZoraAnim_pz_wait;
+    }
+    if (Combo_IsGoron(this)) {
+        return (LinkAnimationHeader*)sComboGoronAnim_pg_wait;
+    }
+#endif
     return GET_PLAYER_ANIM(PLAYER_ANIMGROUP_wait, this->modelAnimType);
 }
 
@@ -3185,7 +3200,15 @@ s32 func_80834D2C(Player* this, PlayState* play) {
     if (this->stateFlags1 & PLAYER_STATE1_ON_HORSE) {
         Player_AnimPlayLoop(play, this, &gPlayerAnim_link_uma_anim_walk);
     } else if ((this->actor.bgCheckFlags & BGCHECKFLAG_GROUND) && !Player_UpdateHostileLockOn(this)) {
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): the form's idle (MM func_80830E30); Zora Link's legs keep what they're
+        // doing while he readies his fins, as in MM.
+        if (!Combo_IsZora(this)) {
+            Player_AnimPlayLoop(play, this, Player_GetIdleAnim(this));
+        }
+#else
         Player_AnimPlayLoop(play, this, GET_PLAYER_ANIM(PLAYER_ANIMGROUP_wait, this->modelAnimType));
+#endif
     }
 
     return 1;
@@ -9538,6 +9561,11 @@ void Player_ChooseNextIdleAnim(PlayState* play, Player* this) {
     s32 commonType;
 
     if ((this->focusActor != NULL) ||
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): as in MM, Deku, Goron and Zora Link don't fidget (no looking around,
+        // stretching or sword swings): only their idle plays. Fierce Deity Link fidgets as Link does.
+        Combo_IsDeku(this) || Combo_IsGoron(this) || Combo_IsZora(this) ||
+#endif
         (!(heathIsCritical = HealthMeter_IsCritical()) && ((this->idleType = (this->idleType + 1) & 1) != 0))) {
         this->stateFlags2 &= ~PLAYER_STATE2_IDLE_FIDGET;
         anim = Player_GetIdleAnim(this);
