@@ -433,6 +433,14 @@ void EnOssan_SpawnItemsOnShelves(EnOssan* this, PlayState* play, ShopItem* shopI
             this->shelfSlots[i] = NULL;
         } else {
             itemParams = sShopItemReplaceFunc[shopItems->shopItemIndex](shopItems->shopItemIndex);
+#ifdef COMBO_BUILD
+            // ComboShip (transformation masks): MM's Goron and Zora Masks replace OOT's, so the Happy Mask Shop
+            // doesn't lend OOT's (with Shuffle Masks on, the shop is gone already).
+            if (IS_RANDO && (((itemParams == SI_GORON_MASK) && Randomizer_GetSettingValue(RSK_COMBO_MASK_GORON)) ||
+                             ((itemParams == SI_ZORA_MASK) && Randomizer_GetSettingValue(RSK_COMBO_MASK_ZORA)))) {
+                itemParams = SI_SOLD_OUT;
+            }
+#endif
             if (IS_RANDO && Randomizer_GetSettingValue(RSK_SHOPSANITY) != RO_SHOPSANITY_OFF) {
                 ShopItemIdentity shopItemIdentity = Randomizer_IdentifyShopItem(play->sceneNum, i + 1);
                 if (shopItemIdentity.identity.randomizerCheck != RC_UNKNOWN_CHECK) {

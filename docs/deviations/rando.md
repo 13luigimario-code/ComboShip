@@ -4295,3 +4295,21 @@ As MM's `Player_GetIdleAnim` and its fidget check (`Player_ChooseNextIdleAnim` h
   adjustments, no shivering or panting): only their idle plays. Fierce Deity Link fidgets as Link does.
 - Readying an item (`func_80834D2C`, MM `func_80830E30`), the legs go to the form's idle; Zora Link's keep what
   they're doing while he readies his fins.
+
+## Transformation masks in Ocarina of Time: MM's Goron and Zora Masks replace OOT's (2026-12-17)
+
+OOT's own Goron and Zora Masks do nothing in a randomizer but change some NPCs' lines. With MM's Goron Mask in OOT on
+(`RSK_COMBO_MASK_GORON`, "Goron Mask (MM Transformation in OoT)"), OOT's Goron Mask is gone; the same for the Zora
+Mask (`RSK_COMBO_MASK_ZORA`):
+
+- **Shuffle Masks:** OOT's mask isn't added to the pool (`item_pool.cpp`). MM's is, as before: one Goron Mask.
+- **Starting with the mask** (`RSK_STARTING_GORON_MASK` / `_ZORA_MASK`): Link starts with MM's mask instead
+  (`starting_inventory.cpp` for logic, `savefile.cpp` in-game: its obtained flag and the trade slot), and it's taken
+  out of the pool.
+- **Happy Mask Shop** (Shuffle Masks off): the shop doesn't lend OOT's Goron and Zora Masks; their shelf spots are sold
+  out (`EnOssan_SpawnItemsOnShelves`). The other masks are lent as before.
+- **Shared Items:** "Shared Goron Mask" links OOT's own mask, which no longer exists; with the option on it finds none
+  and leaves MM's alone (as the combined fill already does), and its tooltip points to "Shared Goron Mask (Transform)".
+  Same for Zora.
+
+The options' descriptions say so, and no longer say the transformation masks are out of logic (stage 6).

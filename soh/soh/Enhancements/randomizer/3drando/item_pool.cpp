@@ -430,8 +430,14 @@ void GenerateItemPool() {
     if (ctx->GetOption(RSK_COMBO_MASK_KAMARO)) {
         AddItemToPool(RG_COMBO_MASK_KAMARO, 1, 1, 1, 1);
     }
-    // ComboShip (transformation masks): out of OOT logic like the masks above.
+    // ComboShip (transformation masks). The Goron and Zora ones replace OOT's own: starting with OOT's mask starts
+    // with them instead (starting_inventory.cpp), and OOT's isn't shuffled (below).
     for (int i = 0; i < 4; i++) {
+        const RandomizerGet mask = (RandomizerGet)(RG_COMBO_MASK_DEKU + i);
+        if (((mask == RG_COMBO_MASK_GORON) && ctx->GetOption(RSK_STARTING_GORON_MASK)) ||
+            ((mask == RG_COMBO_MASK_ZORA) && ctx->GetOption(RSK_STARTING_ZORA_MASK))) {
+            continue;
+        }
         if (ctx->GetOption((RandomizerSettingKey)(RSK_COMBO_MASK_DEKU + i))) {
             AddItemToPool((RandomizerGet)(RG_COMBO_MASK_DEKU + i), 1, 1, 1, 1);
         }
@@ -458,8 +464,14 @@ void GenerateItemPool() {
         if (!ctx->GetOption(RSK_STARTING_SKULL_MASK)) AddItemToPool(RG_SKULL_MASK, 2, 1, 1, 1);
         if (!ctx->GetOption(RSK_STARTING_SPOOKY_MASK)) AddItemToPool(RG_SPOOKY_MASK, 2, 1, 1, 1);
         if (!ctx->GetOption(RSK_STARTING_BUNNY_HOOD)) AddItemToPool(RG_BUNNY_HOOD, 2, 1, 1, 1);
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): MM's Goron and Zora Masks replace OOT's.
+        if (!ctx->GetOption(RSK_STARTING_GORON_MASK) && !ctx->GetOption(RSK_COMBO_MASK_GORON)) AddItemToPool(RG_GORON_MASK, 2, 1, 1, 1);
+        if (!ctx->GetOption(RSK_STARTING_ZORA_MASK) && !ctx->GetOption(RSK_COMBO_MASK_ZORA)) AddItemToPool(RG_ZORA_MASK, 2, 1, 1, 1);
+#else
         if (!ctx->GetOption(RSK_STARTING_GORON_MASK)) AddItemToPool(RG_GORON_MASK, 2, 1, 1, 1);
         if (!ctx->GetOption(RSK_STARTING_ZORA_MASK)) AddItemToPool(RG_ZORA_MASK, 2, 1, 1, 1);
+#endif
         if (!ctx->GetOption(RSK_STARTING_GERUDO_MASK)) AddItemToPool(RG_GERUDO_MASK, 2, 1, 1, 1);
         if (!ctx->GetOption(RSK_STARTING_MASK_OF_TRUTH)) AddItemToPool(RG_MASK_OF_TRUTH, 2, 1, 1, 1);
     }

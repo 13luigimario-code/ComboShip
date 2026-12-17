@@ -380,6 +380,23 @@ void SetStartingItems() {
     };
     for (const auto& mask : startingMasks) {
         if (Randomizer_GetSettingValue(mask.setting)) {
+#ifdef COMBO_BUILD
+            // ComboShip (transformation masks): MM's Goron and Zora Masks replace OOT's, the starting ones too.
+            if ((mask.setting == RSK_STARTING_GORON_MASK) && Randomizer_GetSettingValue(RSK_COMBO_MASK_GORON)) {
+                Flags_SetRandomizerInf(RAND_INF_OBTAINED_COMBO_MASK_GORON);
+                if (INV_CONTENT(ITEM_TRADE_CHILD) == ITEM_NONE) {
+                    INV_CONTENT(ITEM_TRADE_CHILD) = ITEM_COMBO_MASK_GORON;
+                }
+                continue;
+            }
+            if ((mask.setting == RSK_STARTING_ZORA_MASK) && Randomizer_GetSettingValue(RSK_COMBO_MASK_ZORA)) {
+                Flags_SetRandomizerInf(RAND_INF_OBTAINED_COMBO_MASK_ZORA);
+                if (INV_CONTENT(ITEM_TRADE_CHILD) == ITEM_NONE) {
+                    INV_CONTENT(ITEM_TRADE_CHILD) = ITEM_COMBO_MASK_ZORA;
+                }
+                continue;
+            }
+#endif
             Flags_SetRandomizerInf(mask.randInf);
             if (INV_CONTENT(ITEM_TRADE_CHILD) == ITEM_NONE) {
                 INV_CONTENT(ITEM_TRADE_CHILD) = mask.item;
