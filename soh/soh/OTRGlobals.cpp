@@ -522,6 +522,14 @@ static bool RemoveArchiveAcrossAppDirs(const std::string& fileName) {
 }
 
 void OTRGlobals::RunExtract(int argc, char* argv[]) {
+#if defined(__SWITCH__) || defined(__WIIU__)
+    // ComboShip (Switch, docs/SWITCH.md): there's no extractor here; the archives are made on a PC and copied over.
+    (void)argc;
+    (void)argv;
+#ifdef __SWITCH__
+    Ship::Switch::Init(Ship::PreInitPhase);
+#endif
+#else
     bool extractDone = false;
     ExtractSteps extractStep = ES_PORT_ARCHIVE;
     WindowsSteps windowsStep = WS_TEMP;
@@ -933,6 +941,7 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
 #elif defined(__WIIU__)
     Ship::WiiU::Init(appShortName);
 #endif
+#endif // ComboShip (Switch)
 }
 
 void InitGfxDebugger() {
@@ -1632,7 +1641,12 @@ OTRVersion DetectOTRVersion(std::string fileName, bool isMQ) {
 }
 
 extern "C" void Messagebox_ShowErrorBox(char* title, char* body) {
+#ifdef __SWITCH__
+    // ComboShip (Switch): no extractor (its message box); the Switch layer's error screen instead.
+    Ship::Switch::PrintErrorMessageToScreen("\x1b[2;2H%s\x1b[4;2H%s", title, body);
+#else
     Extractor::ShowErrorBox(title, body);
+#endif
 }
 
 bool VerifyArchiveVersion(OTRVersion version) {

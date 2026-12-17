@@ -39,7 +39,9 @@ summary lists each part's result and its first errors; the full logs are an arti
   code and heap sit far above that range); 2ship's matrix guard logs raw addresses; `combo/ComboResolve.h` looks the
   combo ABI up through `Combo_StaticResolveSym`, which the one-program build (step 1) will provide.
 - **No extractor:** soh's extractor sources are left out (soh's CMake filtered the wrong list on the Switch); the asset
-  archives are made on a PC.
+  archives are made on a PC. `OTRGlobals::RunExtract` only starts the Switch layer there, and soh's error box is the
+  Switch layer's error screen.
+- **Include path:** the portlibs' `include` folder is added for every target (glad's header wasn't found from ImGui).
 - **CI:** devkitPro's package server sometimes turns a runner away, so the database update retries, and the job stops
   early if glad or SDL2 aren't there.
 - **2ship's own `.nro`** (upstream's `2s2h.nro`) is off: 2ship is a library of the launcher here; the `.nro` will be
