@@ -4269,3 +4269,15 @@ Beamos for Zora Link; a Shell Blade, a Beamos and a Bari (its jelly bounces his 
 
 OOT's tricks are Link's (jump slashes, item extension, hover boosts): in the forms' pass, every trick is off. The forms
 are tried in turn: Zora, Deku, Goron, then Fierce Deity Link.
+
+## Transformation masks in Ocarina of Time, stage 6e: logic, the forms' own tricks (2026-12-17)
+
+The forms' movement goes in logic as tricks (`RT_COMBO_*`, under the general tricks, off by default). OOT's own tricks
+stay off in the forms' pass (stage 6d); these are the ones it uses.
+
+- **Deku Link's Flight as Hover Boots** (`RT_COMBO_DEKU_FLIGHT`, "CmbDkFly"): as Deku Link, the Hover Boots
+  (`CanUse(RG_HOVER_BOOTS)`) are his gust launch (R + A in his guard) and the glide after it (600 units), or his hops
+  across water: over gaps, lava, quicksand and water. A low ceiling can cut the launch short, hence a trick.
+
+Goron Link's roll jumps and Zora Link's leaps out of water aren't in logic yet: they need the spots they reach checked
+in-game first.

@@ -3557,6 +3557,10 @@ bool Logic::ComboFormCanUse(RandomizerGet itemName) {
             return form == RG_COMBO_MASK_ZORA;
         case RG_BIGGORON_SWORD:
             return form == RG_COMBO_MASK_FIERCE_DEITY;
+        // Deku Link's flight (trick RT_COMBO_DEKU_FLIGHT): the gust launch from his guard and the glide that follows
+        // (600 units), and his hops off water, cross what the Hover Boots do.
+        case RG_HOVER_BOOTS:
+            return (form == RG_COMBO_MASK_DEKU) && ctx->GetTrickOption(RT_COMBO_DEKU_FLIGHT);
         // Deku Link's bubble: the Slingshot seed's hits (eye and crystal switches, Skulltulas, stuns) at either age,
         // for magic instead of seeds. Not the Lost Woods target (a Slingshot game's prize).
         case RG_FAIRY_SLINGSHOT:
