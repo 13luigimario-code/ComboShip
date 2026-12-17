@@ -4285,3 +4285,13 @@ stay off in the forms' pass (stage 6d); these are the ones it uses.
 Not in logic: Goron Link's roll jumps and Zora Link's leaps. Rolling off an edge, the spiked roll (18 units a frame)
 drops about 35 units over a 150-unit gap, so it only crosses to lower ground, which the logic already reaches by
 falling; the leap out of water rises about 90 units. Either needs spots checked in-game before it can be counted.
+
+## Transformation masks in Ocarina of Time: the forms' idles, as MM's (2026-12-17)
+
+As MM's `Player_GetIdleAnim` and its fidget check (`Player_ChooseNextIdleAnim` here):
+
+- Zora Link stands in his own idle (`pz_wait`), Goron Link in his (`pg_wait`); Deku and Fierce Deity Link in Link's.
+- Deku, Goron and Zora Link don't fidget (no looking around, stretching, sword swings or shield and tunic
+  adjustments, no shivering or panting): only their idle plays. Fierce Deity Link fidgets as Link does.
+- Readying an item (`func_80834D2C`, MM `func_80830E30`), the legs go to the form's idle; Zora Link's keep what
+  they're doing while he readies his fins.
