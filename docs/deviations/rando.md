@@ -4356,3 +4356,10 @@ as far as in MM: chained z-targeted stabs (with their beams) slid him far forwar
 now shrinks his horizontal root motion by OOT's child factor (0.64) at either age, and his attacks start their root
 motion as Goron and Zora Link's do (MM `func_80833864`: from where the root is), since OOT's age-scaled start (0x209)
 measured from his root scaled by 1.5, which his drawn root isn't. The sword lunge (15) is unchanged, as in MM.
+
+## Transformation masks in Ocarina of Time: Deku Link's gust with his bubble out (2026-12-17)
+
+With Deku Link's bubble out (A showing "Put Away"), the gust from his guard launched him with the bubble's item action
+still in hand: the glide was cut off before the propellers opened, dropping him straight back down. The gust now
+empties his hands at once (`Combo_Player_DekuGust`), as a form change does: MM launches him from a flower, nothing in
+hand.
