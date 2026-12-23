@@ -1087,6 +1087,7 @@ void SaveManager::InitFileNormal() {
     gSaveContext.ship.pendingSaleMod = MOD_NONE;
     gSaveContext.ship.pendingIceTrapCount = 0;
     gSaveContext.ship.maskMemory = PLAYER_MASK_NONE;
+    gSaveContext.ship.persistentBunnyHood = 0;
 
     // Init with normal quest unless only an MQ rom is provided
     if (gSaveContext.gameMode != GAMEMODE_TITLE_SCREEN) {
@@ -2375,6 +2376,7 @@ void SaveManager::LoadBaseVersion4() {
     SaveManager::Instance->LoadData("dogParams", gSaveContext.dogParams);
     SaveManager::Instance->LoadData("filenameLanguage", gSaveContext.ship.filenameLanguage);
     SaveManager::Instance->LoadData("maskMemory", gSaveContext.ship.maskMemory);
+    SaveManager::Instance->LoadData("persistentBunnyHood", gSaveContext.ship.persistentBunnyHood, (u8)0);
 }
 
 void SaveManager::SaveBase(const SaveContext& saveContext, int sectionID, bool fullSave) {
@@ -2539,6 +2541,7 @@ void SaveManager::SaveBase(const SaveContext& saveContext, int sectionID, bool f
     SaveManager::Instance->SaveData("dogParams", saveContext.dogParams);
     SaveManager::Instance->SaveData("filenameLanguage", saveContext.ship.filenameLanguage);
     SaveManager::Instance->SaveData("maskMemory", saveContext.ship.maskMemory);
+    SaveManager::Instance->SaveData("persistentBunnyHood", saveContext.ship.persistentBunnyHood);
 }
 
 // Load a string into a char array based on size and ensuring it is null terminated when overflowed

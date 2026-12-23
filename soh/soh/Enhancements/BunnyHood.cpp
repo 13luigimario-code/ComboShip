@@ -3,6 +3,7 @@
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh/ShipInit.hpp"
 #include "soh/Enhancements/BunnyHood.h"
+#include "soh/Enhancements/PersistentBunnyHood.h"
 #include "soh/Enhancements/gameplaystats.h"
 #include "soh/Enhancements/randomizer/SeedContext.h"
 
@@ -22,14 +23,14 @@ BunnyHoodMode Ship_GetBunnyHoodMode() {
 }
 
 float Ship_GetBunnyHoodRunFactor(Player* player) {
-    if (Ship_GetBunnyHoodMode() != BUNNY_HOOD_VANILLA && player->currentMask == PLAYER_MASK_BUNNY) {
+    if (Ship_GetBunnyHoodMode() != BUNNY_HOOD_VANILLA && Ship_PlayerWearsBunnyHood(player)) {
         return 1.5f;
     }
     return 1.0f;
 }
 
 float Ship_GetBunnyHoodJumpFactor(Player* player) {
-    if (Ship_GetBunnyHoodMode() == BUNNY_HOOD_FAST_AND_JUMP && player->currentMask == PLAYER_MASK_BUNNY) {
+    if (Ship_GetBunnyHoodMode() == BUNNY_HOOD_FAST_AND_JUMP && Ship_PlayerWearsBunnyHood(player)) {
         return 1.5f;
     }
     return 1.0f;
@@ -73,7 +74,7 @@ static void RegisterBunnyHood() {
         if (gSaveContext.ship.stats.gameComplete || (IS_BOSS_RUSH && gSaveContext.ship.quest.data.bossRush.isPaused)) {
             return;
         }
-        if (GET_PLAYER(gPlayState)->currentMask == PLAYER_MASK_BUNNY) {
+        if (Ship_PlayerWearsBunnyHood(GET_PLAYER(gPlayState))) {
             gSaveContext.ship.stats.count[COUNT_TIME_BUNNY_HOOD]++;
         }
     });
