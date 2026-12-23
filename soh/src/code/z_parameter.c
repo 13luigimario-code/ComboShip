@@ -1125,6 +1125,18 @@ void func_80083108(PlayState* play) {
                                 Interface_LoadItemIcon1(play, 0);
                             }
                         }
+#ifdef COMBO_BUILD
+                        // ComboShip (transformation masks): with no sword, OOT leaves its empty B on here (it does
+                        // nothing anyway), but a form's B does something, so it goes off as it would with a sword,
+                        // and dims (MM's B is off in these scenes for every form). BTN_DISABLED is ITEM_NONE, so a
+                        // later temp-B restore can only put back the empty B.
+                        else if ((gSaveContext.equips.buttonItems[0] == ITEM_NONE) &&
+                                 (gSaveContext.buttonStatus[0] != BTN_DISABLED) &&
+                                 Combo_Transform_IsTransformed(player)) {
+                            gSaveContext.buttonStatus[0] = BTN_DISABLED;
+                            sp28 = 1;
+                        }
+#endif
                     } else {
                         if (gSaveContext.buttonStatus[0] == BTN_ENABLED) {
                             sp28 = 1;

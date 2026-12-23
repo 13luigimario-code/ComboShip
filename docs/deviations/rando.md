@@ -4376,3 +4376,11 @@ the Goron ground pound, which checks B, wouldn't come out.
 OOT turns B off in the water (swimming, and deep underwater), where its sword can't be used. Zora Link's B still works
 there (MM: "Dive" while swimming, his punch on the bottom), so for him B stays on and isn't dimmed. The C buttons
 follow OOT's rules as before.
+
+## Transformation masks in Ocarina of Time: a form's B where B is off (2026-12-23)
+
+A form's B (Goron and Zora Link's punch, Deku Link's bubble, Fierce Deity Link's sword) now does nothing while B is
+off, as in MM (`Inventory_GetBtnBItem` gives nothing then): in the shops and houses where OOT doesn't allow B, on a
+ladder, crawling. Before this it worked there anyway, behind a greyed-out label. With no sword, OOT leaves its empty B
+on in those shops and houses, since it does nothing; for a transformed Link it goes off there too, and dims, as it
+would with a sword. Zora Link's B stays on in the water (above).

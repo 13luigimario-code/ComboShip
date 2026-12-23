@@ -2720,6 +2720,15 @@ s32 Player_GetItemOnButton(PlayState* play, s32 index) {
  *    - Use an item on the B button or any C button if the corresponding button is pressed
  *    - Keep track of the current item button being held down
  */
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks): a form's B (Goron and Zora Link's punch, Deku Link's bubble, Fierce Deity Link's
+// sword) does nothing while B is off (MM Inventory_GetBtnBItem: ITEM_NONE then): in the shops and houses that don't
+// allow it, on a ladder, crawling.
+static s32 Combo_Player_FormBOn(void) {
+    return gSaveContext.buttonStatus[0] != BTN_DISABLED;
+}
+#endif
+
 void Player_ProcessItemButtons(Player* this, PlayState* play) {
     s32 maskItemAction;
     s32 item;
@@ -2753,8 +2762,9 @@ void Player_ProcessItemButtons(Player* this, PlayState* play) {
             // ComboShip (transformation masks): Deku Link's bubble is on B though B shows his sword; so is Fierce
             // Deity Link's sword (the Biggoron's Sword item action), whichever sword B shows. Otherwise it's put
             // away as soon as it's out, and he takes it out again, over and over.
-            hasOnDpad |= Combo_IsDeku(this) && (this->itemAction == PLAYER_IA_SLINGSHOT);
-            hasOnDpad |= Combo_IsFierceDeity(this) && (this->itemAction == PLAYER_IA_SWORD_BIGGORON);
+            hasOnDpad |= Combo_IsDeku(this) && (this->itemAction == PLAYER_IA_SLINGSHOT) && Combo_Player_FormBOn();
+            hasOnDpad |=
+                Combo_IsFierceDeity(this) && (this->itemAction == PLAYER_IA_SWORD_BIGGORON) && Combo_Player_FormBOn();
 #endif
             if (!Player_ItemIsInUse(this, B_BTN_ITEM) && !Player_ItemIsInUse(this, C_BTN_ITEM(0)) &&
                 !Player_ItemIsInUse(this, C_BTN_ITEM(1)) && !Player_ItemIsInUse(this, C_BTN_ITEM(2)) && !hasOnDpad) {
@@ -2776,7 +2786,7 @@ void Player_ProcessItemButtons(Player* this, PlayState* play) {
 #ifdef COMBO_BUILD
         // ComboShip (transformation masks): Goron and Zora Link's B punches, with nothing in hand (MM: the B button's
         // use with no item, which Player_ActionHandler_7 takes as their punch); never the sword.
-        if ((Combo_IsGoron(this) || Combo_IsZora(this)) &&
+        if ((Combo_IsGoron(this) || Combo_IsZora(this)) && Combo_Player_FormBOn() &&
             ((i == 0) || CHECK_BTN_ALL(sControlInput->cur.button, BTN_B))) {
             if (i == 0) {
                 this->heldItemButton = 0;
@@ -2791,14 +2801,14 @@ void Player_ProcessItemButtons(Player* this, PlayState* play) {
 #ifdef COMBO_BUILD
         // ComboShip (transformation masks): Deku Link's B blows bubbles (MM: B is his Deku Nut item action, which is
         // the bow's flow with a bubble); OOT's Slingshot item action carries it.
-        if ((i == 0) && Combo_IsDeku(this)) {
+        if ((i == 0) && Combo_IsDeku(this) && Combo_Player_FormBOn()) {
             item = ITEM_SLINGSHOT;
         }
         // ComboShip (transformation masks): Fierce Deity Link's B is his sword, two-handed (MM
         // PLAYER_IA_SWORD_TWO_HANDED: OOT's Biggoron's Sword item action carries it, his own blade drawn), whatever B
         // holds; with nothing pressed and it put away he takes it out again (MM Player_ProcessItemButtons), so he
         // always holds it, out of water.
-        if (Combo_IsFierceDeity(this) &&
+        if (Combo_IsFierceDeity(this) && Combo_Player_FormBOn() &&
             ((i == 0) || ((i == ARRAY_COUNT(sItemButtons)) && (this->heldItemAction != PLAYER_IA_SWORD_BIGGORON) &&
                           !(this->stateFlags1 & PLAYER_STATE1_IN_WATER)))) {
             i = 0;
@@ -2815,10 +2825,10 @@ void Player_ProcessItemButtons(Player* this, PlayState* play) {
 
             item = Player_GetItemOnButton(play, i);
 #ifdef COMBO_BUILD
-            if ((i == 0) && Combo_IsDeku(this)) {
+            if ((i == 0) && Combo_IsDeku(this) && Combo_Player_FormBOn()) {
                 item = ITEM_SLINGSHOT; // B held: still blowing
             }
-            if ((i == 0) && Combo_IsFierceDeity(this)) {
+            if ((i == 0) && Combo_IsFierceDeity(this) && Combo_Player_FormBOn()) {
                 item = ITEM_SWORD_BGS; // B held: his sword
             }
 #endif
