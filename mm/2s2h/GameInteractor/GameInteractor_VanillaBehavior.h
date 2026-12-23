@@ -1165,6 +1165,14 @@ typedef enum {
     // true
     // ```
     // #### `args`
+    // - `*EnGs`
+    VB_GS_SPAWN_FAIRY,
+
+    // #### `result`
+    // ```c
+    // true
+    // ```
+    // #### `args`
     // - `*EnRuppecrow`
     VB_GUAY_DROP_RUPEE,
 

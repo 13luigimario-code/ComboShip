@@ -4447,3 +4447,18 @@ now does that while it's in the background too, where it used to assume every OO
 The search is redone whenever either save changes. MM's tracker refreshes every 20 frames, so it reuses the last
 trade until a save changes, and OOT keeps its own results for MM's questions per save state. OOT's tracker polls MM's
 save twice a second.
+
+## MM: Shuffle Fountain Fairies and Gossip Stone Fairies (2026-12-23)
+
+Two new MM rando options (off by default), after Ship of Harkinian's fairy shuffles:
+
+- **Fountain Fairies** (8 checks). MM's one healing-fairy fountain is Beneath the Well's: the spawner there releases
+  eight fairies, and each is now a check, drawn as its item and given on touch instead of healing Link. One already
+  got this cycle comes back as a plain fairy.
+- **Gossip Stone Fairies** (48 checks). Playing the Song of Healing, Epona's Song or the Song of Storms to a gossip
+  stone gives its check instead of the fairy (vanilla: a small fairy for the first two, a big one for Storms). It's one
+  check per stone, since a stone's fairy is once per visit whichever song is played; the four grottos with gossip
+  stones are one check each, as only one stone in each takes songs. The Moon's stones count too (logic: the trial's
+  form, and the Goron trial's magic).
+
+SoH's third kind, fairies from playing a song at a fairy spot, has no MM version: MM's scenes have no such spots.
