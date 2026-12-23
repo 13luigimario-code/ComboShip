@@ -3954,6 +3954,12 @@ static void GiveItemForOracle(RandoItemId ri) {
         case RI_STONE_TOWER_KEYRING:
             Rando::KeyringGive(ri);
             break;
+        // Ship of Harkinian's bag and Child's Wallet shuffles (MiscBehavior/Bags.cpp): save writes only.
+        case RI_DEKU_STICK_BAG:
+        case RI_DEKU_NUT_BAG:
+        case RI_WALLET_CHILD:
+            Rando::BagsGive(ri);
+            break;
 
         // Wallets
         case RI_WALLET_ADULT:
@@ -4303,6 +4309,9 @@ static void GiveItemForOracle(RandoItemId ri) {
                     // the quest flag instead, else RemainsCount()==0 and the Moon trials are unreachable.
                     // ITEM_REMAINS_* and QUEST_REMAINS_* share the same order.
                     SET_QUEST_ITEM(QUEST_REMAINS_ODOLWA + (itemId - ITEM_REMAINS_ODOLWA));
+                } else if (((itemId == ITEM_DEKU_STICK) && !Rando::HasStickBag()) ||
+                           ((itemId == ITEM_DEKU_NUT) && !Rando::HasNutBag())) {
+                    // Ship of Harkinian's bag shuffle (MiscBehavior/Bags.cpp): nothing to carry it in yet.
                 } else if (itemId != ITEM_NONE && itemId < ARRAY_COUNT(gItemSlots) && gItemSlots[itemId] != SLOT_NONE) {
                     INV_CONTENT(itemId) = itemId;
                 }
@@ -5051,6 +5060,10 @@ extern "C" COMBO_EXPORT void MM_RaiseSharedTier(int family, int tier) try {
         if (family == ComboRando::SF_GORON_LULLABY && rid == RI_SONG_LULLABY_INTRO &&
             CHECK_QUEST_ITEM(QUEST_SONG_LULLABY_INTRO)) {
             continue; // the intro is a step toward the tier, not a raise: go on to the full song
+        }
+        // Ship of Harkinian's bag shuffle (MiscBehavior/Bags.cpp): the bag is a step toward the tier too.
+        if (((rid == RI_DEKU_STICK_BAG) && Rando::HasStickBag()) || ((rid == RI_DEKU_NUT_BAG) && Rando::HasNutBag())) {
+            continue;
         }
         if (MM_GetSharedTier(family) <= cur)
             return; // didn't raise — stop instead of looping forever

@@ -37,11 +37,27 @@ RandoItemId KeyringForDungeon(s32 dungeonSceneIndex);
 bool KeyringGive(RandoItemId randoItemId);
 bool KeyringRemove(RandoItemId randoItemId);
 
+// Shuffle Deku Stick Bag / Deku Nut Bag / Child's Wallet (Bags.cpp). True when the bag or a wallet is owned, or its
+// shuffle is off.
+bool HasStickBag();
+bool HasNutBag();
+bool HasWallet();
+// Shuffle Child's Wallet is on and not overridden by Shared Wallets.
+bool ChildWalletShuffled();
+// The bag a progressive copy grants instead of its next tier (no bag / wallet yet), or RI_UNKNOWN.
+RandoItemId BagFor(RandoItemId progressive);
+// Save writes only (the headless logic oracle uses them too). False for any other item.
+bool BagsGive(RandoItemId randoItemId);
+bool BagsRemove(RandoItemId randoItemId);
+
 } // namespace Rando
 
 // z_parameter.c / z_en_girla.c / z_kaleido_item.c: bombchu capacity and whether a bag is required.
 extern "C" s32 Combo_Rando_BombchuBagOn(void);
 extern "C" s32 Combo_Rando_BombchuCapacity(void);
+// z_parameter.c / z_en_girla.c / z_en_item00.c: whether sticks / nuts can be carried (Bags.cpp).
+extern "C" s32 Combo_Rando_HasStickBag(void);
+extern "C" s32 Combo_Rando_HasNutBag(void);
 
 #endif
 #endif

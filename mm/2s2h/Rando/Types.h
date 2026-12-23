@@ -3020,6 +3020,11 @@ typedef enum {
     RI_STONE_TOWER_KEYRING,
     // Ship of Harkinian's Roc's Feather, an OOT item human Link can use in MM (MiscBehavior/CrossRocsFeather.cpp).
     RI_ROCS_FEATHER,
+    // Ship of Harkinian's "Shuffle Deku Stick Bag", "Shuffle Deku Nut Bag" and "Shuffle Child's Wallet"
+    // (MiscBehavior/Bags.cpp): no sticks, nuts or rupees until found.
+    RI_DEKU_STICK_BAG,
+    RI_DEKU_NUT_BAG,
+    RI_WALLET_CHILD,
 #endif
     RI_MAX_TRAP, // Just used for ice trap ice cube model
     RI_MAX,
@@ -3479,6 +3484,11 @@ typedef enum {
     RO_SHUFFLE_DUNGEON_ENTRANCES,
     // Boss room shuffle: each temple's boss door leads into a shuffled boss lair (MiscBehavior/DungeonEntrances.cpp).
     RO_SHUFFLE_BOSS_ENTRANCES,
+    // Ship of Harkinian's "Shuffle Deku Stick Bag", "Shuffle Deku Nut Bag" and "Shuffle Child's Wallet"
+    // (MiscBehavior/Bags.cpp).
+    RO_SHUFFLE_DEKU_STICK_BAG,
+    RO_SHUFFLE_DEKU_NUT_BAG,
+    RO_SHUFFLE_CHILD_WALLET,
 #endif
     RO_MAX,
 } RandoOptionId;
@@ -3720,6 +3730,10 @@ typedef enum {
     RANDO_INF_OBTAINED_BOMBCHU_BAG_30,
     RANDO_INF_OBTAINED_BOMBCHU_BAG_40,
     RANDO_INF_OBTAINED_ROCS_FEATHER,
+    // Ship of Harkinian's bag and Child's Wallet shuffles (MiscBehavior/Bags.cpp).
+    RANDO_INF_OBTAINED_DEKU_STICK_BAG,
+    RANDO_INF_OBTAINED_DEKU_NUT_BAG,
+    RANDO_INF_OBTAINED_WALLET_CHILD,
 #endif
     RANDO_INF_MAX,
 } RandoInf;

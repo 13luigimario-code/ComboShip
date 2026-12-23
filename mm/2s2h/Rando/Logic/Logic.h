@@ -27,6 +27,7 @@ extern "C" {
 
 #ifdef COMBO_BUILD
 #include "Rando/MiscBehavior/AgeRequirements.h"
+#include "Rando/MiscBehavior/SohSettings.h" // Ship of Harkinian's Child's Wallet shuffle (Bags.cpp)
 #endif
 
 #ifdef COMBO_BUILD
@@ -286,10 +287,16 @@ void ValidateRegionTimeOwnership(RandoRegionId regionId, RandoCheckId checkId, u
 #ifdef COMBO_BUILD
 // ComboShip: Ship of Harkinian's shop price settings can ask up to 999 rupees, so a Giant's Wallet (500) is no longer
 // enough for everything: past 500 takes the Tycoon's Wallet.
-#define CAN_AFFORD(rc)                                                                                                \
-    ((RANDO_SAVE_CHECKS[rc].price < 100) || (RANDO_SAVE_CHECKS[rc].price <= 200 && CUR_UPG_VALUE(UPG_WALLET) >= 1) || \
-     (RANDO_SAVE_CHECKS[rc].price <= 500 && CUR_UPG_VALUE(UPG_WALLET) >= 2) || (CUR_UPG_VALUE(UPG_WALLET) >= 3))
+// Ship of Harkinian's "Shuffle Child's Wallet": anything that costs rupees needs a wallet first (Bags.cpp).
+#define HAS_WALLET (Rando::HasWallet())
+#define CAN_AFFORD(rc)                                                           \
+    ((RANDO_SAVE_CHECKS[rc].price == 0) ||                                       \
+     (HAS_WALLET &&                                                              \
+      ((RANDO_SAVE_CHECKS[rc].price < 100) ||                                    \
+       (RANDO_SAVE_CHECKS[rc].price <= 200 && CUR_UPG_VALUE(UPG_WALLET) >= 1) || \
+       (RANDO_SAVE_CHECKS[rc].price <= 500 && CUR_UPG_VALUE(UPG_WALLET) >= 2) || (CUR_UPG_VALUE(UPG_WALLET) >= 3))))
 #else
+#define HAS_WALLET (true)
 #define CAN_AFFORD(rc)                                                                                                \
     ((RANDO_SAVE_CHECKS[rc].price < 100) || (RANDO_SAVE_CHECKS[rc].price <= 200 && CUR_UPG_VALUE(UPG_WALLET) >= 1) || \
      (CUR_UPG_VALUE(UPG_WALLET) >= 2))

@@ -513,6 +513,9 @@ static RegisterShipInitFunc refreshMetricsInit(RefreshMetrics, {
                                                                    "gRando.Options.RO_CROSS_HOOKSHOT_SHORT",
                                                                    "gRando.Options.RO_CROSS_STICKS_NUTS",
                                                                    "gRando.Options.RO_CROSS_ROCS_FEATHER",
+                                                                   "gRando.Options.RO_SHUFFLE_DEKU_STICK_BAG",
+                                                                   "gRando.Options.RO_SHUFFLE_DEKU_NUT_BAG",
+                                                                   "gRando.Options.RO_SHUFFLE_CHILD_WALLET",
                                                                    "gRando.Options.RO_CROSS_GAME_FW",
                                                                    "gRando.Options.RO_INFINITE_UPGRADES",
                                                                    "gRando.Options.RO_BOMBCHU_BAG",
@@ -1273,6 +1276,21 @@ static void DrawItemPoolTab() {
                      "as a third progressive wallet upgrade.",
                      1);
 #ifdef COMBO_BUILD
+    // ComboShip: Ship of Harkinian's bag and Child's Wallet shuffles (MiscBehavior/Bags.cpp).
+    ItemPoolCheckbox("Deku Stick Bag", RO_SHUFFLE_DEKU_STICK_BAG,
+                     "Link can't carry Deku Sticks until he finds the Deku Stick Bag, which is added to the item "
+                     "pool. Until then sticks can't be picked up or bought.",
+                     1);
+    ItemPoolCheckbox("Deku Nut Bag", RO_SHUFFLE_DEKU_NUT_BAG,
+                     "Link can't carry Deku Nuts until he finds the Deku Nut Bag, which is added to the item pool. "
+                     "Until then nuts can't be picked up or bought.",
+                     1);
+    ItemPoolCheckbox("Child's Wallet", RO_SHUFFLE_CHILD_WALLET,
+                     "Link can't hold rupees until he finds a wallet. The Child's Wallet (99 rupees) is added to the "
+                     "item pool as the first progressive wallet. Turned off by Shared Wallets.",
+                     1);
+#endif
+#ifdef COMBO_BUILD
     // ComboShip (cross-game items): OoTMM's "Iron Boots (MM)" etc. - OOT gear human Link can use in Termina.
     ImGui::SeparatorText("Ocarina of Time Gear");
     ItemPoolCheckbox("Iron Boots", RO_CROSS_BOOTS_IRON,
@@ -1837,6 +1855,13 @@ static void DrawStartingItemsTab() {
                             CVarGetInteger(Rando::StaticData::Options[RO_SHUFFLE_TYCOON_WALLET].cvar, 0)) {
                             maxCount = 3;
                         }
+#ifdef COMBO_BUILD
+                        // ComboShip: Ship of Harkinian's "Shuffle Child's Wallet" - the Child's Wallet comes first.
+                        if (item == RI_PROGRESSIVE_WALLET &&
+                            CVarGetInteger(Rando::StaticData::Options[RO_SHUFFLE_CHILD_WALLET].cvar, 0)) {
+                            maxCount++;
+                        }
+#endif
                         if (std::count(setStartingItemsList.begin(), setStartingItemsList.end(), item) < maxCount) {
 
                             setStartingItemsList.push_back(item);

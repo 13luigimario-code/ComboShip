@@ -76,6 +76,12 @@ void Rando::RemoveItem(RandoItemId randoItemId) {
         case RI_STONE_TOWER_KEYRING:
             Rando::KeyringRemove(randoItemId);
             break;
+        // Ship of Harkinian's bag and Child's Wallet shuffles (MiscBehavior/Bags.cpp).
+        case RI_DEKU_STICK_BAG:
+        case RI_DEKU_NUT_BAG:
+        case RI_WALLET_CHILD:
+            Rando::BagsRemove(randoItemId);
+            break;
 #endif
         case RI_CLOCK_TOWN_STRAY_FAIRY:
             CLEAR_WEEKEVENTREG(WEEKEVENTREG_08_80);
@@ -213,6 +219,10 @@ void Rando::RemoveItem(RandoItemId randoItemId) {
                 RemoveItem(RI_WALLET_GIANT);
             } else if (CUR_UPG_VALUE(UPG_WALLET) >= 1) {
                 RemoveItem(RI_WALLET_ADULT);
+#ifdef COMBO_BUILD
+            } else if (Flags_GetRandoInf(RANDO_INF_OBTAINED_WALLET_CHILD)) {
+                RemoveItem(RI_WALLET_CHILD); // Ship of Harkinian's "Shuffle Child's Wallet"
+#endif
             }
             break;
         case RI_SWORD_KOKIRI:
