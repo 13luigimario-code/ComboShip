@@ -4371,6 +4371,28 @@ to do, so it stays dimmed. A transformed Link's B does something (Goron and Zora
 so B comes back on for him as soon as the scene allows it, as MM's is. Before this, the label stayed greyed out, and
 the Goron ground pound, which checks B, wouldn't come out.
 
+## Transformation masks in Ocarina of Time: Zora Link's B in the water (2026-12-23)
+
+OOT turns B off in the water (swimming, and deep underwater), where its sword can't be used. Zora Link's B still works
+there (MM: "Dive" while swimming, his punch on the bottom), so for him B stays on and isn't dimmed. The C buttons
+follow OOT's rules as before.
+
+## Transformation masks in Ocarina of Time: a form's B where B is off (2026-12-23)
+
+A form's B (Goron and Zora Link's punch, Deku Link's bubble, Fierce Deity Link's sword) now does nothing while B is
+off, as in MM (`Inventory_GetBtnBItem` gives nothing then): in the shops and houses where OOT doesn't allow B, on a
+ladder, crawling. Before this it worked there anyway, behind a greyed-out label. With no sword, OOT leaves its empty B
+on in those shops and houses, since it does nothing; for a transformed Link it goes off there too, and dims, as it
+would with a sword. Zora Link's B stays on in the water (above).
+
+## Transformation masks in Ocarina of Time: the forms in minigames (2026-12-23)
+
+The minigames that put their own item on B (the Shooting Gallery's bow or slingshot, Bombchu Bowling's chus, the
+Fishing Pond's rod) give it to a transformed Link too. B uses that item as it does for human Link, instead of his own
+B. Goron and Zora Link don't punch, and Fierce Deity Link doesn't draw his sword. The button shows the item's icon, with
+the shots or chus left, instead of the form's label. Deku Link still blows his bubble in the Shooting Gallery: each
+bubble is one of the gallery's shots and takes no magic.
+
 ## Transformation masks in Ocarina of Time: the forms on ladders (2026-12-23)
 
 Each form now climbs ladders and vine walls with MM's animations for it (MM `sPlayerAgeProperties`). Deku Link uses MM's

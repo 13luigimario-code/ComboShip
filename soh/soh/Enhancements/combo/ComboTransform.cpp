@@ -489,6 +489,16 @@ extern "C" int Combo_Transform_IsTransformed(Player* player) {
     return (sForm != COMBO_FORM_HUMAN) && IsRealPlayer(player);
 }
 
+extern "C" int Combo_Transform_MinigameBItem(void) {
+    // Only these minigames put these items on B (OOT's temp B, Interface's minigame branches); B never holds them
+    // otherwise.
+    const u8 item = gSaveContext.equips.buttonItems[0];
+    if ((item == ITEM_BOW) || (item == ITEM_SLINGSHOT) || (item == ITEM_BOMBCHU) || (item == ITEM_FISHING_POLE)) {
+        return item;
+    }
+    return 0;
+}
+
 extern "C" void* Combo_Transform_Skeleton(Player* player, void* ageSkeleton) {
     if (!Combo_Transform_IsTransformed(player)) {
         return ageSkeleton;
