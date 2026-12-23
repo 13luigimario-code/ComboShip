@@ -1073,6 +1073,18 @@ void func_80083108(PlayState* play) {
                                 Interface_LoadItemIcon1(play, 0);
                             }
                         }
+#ifdef COMBO_BUILD
+                        // ComboShip (transformation masks): with no sword, nothing above turns B back on once a
+                        // ladder, a crawlspace or the like turned it off (OOT's empty B has nothing to do), so a
+                        // form's B (Goron and Zora Link's punch, Deku Link's bubble) stayed dimmed, and the Goron
+                        // pound, which checks it, off. MM's B is always on for them where the scene allows it.
+                        else if ((gSaveContext.equips.buttonItems[0] == ITEM_NONE) &&
+                                 (gSaveContext.buttonStatus[0] == BTN_DISABLED) &&
+                                 Combo_Transform_IsTransformed(player)) {
+                            gSaveContext.buttonStatus[0] = BTN_ENABLED;
+                            sp28 = 1;
+                        }
+#endif
                     } else if ((gSaveContext.buttonStatus[0] & 0xFF) == BTN_DISABLED) {
                         sp28 = 1;
 
