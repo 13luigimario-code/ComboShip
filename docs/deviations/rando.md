@@ -3801,9 +3801,9 @@ language. OOT's own B labels still take the button when they come up, as MM's in
 
 ## Transformation masks in Ocarina of Time: Goron Link's roll (2026-12-15)
 
-Goron Link curls up and rolls, as in MM (`Player_Action_96`), wherever OOT would have him roll (A while moving, or
-landing from a fall). A only curls him up once he's moving and out of water (MM `func_80839F98`): standing still,
-it doesn't, whatever the stick. The roll keeps going while A is held. Letting go of A uncurls him (MM `func_80857950`, the
+Goron Link curls up and rolls, as in MM (`Player_Action_96`), on A out of water (MM `func_80839F98`) or landing from
+a fall. Moving, he rolls off at once. Standing still, he curls up in place (MM's `pg_maru_change`), and from there
+can roll off or ground pound. The roll keeps going while A is held. Letting go of A uncurls him (MM `func_80857950`, the
 curl played backwards).
 
 - **Steering:** the stick steers the ball, up to 2.6 times his run speed (MM). Turning the stick back past 135 degrees

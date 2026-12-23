@@ -48,6 +48,7 @@ static s32 Combo_IsGoron(Player* this);
 static s32 Combo_IsZora(Player* this);
 static s32 Combo_IsFierceDeity(Player* this);
 static void Combo_Player_SetupGoronRoll(PlayState* play, Player* this);
+static void Combo_Player_SetupGoronCurl(PlayState* play, Player* this);
 static void Combo_Player_GoronRollReset(PlayState* play, Player* this, PlayerActionFunc next);
 static void Combo_Player_ZoraSwimReset(Player* this, PlayerActionFunc next);
 static s32 Combo_Player_ZoraSwimStart(PlayState* play, Player* this);
@@ -7242,13 +7243,13 @@ s32 Player_ActionHandler_Roll(Player* this, PlayState* play) {
         if (Combo_Deku_TrySpin(play, this)) {
             return true;
         }
-        // ... and Goron Link curls up only once he's moving, out of water (MM func_80839F98), whatever the stick.
+        // ... and Goron Link curls up out of water (MM func_80839F98): rolling off if he's moving, in place if not.
         s32 rolled;
 
         if (Combo_IsGoron(this)) {
-            rolled = !(this->stateFlags1 & PLAYER_STATE1_IN_WATER) && (this->linearVelocity != 0.0f);
+            rolled = !(this->stateFlags1 & PLAYER_STATE1_IN_WATER);
             if (rolled) {
-                Player_SetupRoll(this, play);
+                Combo_Player_SetupGoronCurl(play, this);
             }
         } else {
             rolled = Player_TryRoll(this, play);
@@ -11785,6 +11786,19 @@ static void Combo_Player_SetupGoronRoll(PlayState* play, Player* this) {
     Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_GORON_TO_BALL, true);
     LinkAnimation_Change(play, &this->skelAnime, GET_PLAYER_ANIM(PLAYER_ANIMGROUP_landing_roll, this->modelAnimType),
                          1.5f * sWaterSpeedFactor, 0.0f, 6.0f, ANIMMODE_ONCE, 0.0f);
+}
+
+// MM func_80839F98: A curls him up. Moving, he rolls off (func_80836B3C); standing still, he curls up in place.
+static void Combo_Player_SetupGoronCurl(PlayState* play, Player* this) {
+    if (this->linearVelocity != 0.0f) {
+        Combo_Player_SetupGoronRoll(play, this);
+        return;
+    }
+    Player_SetupAction(play, this, Combo_Player_Action_GoronRoll, 0);
+    memset(&sComboGoronRoll, 0, sizeof(sComboGoronRoll));
+    Combo_Transform_PlayMmSfx(this, COMBO_MM_SE_PL_GORON_TO_BALL, true);
+    LinkAnimation_Change(play, &this->skelAnime, (LinkAnimationHeader*)sComboGoronUncurlAnim,
+                         PLAYER_ANIM_ADJUSTED_SPEED, 0.0f, 7.0f, ANIMMODE_ONCE, 0.0f);
 }
 
 // MM Player_SetAction: the ball's shadow and turn go with it, and the spikes stop taking magic.
