@@ -4410,3 +4410,10 @@ into hurt him instead. As in MM:
 
 - A hit with his cylinder's attack spares him the enemy's touch that frame. This covers Deku Link's spin and launch too.
 - Coming down in the pound, nothing hits him and he hits nothing until he lands.
+
+## Transformation masks in Ocarina of Time: Goron Link's pound landing (2026-12-23)
+
+The ground pound's landing hits with a cylinder 60 units wide. As in MM (no OC past a radius of 30), that cylinder
+neither pushes nor is pushed, and nothing hurts him in it (MM: no AC for the pound). Before this it pushed against
+whatever stood near where he landed (a gravestone, a sign, a tree), and that threw him off in that direction in a
+frame. The roll and spikes push and can be hurt as before.

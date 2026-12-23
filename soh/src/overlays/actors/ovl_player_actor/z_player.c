@@ -7989,6 +7989,7 @@ static void Combo_Deku_StartSpinAnim(PlayState* play, Player* this) {
 // MM Player_SetCylinderForAttack(this, DMG_DEKU_SPIN, 1, 30)
 static void Combo_Deku_SetSpinCylinder(Player* this) {
     this->cylinder.base.atFlags = AT_ON | AT_TYPE_PLAYER;
+    this->cylinder.base.acFlags = AC_ON | AC_TYPE_ENEMY; // back on after the pound (MM: only the pound turns it off)
     this->cylinder.base.ocFlags1 = OC1_ON | OC1_TYPE_ALL;
     this->cylinder.base.colType = COLTYPE_NONE;
     this->cylinder.info.elemType = ELEMTYPE_UNK2;
@@ -8016,6 +8017,8 @@ static void Combo_Deku_ResetSpinCylinder(Player* this) {
     }
     sComboDekuSpinCylinder = false;
     this->cylinder.base.atFlags = AT_NONE;
+    this->cylinder.base.acFlags = AC_ON | AC_TYPE_ENEMY;
+    this->cylinder.base.ocFlags1 = OC1_ON | OC1_TYPE_ALL;
     this->cylinder.base.colType = COLTYPE_HIT5;
     this->cylinder.info.elemType = ELEMTYPE_UNK1;
     this->cylinder.info.toucherFlags = TOUCH_NONE;
@@ -11932,9 +11935,13 @@ static void Combo_Goron_PoundLand(PlayState* play, Player* this) {
 }
 
 // MM Player_SetCylinderForAttack(DMG_GORON_POUND, 4, 60): the landing hits all around him as OOT's Megaton Hammer
-// jump attack does.
+// jump attack does. A cylinder that wide pushes nothing and is pushed by nothing (MM: no OC past a radius of 30),
+// or it would shove him up to 60 units off whatever stands near where he lands; and nothing hurts him in it (MM: no
+// AC for the pound).
 static void Combo_Goron_SetPoundCylinder(Player* this) {
     Combo_Goron_SetRollCylinder(this);
+    this->cylinder.base.acFlags = AC_NONE;
+    this->cylinder.base.ocFlags1 = OC1_NONE;
     this->cylinder.info.toucher.dmgFlags = DMG_HAMMER_JUMP;
     this->cylinder.info.toucher.damage = 4;
     this->cylinder.dim.radius = 60;
