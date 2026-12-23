@@ -4363,3 +4363,10 @@ With Deku Link's bubble out (A showing "Put Away"), the gust from his guard laun
 still in hand: the glide was cut off before the propellers opened, dropping him straight back down. The gust now
 empties his hands at once (`Combo_Player_DekuGust`), as a form change does: MM launches him from a flower, nothing in
 hand.
+
+## Transformation masks in Ocarina of Time: a form's B with no sword (2026-12-23)
+
+With no sword, OOT never turns B back on once a ladder, a crawlspace or the like turned it off: its empty B has nothing
+to do, so it stays dimmed. A transformed Link's B does something (Goron and Zora Link punch, Deku Link blows bubbles),
+so B comes back on for him as soon as the scene allows it, as MM's is. Before this, the label stayed greyed out, and
+the Goron ground pound, which checks B, wouldn't come out.
