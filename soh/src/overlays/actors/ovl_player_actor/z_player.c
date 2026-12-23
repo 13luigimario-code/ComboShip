@@ -11861,11 +11861,12 @@ static void Combo_Goron_SetRollCylinder(Player* this) {
     this->cylinder.dim.radius = 25;
 }
 
-// MM Player_SetCylinderForAttack(DMG_GORON_SPIKES, 1, 25): the spiked ball hits as Goron Link's punch does (OOT's
-// Megaton Hammer swing, 2 damage on most enemies): MM's spikes and punch hurt most enemies alike.
+// MM Player_SetCylinderForAttack(DMG_GORON_SPIKES, 1, 25): the spiked ball hits as the Master Sword's slash (2 damage
+// on most enemies, as Goron Link's punch: MM's spikes and punch hurt most enemies alike). Not as his punch's Megaton
+// Hammer swing: that would break boulders and open hidden grottos as it rolled over them, which MM's spikes don't.
 static void Combo_Goron_SetSpikeCylinder(Player* this) {
     Combo_Goron_SetRollCylinder(this);
-    this->cylinder.info.toucher.dmgFlags = DMG_HAMMER_SWING;
+    this->cylinder.info.toucher.dmgFlags = DMG_SLASH_MASTER;
     this->cylinder.info.toucher.damage = 2;
 }
 

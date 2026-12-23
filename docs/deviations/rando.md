@@ -3819,7 +3819,8 @@ curl played backwards).
   at its top speed (18), taking 2 magic and then 1 every 10 frames, the magic meter's border flashing (MM
   `MAGIC_STATE_CONSUME_GORON_ZORA`). It keeps going until A is let go, the magic runs out, it slows below 12, or it
   turns too sharply; then the spikes go back in. Spiked, it flies on further off ledges (gravity -1) and hits as his
-  punch does (OOT's Megaton Hammer swing; MM `DMG_GORON_SPIKES`). A spiked bonk off a wall uncurls him as he comes down.
+  punch does on enemies (MM `DMG_GORON_SPIKES`), but as the Master Sword's slash rather than his punch's Megaton Hammer
+  swing, so it doesn't break boulders or open hidden grottos. A spiked bonk off a wall uncurls him as he comes down.
 - **The red glow while charging** (MM `grt_01_model` / `grt_02_model`) grows with the charge and fades as the spikes
   come out. MM's texture animations for it (`AnimatedMat`, which OOT doesn't have) are done by hand: the glow's second
   texture layer scrolls 2 a frame, the flare's colors switch every frame (red / dark red, orange / red).
