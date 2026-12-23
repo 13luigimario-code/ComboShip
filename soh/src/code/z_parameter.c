@@ -939,11 +939,23 @@ void func_80083108(PlayState* play) {
                     gSaveContext.buttonStatus[3] = gSaveContext.buttonStatus[5] = gSaveContext.buttonStatus[6] =
                         gSaveContext.buttonStatus[7] = gSaveContext.buttonStatus[8] = BTN_DISABLED;
             } else if ((Player_GetEnvironmentalHazard(play) >= 2) && (Player_GetEnvironmentalHazard(play) < 5)) {
-                if (gSaveContext.buttonStatus[0] != BTN_DISABLED) {
-                    sp28 = 1;
-                }
+#ifdef COMBO_BUILD
+                // ComboShip (transformation masks): in the water Zora Link's B still works (MM: "Dive" swimming, his
+                // punch on the bottom), so it isn't dimmed there as OOT's sword is.
+                if (Combo_Transform_IsTransformed(player) && (Combo_Transform_Form() == COMBO_FORM_ZORA)) {
+                    if (gSaveContext.buttonStatus[0] == BTN_DISABLED) {
+                        gSaveContext.buttonStatus[0] = BTN_ENABLED;
+                        sp28 = 1;
+                    }
+                } else
+#endif
+                {
+                    if (gSaveContext.buttonStatus[0] != BTN_DISABLED) {
+                        sp28 = 1;
+                    }
 
-                gSaveContext.buttonStatus[0] = BTN_DISABLED;
+                    gSaveContext.buttonStatus[0] = BTN_DISABLED;
+                }
 
                 for (i = 1; i < ARRAY_COUNT(gSaveContext.equips.buttonItems); i++) {
                     if ((gSaveContext.equips.buttonItems[i] >= ITEM_SHIELD_DEKU) &&

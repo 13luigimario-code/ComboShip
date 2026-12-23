@@ -4370,3 +4370,9 @@ With no sword, OOT never turns B back on once a ladder, a crawlspace or the like
 to do, so it stays dimmed. A transformed Link's B does something (Goron and Zora Link punch, Deku Link blows bubbles),
 so B comes back on for him as soon as the scene allows it, as MM's is. Before this, the label stayed greyed out, and
 the Goron ground pound, which checks B, wouldn't come out.
+
+## Transformation masks in Ocarina of Time: Zora Link's B in the water (2026-12-23)
+
+OOT turns B off in the water (swimming, and deep underwater), where its sword can't be used. Zora Link's B still works
+there (MM: "Dive" while swimming, his punch on the bottom), so for him B stays on and isn't dimmed. The C buttons
+follow OOT's rules as before.
