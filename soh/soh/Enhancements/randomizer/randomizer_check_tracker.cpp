@@ -64,7 +64,6 @@ uint32_t Combo_OoT_CrossOutAfterSearch(bool* portalOpen);
 void Combo_OoT_ApplyCrossToTrackerLogic();
 ComboRando::CrossDungeonPairs Combo_OoT_GameCrossDungeons();
 ComboRando::CrossBossPairs Combo_OoT_GameCrossBosses();
-static uint64_t ComboPeerSignature(); // below
 #endif
 
 extern "C" {
@@ -86,6 +85,11 @@ using json = nlohmann::json;
 using namespace UIWidgets;
 
 namespace CheckTracker {
+#ifdef COMBO_BUILD
+// Declared in this namespace, where it is defined (below): one outside it named another function, which was never
+// defined (an MSVC error, a link error elsewhere).
+static uint64_t ComboPeerSignature();
+#endif
 static WidgetInfo backgroundColorWidget;
 static WidgetInfo windowTypeWidget;
 static WidgetInfo dungeonSpoilerWidget;
