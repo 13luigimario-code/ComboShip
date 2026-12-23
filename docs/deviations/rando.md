@@ -3925,8 +3925,15 @@ Freezards or Red Bubbles. Anubis keeps OOT's rules (only fire hurts it). Bosses 
 (Gohma, King Dodongo, Phantom Ganon, Volvagia, Morpha, Twinrova, Ganondorf, Ganon) still treat his attacks as the
 hammer's.
 
-Elsewhere his punch and spiked roll keep hitting as the Megaton Hammer's swing, his pound as its jump attack, and his
-plain roll bumps. The Razor and Gilded Swords' damage doesn't carry over to his roll.
+On every other enemy his rolls and pound do MM's usual damage (2026-12-23), from MM's x1 entries, which nearly every
+MM enemy has for them:
+- the plain roll bumps (0);
+- the spiked roll does 1 Kokiri Sword hit;
+- the pound does 4.
+
+Where an enemy has no Kokiri or Master Sword entry to measure by, they keep their OOT stand-ins: the Master Sword's
+slash for the spikes and the Megaton Hammer's jump attack for the pound. His punch keeps hitting as the hammer's swing
+there. The Razor and Gilded Swords' damage doesn't carry over to his roll.
 
 ## Transformation masks in Ocarina of Time: Goron Link's tracks (2026-12-16)
 
@@ -4410,6 +4417,13 @@ into hurt him instead. As in MM:
 
 - A hit with his cylinder's attack spares him the enemy's touch that frame. This covers Deku Link's spin and launch too.
 - Coming down in the pound, nothing hits him and he hits nothing until he lands.
+
+## Transformation masks in Ocarina of Time: Goron Link's pound landing (2026-12-23)
+
+The ground pound's landing hits with a cylinder 60 units wide. As in MM (no OC past a radius of 30), that cylinder
+neither pushes nor is pushed, and nothing hurts him in it (MM: no AC for the pound). Before this it pushed against
+whatever stood near where he landed (a gravestone, a sign, a tree), and that threw him off in that direction in a
+frame. The roll and spikes push and can be hurt as before.
 
 ## Check trackers: the cross-game logic (2026-12-23)
 
