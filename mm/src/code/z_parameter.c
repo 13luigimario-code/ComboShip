@@ -4,6 +4,9 @@
 // ComboShip: Ship of Harkinian's "Bombchu Bag" (Rando/MiscBehavior/BombchuBag.cpp): bombchus with a bag of their own.
 s32 Combo_Rando_BombchuBagOn(void);
 s32 Combo_Rando_BombchuCapacity(void);
+// ComboShip: Ship of Harkinian's "Shuffle Deku Stick Bag" / "Shuffle Deku Nut Bag" (Rando/MiscBehavior/Bags.cpp).
+s32 Combo_Rando_HasStickBag(void);
+s32 Combo_Rando_HasNutBag(void);
 #define BOMBCHU_CAPACITY() ((u16)Combo_Rando_BombchuCapacity())
 #else
 #define BOMBCHU_CAPACITY() CUR_CAPACITY(UPG_BOMB_BAG)
@@ -4371,6 +4374,10 @@ u8 Item_GiveImpl(PlayState* play, u8 item) {
     } else if (item == ITEM_DEKU_STICK) {
         if (INV_CONTENT(ITEM_DEKU_STICK) != ITEM_DEKU_STICK) {
 #ifdef COMBO_BUILD
+            // ComboShip: Ship of Harkinian's bag shuffle - nothing to carry it in yet.
+            if (!Combo_Rando_HasStickBag()) {
+                return ITEM_NONE;
+            }
             // ComboShip: a capacity upgrade owned before the first pickup (Deku Stick & Nut Upgrades, Infinite
             // Upgrades) is kept; vanilla MM only ever has the first tier here.
             if (CUR_UPG_VALUE(UPG_DEKU_STICKS) == 0) {
@@ -4390,6 +4397,10 @@ u8 Item_GiveImpl(PlayState* play, u8 item) {
     } else if ((item == ITEM_DEKU_STICKS_5) || (item == ITEM_DEKU_STICKS_10)) {
         if (INV_CONTENT(ITEM_DEKU_STICK) != ITEM_DEKU_STICK) {
 #ifdef COMBO_BUILD
+            // ComboShip: Ship of Harkinian's bag shuffle - nothing to carry it in yet.
+            if (!Combo_Rando_HasStickBag()) {
+                return ITEM_NONE;
+            }
             // ComboShip: a capacity upgrade owned before the first pickup (Deku Stick & Nut Upgrades, Infinite
             // Upgrades) is kept; vanilla MM only ever has the first tier here.
             if (CUR_UPG_VALUE(UPG_DEKU_STICKS) == 0) {
@@ -4411,6 +4422,10 @@ u8 Item_GiveImpl(PlayState* play, u8 item) {
     } else if (item == ITEM_DEKU_NUT) {
         if (INV_CONTENT(ITEM_DEKU_NUT) != ITEM_DEKU_NUT) {
 #ifdef COMBO_BUILD
+            // ComboShip: Ship of Harkinian's bag shuffle - nothing to carry it in yet.
+            if (!Combo_Rando_HasNutBag()) {
+                return ITEM_NONE;
+            }
             // ComboShip: a capacity upgrade owned before the first pickup (Deku Stick & Nut Upgrades, Infinite
             // Upgrades) is kept; vanilla MM only ever has the first tier here.
             if (CUR_UPG_VALUE(UPG_DEKU_NUTS) == 0) {
@@ -4430,6 +4445,10 @@ u8 Item_GiveImpl(PlayState* play, u8 item) {
     } else if ((item == ITEM_DEKU_NUTS_5) || (item == ITEM_DEKU_NUTS_10)) {
         if (INV_CONTENT(ITEM_DEKU_NUT) != ITEM_DEKU_NUT) {
 #ifdef COMBO_BUILD
+            // ComboShip: Ship of Harkinian's bag shuffle - nothing to carry it in yet.
+            if (!Combo_Rando_HasNutBag()) {
+                return ITEM_NONE;
+            }
             // ComboShip: a capacity upgrade owned before the first pickup (Deku Stick & Nut Upgrades, Infinite
             // Upgrades) is kept; vanilla MM only ever has the first tier here.
             if (CUR_UPG_VALUE(UPG_DEKU_NUTS) == 0) {

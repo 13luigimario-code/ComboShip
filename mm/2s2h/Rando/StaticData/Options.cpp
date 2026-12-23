@@ -140,6 +140,9 @@ std::map<RandoOptionId, RandoStaticOption> Options = {
     RO(RO_SHUFFLE_BOSS_ENTRANCES,           RO_GENERIC_OFF),
     RO(RO_SHUFFLE_FOUNTAIN_FAIRIES,         RO_GENERIC_OFF),
     RO(RO_SHUFFLE_GOSSIP_FAIRIES,           RO_GENERIC_OFF),
+    RO(RO_SHUFFLE_DEKU_STICK_BAG,           RO_GENERIC_OFF),
+    RO(RO_SHUFFLE_DEKU_NUT_BAG,             RO_GENERIC_OFF),
+    RO(RO_SHUFFLE_CHILD_WALLET,             RO_GENERIC_OFF),
 #endif
 };
 // clang-format on

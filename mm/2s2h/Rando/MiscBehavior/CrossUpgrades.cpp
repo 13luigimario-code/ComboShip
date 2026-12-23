@@ -24,6 +24,7 @@
 
 #include "CrossGear.h"
 #include "CrossItemAssets.h"
+#include "SohSettings.h" // Ship of Harkinian's bag shuffle (Bags.cpp)
 #include "MiscBehavior.h"
 #include "2s2h/Rando/Rando.h"
 #include "2s2h/GameInteractor/GameInteractor.h"
@@ -180,7 +181,8 @@ bool Rando::CrossUpgradesGive(RandoItemId randoItemId) {
         case RI_PROGRESSIVE_STICK_UPGRADE:
         case RI_PROGRESSIVE_NUT_UPGRADE: {
             RandoItemId concrete = Rando::ConvertItem(randoItemId);
-            return (concrete != randoItemId) && CrossUpgradesGive(concrete);
+            // The first copy can be the Deku Stick / Nut Bag (Ship of Harkinian's bag shuffle, Bags.cpp).
+            return (concrete != randoItemId) && (CrossUpgradesGive(concrete) || Rando::BagsGive(concrete));
         }
         default:
             return false;
@@ -205,6 +207,9 @@ bool Rando::CrossUpgradesRemove(RandoItemId randoItemId) {
         case RI_PROGRESSIVE_STICK_UPGRADE:
             if (CUR_UPG_VALUE(UPG_DEKU_STICKS) >= 2) {
                 Inventory_ChangeUpgrade(UPG_DEKU_STICKS, CUR_UPG_VALUE(UPG_DEKU_STICKS) - 1);
+            } else if ((randoItemId == RI_PROGRESSIVE_STICK_UPGRADE) &&
+                       (RANDO_SAVE_OPTIONS[RO_SHUFFLE_DEKU_STICK_BAG] == RO_GENERIC_YES)) {
+                Rando::BagsRemove(RI_DEKU_STICK_BAG); // the first copy was the bag
             }
             return true;
         case RI_DEKU_NUT_UPGRADE_30:
@@ -212,6 +217,9 @@ bool Rando::CrossUpgradesRemove(RandoItemId randoItemId) {
         case RI_PROGRESSIVE_NUT_UPGRADE:
             if (CUR_UPG_VALUE(UPG_DEKU_NUTS) >= 2) {
                 Inventory_ChangeUpgrade(UPG_DEKU_NUTS, CUR_UPG_VALUE(UPG_DEKU_NUTS) - 1);
+            } else if ((randoItemId == RI_PROGRESSIVE_NUT_UPGRADE) &&
+                       (RANDO_SAVE_OPTIONS[RO_SHUFFLE_DEKU_NUT_BAG] == RO_GENERIC_YES)) {
+                Rando::BagsRemove(RI_DEKU_NUT_BAG); // the first copy was the bag
             }
             return true;
         default:

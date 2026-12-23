@@ -1,5 +1,8 @@
 #include "Logic.h"
 #include "Rando/MiscBehavior/ClockShuffle.h"
+#ifdef COMBO_BUILD
+#include "rando/SharedItems.h"
+#endif
 #include <libultraship/bridge/consolevariablebridge.h>
 
 extern "C" {
@@ -11,6 +14,7 @@ extern "C" {
 extern "C" int gMMComboGoalHunt;
 extern "C" int gMMComboGoalRequired;
 extern "C" int gMMComboGoalPieces;
+extern "C" uint64_t gMMComboSharedMask; // ComboShip: Shared Items (rando/SharedItems.h)
 #endif
 
 namespace Rando {
@@ -460,6 +464,21 @@ void GeneratePools(RandoSaveInfo& saveInfo, std::vector<RandoCheckId>& checkPool
     if (saveInfo.randoSaveOptions[RO_SHUFFLE_TYCOON_WALLET] == RO_GENERIC_YES) {
         itemPool.push_back(RI_PROGRESSIVE_WALLET);
     }
+
+#ifdef COMBO_BUILD
+    // ComboShip: Ship of Harkinian's bag and Child's Wallet shuffles (MiscBehavior/Bags.cpp). The Child's Wallet is
+    // one more Progressive Wallet (the first one found); Shared Wallets turns it off.
+    if (saveInfo.randoSaveOptions[RO_SHUFFLE_DEKU_STICK_BAG] == RO_GENERIC_YES) {
+        itemPool.push_back(RI_DEKU_STICK_BAG);
+    }
+    if (saveInfo.randoSaveOptions[RO_SHUFFLE_DEKU_NUT_BAG] == RO_GENERIC_YES) {
+        itemPool.push_back(RI_DEKU_NUT_BAG);
+    }
+    if ((saveInfo.randoSaveOptions[RO_SHUFFLE_CHILD_WALLET] == RO_GENERIC_YES) &&
+        !((gMMComboSharedMask >> ComboRando::SF_WALLET) & 1)) {
+        itemPool.push_back(RI_PROGRESSIVE_WALLET);
+    }
+#endif
 
 #ifdef COMBO_BUILD
     // ComboShip: Ship of Harkinian's "Bombchu Bag" - one bag, or three progressive ones (MiscBehavior/BombchuBag.cpp).

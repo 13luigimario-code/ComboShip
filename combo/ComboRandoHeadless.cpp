@@ -279,6 +279,8 @@ static int Run(int argc, char** argv) {
     auto SOH_ReadComboGamesCVar = Sym<int (*)(void)>(soh, "SOH_ReadComboGamesCVar");
     // Shared Items: also pushed before every dump (shapes OOT's wallet force + MM's trimmed pool).
     auto SOH_SetComboSharedItems = Sym<void (*)(ComboRando::SharedMask)>(soh, "SOH_SetComboSharedItems");
+    // MM's twin: Shared Wallets turns off MM's Child's Wallet shuffle (Rando/MiscBehavior/Bags.cpp).
+    auto MM_SetComboSharedItems = Sym<void (*)(ComboRando::SharedMask)>(mm, "MM_SetComboSharedItems");
     auto SOH_ReadComboSharedCVars = Sym<ComboRando::SharedMask (*)(void)>(soh, "SOH_ReadComboSharedCVars");
     // Cross-game shuffles: pushed before every dump too (they force OOT's reward shuffle and MM's remains).
     auto SOH_SetComboCrossShuffle = Sym<void (*)(ComboRando::CrossShuffleMask)>(soh, "SOH_SetComboCrossShuffle");
@@ -530,6 +532,12 @@ static int Run(int argc, char** argv) {
         // at that sphere. A violation means the oracle's price wiring regressed to "shops are free".
         // With Child Wallet not shuffled, logic starts at the 99-capacity tier (logic.cpp Reset).
         const int ootBaseWalletTier = ootSettings.value("gRandoSettings.ShuffleChildWallet", 0) == 0 ? 1 : 0;
+        // MM's Child's Wallet shuffle (Rando/MiscBehavior/Bags.cpp): the first MM wallet is the Child's Wallet, and
+        // anything priced needs it. Shared Wallets turns it off.
+        const int mmChildWallet = (mmSettings.value("gRando.Options.RO_SHUFFLE_CHILD_WALLET", 0) != 0 &&
+                                   !(sharedMask & ComboRando::SharedBit(ComboRando::SF_WALLET)))
+                                      ? 1
+                                      : 0;
         auto affordabilityViolations = [&](const nlohmann::json& pt) {
             int ow = 0, mw = 0, bad = 0;
             for (const auto& sph : pt) {
@@ -555,7 +563,8 @@ static int Run(int argc, char** argv) {
                                 chk.find("Milk Bar") != std::string::npos ||
                                 chk.find("Curiosity") != std::string::npos)) {
                         int p = mmPrices[chk].get<int>();
-                        if (!(p < 100 || (p <= 200 && mwS >= 1) || mwS >= 2)) {
+                        const int mwT = mwS - mmChildWallet; // wallet upgrades past the starting (or child) one
+                        if (!(p == 0 || (mwT >= 0 && (p < 100 || (p <= 200 && mwT >= 1) || mwT >= 2)))) {
                             ++bad;
                             std::cerr << "[playthrough] AFFORDABILITY: [MM] " << chk << " price=" << p << " with "
                                       << mwS << " wallet(s) at sphere " << sph.value("sphere", -1) << "\n";
@@ -788,6 +797,8 @@ static int Run(int argc, char** argv) {
             // Shared Items: shapes OOT's wallet-force before the dump (settings.cpp reads gComboSharedMask).
             if (SOH_SetComboSharedItems)
                 SOH_SetComboSharedItems(sharedMask);
+            if (MM_SetComboSharedItems)
+                MM_SetComboSharedItems(sharedMask);
             pushCrossShuffle(crossShuffle);
             pushCombined(combined);
             sohDump = SOH_Dump();

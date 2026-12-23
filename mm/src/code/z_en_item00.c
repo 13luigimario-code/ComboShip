@@ -7,6 +7,9 @@
 #include "2s2h/GameInteractor/GameInteractor.h"
 #ifdef COMBO_BUILD
 #include "2s2h/Rando/MiscBehavior/CrossGear.h" // ComboShip: cross-game items (Slingshot seeds)
+// ComboShip: Ship of Harkinian's "Shuffle Deku Stick Bag" / "Shuffle Deku Nut Bag" (Rando/MiscBehavior/Bags.cpp).
+s32 Combo_Rando_HasStickBag(void);
+s32 Combo_Rando_HasNutBag(void);
 #endif
 
 #include "2s2h/Enhancements/FrameInterpolation/FrameInterpolation.h"
@@ -937,6 +940,13 @@ s16 func_800A7650(s16 dropId) {
          (gSaveContext.save.saveInfo.playerData.magicLevel == 0))) {
         return ITEM00_NO_DROP;
     }
+#ifdef COMBO_BUILD
+    // ComboShip: Ship of Harkinian's bag shuffle (Rando/MiscBehavior/Bags.cpp) - no stick / nut drops without the bag.
+    if (((dropId == ITEM00_DEKU_STICK) && !Combo_Rando_HasStickBag()) ||
+        (((dropId == ITEM00_DEKU_NUTS_1) || (dropId == ITEM00_DEKU_NUTS_10)) && !Combo_Rando_HasNutBag())) {
+        return ITEM00_NO_DROP;
+    }
+#endif
 
     if (dropId == ITEM00_RECOVERY_HEART) {
         if (((void)0, gSaveContext.save.saveInfo.playerData.healthCapacity) ==

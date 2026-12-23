@@ -343,6 +343,10 @@ std::map<RandoItemId, RandoStaticItem> Items = {
     RI(RI_STONE_TOWER_KEYRING,        "the",  "Stone Tower Key Ring",       RITYPE_SMALL_KEY,       ITEM_NONE,                       GI_NONE,                     GID_KEY_SMALL),
     // Ship of Harkinian's Roc's Feather, an OOT item human Link can use in MM (MiscBehavior/CrossRocsFeather.cpp).
     RI(RI_ROCS_FEATHER,               "",     "Roc's Feather",              RITYPE_MAJOR,           ITEM_COMBO_ROCS_FEATHER,         GI_NONE,                     GID_NONE),
+    // Ship of Harkinian's bag and Child's Wallet shuffles (MiscBehavior/Bags.cpp).
+    RI(RI_DEKU_STICK_BAG,             "a",    "Deku Stick Bag",             RITYPE_MAJOR,           ITEM_NONE,                       GI_NONE,                     GID_DEKU_STICK),
+    RI(RI_DEKU_NUT_BAG,               "a",    "Deku Nut Bag",               RITYPE_MAJOR,           ITEM_NONE,                       GI_NONE,                     GID_DEKU_NUTS),
+    RI(RI_WALLET_CHILD,               "the",  "Child's Wallet",             RITYPE_MAJOR,           ITEM_NONE,                       GI_NONE,                     GID_WALLET_ADULT),
 };
 
 std::map<StartingItemCategory, std::vector<RandoItemId>> StartingItemsMap = {
@@ -389,6 +393,7 @@ std::map<StartingItemCategory, std::vector<RandoItemId>> StartingItemsMap = {
           RI_STONE_OF_AGONY, RI_PROGRESSIVE_STICK_UPGRADE, RI_PROGRESSIVE_NUT_UPGRADE,
           RI_PROGRESSIVE_BOMBCHU_BAG, // Ship of Harkinian's "Bombchu Bag"
           RI_ROCS_FEATHER,
+          RI_DEKU_STICK_BAG, RI_DEKU_NUT_BAG, // Ship of Harkinian's bag shuffles
 #endif
         } }, 
 };
@@ -563,7 +568,11 @@ const char* GetIconTexturePath(RandoItemId randoItemId) {
         case RI_PROGRESSIVE_STICK_UPGRADE:
         case RI_DEKU_STICK_UPGRADE_20:
         case RI_DEKU_STICK_UPGRADE_30:
+        case RI_DEKU_STICK_BAG:
             return (const char*)gItemIcons[ITEM_DEKU_STICK];
+        case RI_WALLET_CHILD:
+            return (const char*)gItemIcons[ITEM_WALLET_ADULT];
+        case RI_DEKU_NUT_BAG:
         case RI_PROGRESSIVE_NUT_UPGRADE:
         case RI_DEKU_NUT_UPGRADE_30:
         case RI_DEKU_NUT_UPGRADE_40:

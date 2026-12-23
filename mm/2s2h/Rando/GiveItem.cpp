@@ -95,6 +95,12 @@ void Rando::GiveItem(RandoItemId randoItemId) {
         case RI_STONE_TOWER_KEYRING:
             Rando::KeyringGive(randoItemId);
             break;
+        // Ship of Harkinian's bag and Child's Wallet shuffles (MiscBehavior/Bags.cpp).
+        case RI_DEKU_STICK_BAG:
+        case RI_DEKU_NUT_BAG:
+        case RI_WALLET_CHILD:
+            Rando::BagsGive(randoItemId);
+            break;
 #endif
         case RI_CLOCK_TOWN_STRAY_FAIRY:
             SET_WEEKEVENTREG(WEEKEVENTREG_08_80);

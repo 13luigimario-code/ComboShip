@@ -2128,6 +2128,9 @@ static void RunComboFillBody(std::string inputSeed, ComboRando::ComboGenProgress
         // Shared Items: shapes OOT's wallet force before the dump (settings.cpp reads gComboSharedMask).
         if (SOH_SetComboSharedItems)
             SOH_SetComboSharedItems(sharedMask);
+        // ...and MM's Child's Wallet shuffle (Shared Wallets turns it off: Rando/MiscBehavior/Bags.cpp).
+        if (MM_SetComboSharedItems)
+            MM_SetComboSharedItems(sharedMask);
         // Cross-game shuffles force each game's matching options (OOT's reward shuffle, MM's remains), which shape
         // both pools.
         PushComboCrossShuffle(crossShuffle);
@@ -2995,6 +2998,8 @@ static int Combo_OnReloadRequest(const char* path) {
             if (SOH_SetComboSharedItems)
                 SOH_SetComboSharedItems(
                     ComboRando::SharedMaskFromKeys(j.value("sharedItems", nlohmann::json::array())));
+            if (MM_SetComboSharedItems) // MM's Child's Wallet shuffle (Rando/MiscBehavior/Bags.cpp)
+                MM_SetComboSharedItems(ComboRando::SharedMaskFromKeys(j.value("sharedItems", nlohmann::json::array())));
             // Cross-game shuffles: same, for the options they force.
             PushComboCrossShuffle(ComboRando::CrossShuffleFromKeys(j.value("crossShuffle", nlohmann::json::array())));
             // Combined dungeon rewards: same, for OOT's bridge / boss key options.

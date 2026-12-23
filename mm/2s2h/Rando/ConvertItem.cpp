@@ -249,6 +249,13 @@ bool Rando::IsItemObtainable(RandoItemId randoItemId, RandoCheckId randoCheckId)
         case RI_UNKNOWN:
             return false;
 #ifdef COMBO_BUILD
+        // Ship of Harkinian's bag and Child's Wallet shuffles (MiscBehavior/Bags.cpp).
+        case RI_DEKU_STICK_BAG:
+            return !Rando::HasStickBag();
+        case RI_DEKU_NUT_BAG:
+            return !Rando::HasNutBag();
+        case RI_WALLET_CHILD:
+            return !Rando::HasWallet();
         // Ship of Harkinian's "Infinite Upgrades", "Bombchu Bag" and "Key Rings" (MiscBehavior/SohSettings.h).
         case RI_BOMB_BAG_INF:
         case RI_QUIVER_INF:
@@ -840,6 +847,12 @@ bool Rando::IsItemObtainable(RandoItemId randoItemId, RandoCheckId randoCheckId)
 RandoItemId Rando::ConvertItem(RandoItemId randoItemId, RandoCheckId randoCheckId) {
     if (IsItemObtainable(randoItemId, randoCheckId)) {
 #ifdef COMBO_BUILD
+        // Ship of Harkinian's bag and Child's Wallet shuffles: without the bag / a wallet, a progressive capacity copy
+        // is the bag / Child's Wallet (MiscBehavior/Bags.cpp).
+        RandoItemId bag = Rando::BagFor(randoItemId);
+        if (bag != RI_UNKNOWN) {
+            return bag;
+        }
         // Ship of Harkinian's "Infinite Upgrades": the copy past the last tier (Condensed: the first) is infinite.
         RandoItemId infinite = Rando::InfiniteUpgradeFor(randoItemId);
         if (infinite != RI_UNKNOWN) {
@@ -997,6 +1010,20 @@ RandoItemId Rando::ConvertItem(RandoItemId randoItemId, RandoCheckId randoCheckI
                 if (Inventory_HasEmptyBottle()) {
                     return RI_RED_POTION_REFILL;
                 }
+#ifdef COMBO_BUILD
+            // Ship of Harkinian's bag shuffle: the bag is already carried (a capacity upgrade found first was the
+            // bag), so this one is the next capacity upgrade.
+            case RI_DEKU_STICK_BAG:
+                if (RANDO_SAVE_OPTIONS[RO_CROSS_STICKS_NUTS] == RO_GENERIC_YES) {
+                    return ConvertItem(RI_PROGRESSIVE_STICK_UPGRADE, randoCheckId);
+                }
+                break;
+            case RI_DEKU_NUT_BAG:
+                if (RANDO_SAVE_OPTIONS[RO_CROSS_STICKS_NUTS] == RO_GENERIC_YES) {
+                    return ConvertItem(RI_PROGRESSIVE_NUT_UPGRADE, randoCheckId);
+                }
+                break;
+#endif
             default:
                 break;
         }

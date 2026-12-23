@@ -9,6 +9,9 @@
 // ComboShip: Ship of Harkinian's "Bombchu Bag" (Rando/MiscBehavior/BombchuBag.cpp).
 s32 Combo_Rando_BombchuBagOn(void);
 s32 Combo_Rando_BombchuCapacity(void);
+// ComboShip: Ship of Harkinian's "Shuffle Deku Stick Bag" / "Shuffle Deku Nut Bag" (Rando/MiscBehavior/Bags.cpp).
+s32 Combo_Rando_HasStickBag(void);
+s32 Combo_Rando_HasNutBag(void);
 #endif
 
 #define FLAGS (ACTOR_FLAG_ATTENTION_ENABLED | ACTOR_FLAG_FRIENDLY | ACTOR_FLAG_UPDATE_CULLING_DISABLED)
@@ -237,6 +240,12 @@ s32 EnGirlA_CanBuyArrows(PlayState* play, EnGirlA* this) {
 }
 
 s32 EnGirlA_CanBuyNuts(PlayState* play, EnGirlA* this) {
+#ifdef COMBO_BUILD
+    // ComboShip: Ship of Harkinian's bag shuffle - nothing to carry it in yet.
+    if (!Combo_Rando_HasNutBag()) {
+        return CANBUY_RESULT_CANNOT_GET_NOW;
+    }
+#endif
     if ((CUR_CAPACITY(UPG_DEKU_NUTS) != 0) && (CUR_CAPACITY(UPG_DEKU_NUTS) <= AMMO(ITEM_DEKU_NUT))) {
         return CANBUY_RESULT_NO_ROOM;
     }
@@ -260,6 +269,12 @@ s32 EnGirlA_CanBuyShieldHero(PlayState* play, EnGirlA* this) {
 }
 
 s32 EnGirlA_CanBuyStick(PlayState* play, EnGirlA* this) {
+#ifdef COMBO_BUILD
+    // ComboShip: Ship of Harkinian's bag shuffle - nothing to carry it in yet.
+    if (!Combo_Rando_HasStickBag()) {
+        return CANBUY_RESULT_CANNOT_GET_NOW;
+    }
+#endif
     if ((CUR_CAPACITY(UPG_DEKU_STICKS) != 0) && (AMMO(ITEM_DEKU_STICK) >= CUR_CAPACITY(UPG_DEKU_STICKS))) {
         return CANBUY_RESULT_NO_ROOM;
     }

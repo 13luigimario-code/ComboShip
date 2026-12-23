@@ -4481,3 +4481,28 @@ Two new MM rando options (off by default), after Ship of Harkinian's fairy shuff
   form, and the Goron trial's magic).
 
 SoH's third kind, fairies from playing a song at a fairy spot, has no MM version: MM's scenes have no such spots.
+
+## MM: Shuffle Deku Stick Bag, Deku Nut Bag and Child's Wallet (2026-12-23)
+
+Three new MM rando options (off by default), after Ship of Harkinian's settings of the same names
+(`mm/2s2h/Rando/MiscBehavior/Bags.cpp`):
+
+- **Deku Stick Bag / Deku Nut Bag.** Link can't carry sticks (nuts) until he finds the bag, which is added to the
+  pool. Until then:
+  - stick and nut pickups give nothing;
+  - enemies, grass and pots don't drop them;
+  - shops won't sell them.
+
+  The bag gives a full load. With Deku Stick & Nut Upgrades on, a capacity upgrade found before the bag is the bag
+  (as in SoH), and the bag found after it is the next capacity upgrade.
+- **Child's Wallet.** Link can't hold rupees until he finds a wallet: his rupees stay at 0 and the counter is hidden.
+  One more Progressive Wallet goes in the pool, and the first one found is the Child's Wallet (99 rupees). Logic now
+  needs a wallet for everything that costs rupees: shop items and Tingle maps (anything priced above 0), and the
+  checks OoTMM marks the same way, listed below. Shared Wallets turns it off, as it does SoH's.
+  - **Clock Town:** the bank's first reward, the lottery, the Swordsman's School Piece of Heart, Honey & Darling, the
+    Deku Playground, the shooting gallery and the Treasure Chest Shop.
+  - **Southern Swamp:** the swamp shooting gallery, the scrub's beans, bean refills and Koume's paid boat ride.
+  - **Elsewhere:** the Fisherman's game, the Zora Hall scrub, the Ghost Hut, the Doggy Racetrack and Gorman's race.
+
+MM's save has no "no bag" tier (a new file holds 10 sticks, 20 nuts and a 99-rupee wallet), so each bag and the
+wallet are RandoInf flags. The capacities stay MM's.
