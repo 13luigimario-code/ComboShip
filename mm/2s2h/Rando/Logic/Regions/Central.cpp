@@ -10,6 +10,7 @@ static RegisterShipInitFunc initFunc([]() {
     Regions[RR_ASTRAL_OBSERVATORY_OUTSIDE] = RandoRegion{ .name = "Outside Astral Observatory", .sceneId = SCENE_00KEIKOKU,
         .checks = {
             CHECK(RC_ASTRAL_OBSERVATORY_MOON_TEAR, true),
+            CHECK(RC_TERMINA_FIELD_GOSSIP_FAIRY_OBSERVATORY, CAN_GET_GOSSIP_FAIRY),
         },
         .exits = { //     TO                                         FROM
             EXIT(ENTRANCE(ASTRAL_OBSERVATORY, 1),           ENTRANCE(TERMINA_FIELD, 9), true),

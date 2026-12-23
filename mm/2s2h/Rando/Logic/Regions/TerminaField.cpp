@@ -135,6 +135,7 @@ static RegisterShipInitFunc initFunc([]() {
         .checks = {
             CHECK(RC_ENEMY_DROP_SKULLTULA, CanKillEnemy(ACTOR_EN_ST)),
             CHECK(RC_ENEMY_DROP_SKULLWALLTULA, CanKillEnemy(ACTOR_EN_SW)),
+            CHECK(RC_TERMINA_FIELD_GOSSIP_STONE_GROTTO_1_GOSSIP_FAIRY, CAN_GET_GOSSIP_FAIRY),
         },
         .exits = { //     TO                                         FROM
             EXIT(ENTRANCE(TERMINA_FIELD, 0),                ENTRANCE(GROTTOS, 1), true),
@@ -144,6 +145,9 @@ static RegisterShipInitFunc initFunc([]() {
         },
     };
     Regions[RR_TERMINA_FIELD_GOSSIP_STONE_GROTTO_2] = RandoRegion{ .name = "Termina Field Gossip Stone #2", .sceneId = SCENE_KAKUSIANA,
+        .checks = {
+            CHECK(RC_TERMINA_FIELD_GOSSIP_STONE_GROTTO_2_GOSSIP_FAIRY, CAN_GET_GOSSIP_FAIRY),
+        },
         .exits = { //     TO                                         FROM
             EXIT(ENTRANCE(TERMINA_FIELD, 0),                ENTRANCE(GROTTOS, 3), true),
         },
@@ -163,6 +167,7 @@ static RegisterShipInitFunc initFunc([]() {
             CHECK(RC_TERMINA_FIELD_GOSSIP_STONE_GROTTO_3_BUTTERFLY_02, HAS_ITEM(ITEM_DEKU_STICK)),
             CHECK(RC_ENEMY_DROP_GIANT_BEE, CAN_USE_PROJECTILE && CanKillEnemy(ACTOR_EN_BEE)), // In a beehive
             CHECK(RC_TERMINA_FIELD_GOSSIP_STONE_GROTTO_3_BEEHIVE, CAN_USE_PROJECTILE),
+            CHECK(RC_TERMINA_FIELD_GOSSIP_STONE_GROTTO_3_GOSSIP_FAIRY, CAN_GET_GOSSIP_FAIRY),
         },
         .exits = { //     TO                                         FROM
             EXIT(ENTRANCE(TERMINA_FIELD, 0),                ENTRANCE(GROTTOS, 0), true),
@@ -178,6 +183,7 @@ static RegisterShipInitFunc initFunc([]() {
             CHECK(RC_TERMINA_FIELD_GOSSIP_STONE_GROTTO_4_GRASS_03, true),
             CHECK(RC_TERMINA_FIELD_GOSSIP_STONE_GROTTO_4_GRASS_04, true),
             CHECK(RC_TERMINA_FIELD_GOSSIP_STONE_GROTTO_4_GRASS_05, true),
+            CHECK(RC_TERMINA_FIELD_GOSSIP_STONE_GROTTO_4_GOSSIP_FAIRY, CAN_GET_GOSSIP_FAIRY),
         },
         .exits = { //     TO                                         FROM
             EXIT(ENTRANCE(TERMINA_FIELD, 0),                ENTRANCE(GROTTOS, 2), true),
@@ -558,6 +564,11 @@ static RegisterShipInitFunc initFunc([]() {
             CHECK(RC_ENEMY_DROP_TAKKURI, CanKillEnemy(ACTOR_EN_THIEFBIRD)),
             CHECK(RC_TERMINA_FIELD_BUTTERFLY_01, HAS_ITEM(ITEM_DEKU_STICK)),
             CHECK(RC_TERMINA_FIELD_BUTTERFLY_02, HAS_ITEM(ITEM_DEKU_STICK)),
+            CHECK(RC_TERMINA_FIELD_GOSSIP_FAIRY_SOUTHEAST, CAN_GET_GOSSIP_FAIRY),
+            CHECK(RC_TERMINA_FIELD_GOSSIP_FAIRY_NEAR_KAMARO, CAN_GET_GOSSIP_FAIRY),
+            CHECK(RC_TERMINA_FIELD_GOSSIP_FAIRY_NEAR_MOUNTAIN, CAN_GET_GOSSIP_FAIRY),
+            CHECK(RC_TERMINA_FIELD_GOSSIP_FAIRY_SOUTHWEST, CAN_GET_GOSSIP_FAIRY),
+            CHECK(RC_TERMINA_FIELD_GOSSIP_FAIRY_NORTHEAST, CAN_GET_GOSSIP_FAIRY),
         },
         .exits = { //     TO                                         FROM
             EXIT(ENTRANCE(GROTTOS, 0),                      ENTRANCE(TERMINA_FIELD, 0), CAN_USE_EXPLOSIVE || CAN_BE_GORON), // Gossip Stone #3

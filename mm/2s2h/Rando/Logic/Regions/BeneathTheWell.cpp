@@ -88,6 +88,16 @@ static RegisterShipInitFunc initFunc([]() {
         },
     };
     Regions[RR_BENEATH_THE_WELL_FAIRY_FOUNTAIN] = RandoRegion{ .name = "Fairy Fountain", .sceneId = SCENE_REDEAD,
+        .checks = {
+            CHECK(RC_BENEATH_THE_WELL_FAIRY_FOUNTAIN_FAIRY_01, true),
+            CHECK(RC_BENEATH_THE_WELL_FAIRY_FOUNTAIN_FAIRY_02, true),
+            CHECK(RC_BENEATH_THE_WELL_FAIRY_FOUNTAIN_FAIRY_03, true),
+            CHECK(RC_BENEATH_THE_WELL_FAIRY_FOUNTAIN_FAIRY_04, true),
+            CHECK(RC_BENEATH_THE_WELL_FAIRY_FOUNTAIN_FAIRY_05, true),
+            CHECK(RC_BENEATH_THE_WELL_FAIRY_FOUNTAIN_FAIRY_06, true),
+            CHECK(RC_BENEATH_THE_WELL_FAIRY_FOUNTAIN_FAIRY_07, true),
+            CHECK(RC_BENEATH_THE_WELL_FAIRY_FOUNTAIN_FAIRY_08, true),
+        },
         .connections = {
             CONNECTION(RR_BENEATH_THE_WELL_TWO_SPIKED_BARS, true),
         },

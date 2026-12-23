@@ -29,6 +29,7 @@ static RegisterShipInitFunc initFunc([]() {
             CHECK(RC_CUCCO_SHACK_WONDER_ITEM_04, CAN_USE_SWORD || CAN_BE_GORON || CAN_USE_PROJECTILE || CAN_USE_EXPLOSIVE || HAS_ITEM(ITEM_DEKU_STICK) || HAS_ITEM(ITEM_DEKU_NUT)),
             CHECK(RC_CUCCO_SHACK_WONDER_ITEM_05, CAN_USE_SWORD || CAN_BE_GORON || CAN_USE_PROJECTILE || CAN_USE_EXPLOSIVE || HAS_ITEM(ITEM_DEKU_STICK) || HAS_ITEM(ITEM_DEKU_NUT)),
             CHECK(RC_CUCCO_SHACK_WONDER_ITEM_06, CAN_USE_SWORD || CAN_BE_GORON || CAN_USE_PROJECTILE || CAN_USE_EXPLOSIVE || HAS_ITEM(ITEM_DEKU_STICK) || HAS_ITEM(ITEM_DEKU_NUT)),
+            CHECK(RC_CUCCO_SHACK_GOSSIP_FAIRY, CAN_GET_GOSSIP_FAIRY),
         },
         .exits = { //     TO                                         FROM
             EXIT(ENTRANCE(ROMANI_RANCH, 4),                 ENTRANCE(CUCCO_SHACK, 0), true),
@@ -49,6 +50,7 @@ static RegisterShipInitFunc initFunc([]() {
             CHECK(RC_DOGGY_RACETRACK_POT_02, true),
             CHECK(RC_DOGGY_RACETRACK_POT_03, true),
             CHECK(RC_DOGGY_RACETRACK_POT_04, true),
+            CHECK(RC_DOGGY_RACETRACK_GOSSIP_FAIRY, CAN_GET_GOSSIP_FAIRY),
         },
         .exits = { //     TO                                         FROM
             EXIT(ENTRANCE(ROMANI_RANCH, 5),                 ENTRANCE(DOGGY_RACETRACK, 0), true),
@@ -135,6 +137,7 @@ static RegisterShipInitFunc initFunc([]() {
             CHECK(RC_MILK_ROAD_OWL_STATUE, CAN_USE_SWORD),
             CHECK(RC_MILK_ROAD_TINGLE_MAP_01, CAN_USE_PROJECTILE && CAN_AFFORD(RC_MILK_ROAD_TINGLE_MAP_01)),
             CHECK(RC_MILK_ROAD_TINGLE_MAP_02, CAN_USE_PROJECTILE && CAN_AFFORD(RC_MILK_ROAD_TINGLE_MAP_02)),
+            CHECK(RC_MILK_ROAD_GOSSIP_FAIRY, CAN_GET_GOSSIP_FAIRY),
         },
         .exits = { //     TO                                         FROM
             EXIT(ENTRANCE(TERMINA_FIELD, 5),                ENTRANCE(MILK_ROAD, 0), true),
@@ -271,6 +274,9 @@ static RegisterShipInitFunc initFunc([]() {
             CHECK(RC_ROMANI_RANCH_WONDER_ITEM_06, true),
             // TODO: Time logic is wrong for entrance rando
             CHECK(RC_ENEMY_DROP_ALIEN, CanKillEnemy(ACTOR_EN_INVADEPOH) && IS_NIGHT1() && CAN_BE_GORON && HAS_ITEM(ITEM_POWDER_KEG)), // Night 1 only
+            CHECK(RC_ROMANI_RANCH_GOSSIP_FAIRY_ENTRANCE, CAN_GET_GOSSIP_FAIRY),
+            CHECK(RC_ROMANI_RANCH_GOSSIP_FAIRY_NEAR_TREE, CAN_GET_GOSSIP_FAIRY),
+            CHECK(RC_ROMANI_RANCH_GOSSIP_FAIRY_BEHIND_HOUSE, CAN_GET_GOSSIP_FAIRY),
         },
         .exits = { //     TO                                         FROM
             EXIT(ENTRANCE(MILK_ROAD, 1),                    ENTRANCE(ROMANI_RANCH, 0), true),

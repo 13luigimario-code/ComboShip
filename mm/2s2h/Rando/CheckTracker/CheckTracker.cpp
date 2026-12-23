@@ -162,6 +162,8 @@ std::vector<const char*> checkTypeIconList = {
     /*RCTYPE_TINGLE_SHOP*/ gItemIconAdultsWalletTex,
     /*RCTYPE_TREE*/ gItemIconDekuStickTex,
     /*RCTYPE_WONDER_ITEM*/ gPauseUnusedCursorTex,
+    /*RCTYPE_FOUNTAIN_FAIRY*/ gItemIconBottledFairyTex,
+    /*RCTYPE_GOSSIP_FAIRY*/ gItemIconBottledFairyTex,
 };
 
 static constexpr ImVec4 tintColor = {};

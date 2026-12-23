@@ -8,6 +8,7 @@
 #endif
 
 #include <algorithm>
+#include <map>
 #include <vector>
 
 extern "C" {
@@ -236,12 +237,96 @@ static std::string MoonMaskLocationHint(RandoItemId randoItemId, RandoCheckId ra
 #endif
 }
 
+#ifdef COMBO_BUILD
+// ComboShip (fairy shuffles): the check of the fairy each gossip stone releases for a song, by scene and the stone's
+// message (unk_195, unique per scene, unlike its switch flag, which Ikana Canyon's later setup moves), or by room
+// (0x100 + room) for the gossip grottos' one song-taking stone each (Termina Field grotto rooms 0-3).
+// clang-format off
+static const std::map<std::pair<s16, u16>, RandoCheckId> sGossipFairyChecks = {
+    { { SCENE_00KEIKOKU, 0x08 }, RC_TERMINA_FIELD_GOSSIP_FAIRY_SOUTHEAST },
+    { { SCENE_00KEIKOKU, 0x09 }, RC_TERMINA_FIELD_GOSSIP_FAIRY_NEAR_KAMARO },
+    { { SCENE_00KEIKOKU, 0x0A }, RC_TERMINA_FIELD_GOSSIP_FAIRY_NEAR_MOUNTAIN },
+    { { SCENE_00KEIKOKU, 0x00 }, RC_TERMINA_FIELD_GOSSIP_FAIRY_SOUTHWEST },
+    { { SCENE_00KEIKOKU, 0x0B }, RC_TERMINA_FIELD_GOSSIP_FAIRY_NORTHEAST },
+    { { SCENE_00KEIKOKU, 0x11 }, RC_TERMINA_FIELD_GOSSIP_FAIRY_OBSERVATORY },
+    { { SCENE_F01, 0x14 }, RC_ROMANI_RANCH_GOSSIP_FAIRY_ENTRANCE },
+    { { SCENE_F01, 0x0C }, RC_ROMANI_RANCH_GOSSIP_FAIRY_NEAR_TREE },
+    { { SCENE_F01, 0x0D }, RC_ROMANI_RANCH_GOSSIP_FAIRY_BEHIND_HOUSE },
+    { { SCENE_F01C, 0x12 }, RC_CUCCO_SHACK_GOSSIP_FAIRY },
+    { { SCENE_F01_B, 0x13 }, RC_DOGGY_RACETRACK_GOSSIP_FAIRY },
+    { { SCENE_ROMANYMAE, 0x0E }, RC_MILK_ROAD_GOSSIP_FAIRY },
+    { { SCENE_24KEMONOMITI, 0x10 }, RC_ROAD_TO_SOUTHERN_SWAMP_GOSSIP_FAIRY },
+    { { SCENE_20SICHITAI, 0x01 }, RC_SOUTHERN_SWAMP_GOSSIP_FAIRY },
+    { { SCENE_20SICHITAI2, 0x01 }, RC_SOUTHERN_SWAMP_GOSSIP_FAIRY },
+    { { SCENE_KINSTA1, 0x17 }, RC_SWAMP_SPIDER_HOUSE_GOSSIP_FAIRY },
+    { { SCENE_30GYOSON, 0x0F }, RC_GREAT_BAY_COAST_GOSSIP_FAIRY },
+    { { SCENE_31MISAKI, 0x04 }, RC_ZORA_CAPE_GOSSIP_FAIRY },
+    { { SCENE_13HUBUKINOMITI, 0x03 }, RC_PATH_TO_MOUNTAIN_VILLAGE_GOSSIP_FAIRY },
+    { { SCENE_10YUKIYAMANOMURA, 0x16 }, RC_MOUNTAIN_VILLAGE_GOSSIP_FAIRY },
+    { { SCENE_10YUKIYAMANOMURA2, 0x16 }, RC_MOUNTAIN_VILLAGE_GOSSIP_FAIRY },
+    { { SCENE_10YUKIYAMANOMURA2, 0x02 }, RC_MOUNTAIN_VILLAGE_SPRING_GOSSIP_FAIRY_TUNNEL },
+    { { SCENE_IKANAMAE, 0x05 }, RC_ROAD_TO_IKANA_GOSSIP_FAIRY },
+    { { SCENE_IKANA, 0x06 }, RC_IKANA_CANYON_GOSSIP_FAIRY_LOWER },
+    { { SCENE_IKANA, 0x07 }, RC_IKANA_CANYON_GOSSIP_FAIRY_UPPER },
+    { { SCENE_IKANA, 0x15 }, RC_IKANA_CANYON_GOSSIP_FAIRY_SCRUB },
+    { { SCENE_KAKUSIANA, 0x101 }, RC_TERMINA_FIELD_GOSSIP_STONE_GROTTO_1_GOSSIP_FAIRY },
+    { { SCENE_KAKUSIANA, 0x103 }, RC_TERMINA_FIELD_GOSSIP_STONE_GROTTO_2_GOSSIP_FAIRY },
+    { { SCENE_KAKUSIANA, 0x100 }, RC_TERMINA_FIELD_GOSSIP_STONE_GROTTO_3_GOSSIP_FAIRY },
+    { { SCENE_KAKUSIANA, 0x102 }, RC_TERMINA_FIELD_GOSSIP_STONE_GROTTO_4_GOSSIP_FAIRY },
+    { { SCENE_LAST_DEKU, 0x06 }, RC_MOON_TRIAL_DEKU_GOSSIP_FAIRY_01 },
+    { { SCENE_LAST_DEKU, 0x07 }, RC_MOON_TRIAL_DEKU_GOSSIP_FAIRY_02 },
+    { { SCENE_LAST_DEKU, 0x08 }, RC_MOON_TRIAL_DEKU_GOSSIP_FAIRY_03 },
+    { { SCENE_LAST_DEKU, 0x09 }, RC_MOON_TRIAL_DEKU_GOSSIP_FAIRY_04 },
+    { { SCENE_LAST_DEKU, 0x0A }, RC_MOON_TRIAL_DEKU_GOSSIP_FAIRY_05 },
+    { { SCENE_LAST_GORON, 0x0B }, RC_MOON_TRIAL_GORON_GOSSIP_FAIRY_01 },
+    { { SCENE_LAST_GORON, 0x0C }, RC_MOON_TRIAL_GORON_GOSSIP_FAIRY_02 },
+    { { SCENE_LAST_GORON, 0x0D }, RC_MOON_TRIAL_GORON_GOSSIP_FAIRY_03 },
+    { { SCENE_LAST_GORON, 0x0E }, RC_MOON_TRIAL_GORON_GOSSIP_FAIRY_04 },
+    { { SCENE_LAST_GORON, 0x0F }, RC_MOON_TRIAL_GORON_GOSSIP_FAIRY_05 },
+    { { SCENE_LAST_ZORA, 0x10 }, RC_MOON_TRIAL_ZORA_GOSSIP_FAIRY_01 },
+    { { SCENE_LAST_ZORA, 0x11 }, RC_MOON_TRIAL_ZORA_GOSSIP_FAIRY_02 },
+    { { SCENE_LAST_ZORA, 0x12 }, RC_MOON_TRIAL_ZORA_GOSSIP_FAIRY_03 },
+    { { SCENE_LAST_ZORA, 0x13 }, RC_MOON_TRIAL_ZORA_GOSSIP_FAIRY_04 },
+    { { SCENE_LAST_ZORA, 0x14 }, RC_MOON_TRIAL_ZORA_GOSSIP_FAIRY_05 },
+    { { SCENE_LAST_LINK, 0x01 }, RC_MOON_TRIAL_LINK_GOSSIP_FAIRY_01 },
+    { { SCENE_LAST_LINK, 0x02 }, RC_MOON_TRIAL_LINK_GOSSIP_FAIRY_02 },
+    { { SCENE_LAST_LINK, 0x03 }, RC_MOON_TRIAL_LINK_GOSSIP_FAIRY_03 },
+    { { SCENE_LAST_LINK, 0x04 }, RC_MOON_TRIAL_LINK_GOSSIP_FAIRY_04 },
+    { { SCENE_LAST_LINK, 0x05 }, RC_MOON_TRIAL_LINK_GOSSIP_FAIRY_05 },
+};
+// clang-format on
+
+static RandoCheckId GossipFairyCheck(EnGs* enGs) {
+    const s16 sceneId = gPlayState->sceneId;
+    const u16 key = (sceneId == SCENE_KAKUSIANA) ? (u16)(0x100 + gPlayState->roomCtx.curRoom.num) : (u16)enGs->unk_195;
+    auto it = sGossipFairyChecks.find({ sceneId, key });
+    return (it != sGossipFairyChecks.end()) ? it->second : RC_UNKNOWN;
+}
+#endif
+
 void Rando::ActorBehavior::InitEnGsBehavior() {
     bool randomHints =
         IS_RANDO && (RANDO_SAVE_OPTIONS[RO_HINTS_GOSSIP_STONES] || RANDO_SAVE_OPTIONS[RO_HINTS_PURCHASEABLE]);
     bool moonMaskHints = IS_RANDO && RANDO_SAVE_OPTIONS[RO_HINTS_MOON_GOSSIP_STONES];
 
     COND_VB_SHOULD(VB_GS_CONSIDER_MASK_OF_TRUTH_EQUIPPED, randomHints, { *should = true; });
+
+#ifdef COMBO_BUILD
+    // ComboShip (fairy shuffles): the song gives the stone's check instead of its fairy (its switch flag is still set,
+    // so it gives nothing more this cycle, as in vanilla).
+    COND_VB_SHOULD(VB_GS_SPAWN_FAIRY, IS_RANDO && RANDO_SAVE_OPTIONS[RO_SHUFFLE_GOSSIP_FAIRIES], {
+        RandoCheckId rc = GossipFairyCheck(va_arg(args, EnGs*));
+        if (rc == RC_UNKNOWN) {
+            return;
+        }
+        RandoSaveCheck& randoSaveCheck = RANDO_SAVE_CHECKS[rc];
+        if (!randoSaveCheck.shuffled || randoSaveCheck.cycleObtained) {
+            return;
+        }
+        randoSaveCheck.eligible = true;
+        *should = false;
+    });
+#endif
 
     COND_VB_SHOULD(VB_GS_CONSIDER_MASK_OF_TRUTH_EQUIPPED, moonMaskHints, {
         if (ShouldHintMoonMask(va_arg(args, EnGs*))) {

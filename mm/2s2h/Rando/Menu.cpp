@@ -290,6 +290,8 @@ static std::map<RandoCheckType, const char*> checkTypeNames = {
     { RCTYPE_TINGLE_SHOP, "Tingle Maps" },
     { RCTYPE_TREE, "Trees" },
     { RCTYPE_WONDER_ITEM, "Wonder Items" },
+    { RCTYPE_FOUNTAIN_FAIRY, "Fountain Fairies" },
+    { RCTYPE_GOSSIP_FAIRY, "Gossip Stone Fairies" },
 };
 
 struct CheckFilterGroup {
@@ -491,6 +493,8 @@ static RegisterShipInitFunc refreshMetricsInit(RefreshMetrics, {
                                                                    "gRando.Options.RO_TRIFORCE_PIECES_MAX",
                                                                    "gRando.Options.RO_TRIFORCE_PIECES_REQUIRED",
 #ifdef COMBO_BUILD
+                                                                   "gRando.Options.RO_SHUFFLE_FOUNTAIN_FAIRIES",
+                                                                   "gRando.Options.RO_SHUFFLE_GOSSIP_FAIRIES",
                                                                    "gRando.Options.RO_CROSS_BOOTS_IRON",
                                                                    "gRando.Options.RO_CROSS_BOOTS_HOVER",
                                                                    "gRando.Options.RO_CROSS_TUNIC_GORON",
@@ -944,6 +948,14 @@ static void DrawCheckPoolTab() {
                       "Talking to each of the four scattered choir frogs while wearing Don Gero's Mask is a check.");
     CheckPoolCheckbox("Butterflies", RO_SHUFFLE_BUTTERFLIES, RCTYPE_BUTTERFLY,
                       "Butterfly swarms in the overworld are checks.");
+#ifdef COMBO_BUILD
+    CheckPoolCheckbox("Fountain Fairies", RO_SHUFFLE_FOUNTAIN_FAIRIES, RCTYPE_FOUNTAIN_FAIRY,
+                      "The eight healing fairies in Beneath the Well's fairy fountain are checks.");
+    CheckPoolCheckbox(
+        "Gossip Stone Fairies", RO_SHUFFLE_GOSSIP_FAIRIES, RCTYPE_GOSSIP_FAIRY,
+        "The fairy a gossip stone releases when you play the Song of Healing, Epona's Song or the Song of "
+        "Storms to it is a check (once per stone).");
+#endif
     CheckPoolCheckbox("Freestanding Items", RO_SHUFFLE_FREESTANDING_ITEMS, RCTYPE_FREESTANDING,
                       "Items sitting out in the world (hearts, rupees, arrows, etc.) are checks.");
     CheckPoolCheckbox("Wonder Items", RO_SHUFFLE_WONDER_ITEMS, RCTYPE_WONDER_ITEM,

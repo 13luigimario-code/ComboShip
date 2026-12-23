@@ -198,6 +198,19 @@ void GeneratePools(RandoSaveInfo& saveInfo, std::vector<RandoCheckId>& checkPool
                 continue;
             }
 
+#ifdef COMBO_BUILD
+            // ComboShip: Ship of Harkinian's fairy shuffles.
+            if (randoStaticCheck.randoCheckType == RCTYPE_FOUNTAIN_FAIRY &&
+                saveInfo.randoSaveOptions[RO_SHUFFLE_FOUNTAIN_FAIRIES] == RO_GENERIC_NO) {
+                continue;
+            }
+
+            if (randoStaticCheck.randoCheckType == RCTYPE_GOSSIP_FAIRY &&
+                saveInfo.randoSaveOptions[RO_SHUFFLE_GOSSIP_FAIRIES] == RO_GENERIC_NO) {
+                continue;
+            }
+#endif
+
             if (randoStaticCheck.randoCheckType == RCTYPE_FREESTANDING &&
                 saveInfo.randoSaveOptions[RO_SHUFFLE_FREESTANDING_ITEMS] == RO_GENERIC_NO) {
                 continue;
