@@ -238,9 +238,17 @@ extern "C" COMBO_EXPORT void SOH_ApplyCrossDungeonsToLogic(const char* json) {
     }
 }
 
+namespace {
+// The loaded seed's swaps as pushed at slot load, for the check tracker's logic (Combo_OoT_ApplyCrossToTrackerLogic)
+// and its cross-game exchange (combo/rando/CrossTrackerLogic.h).
+std::string sGameDungeonsJson = "[]";
+std::string sGameBossesJson = "[]";
+} // namespace
+
 // The loaded seed's swaps for the game (slot load).
 extern "C" COMBO_EXPORT void SOH_SetCrossDungeons(const char* json) {
     ReadPairs(json, sDoorMmSlot);
+    sGameDungeonsJson = (json != nullptr) ? json : "[]";
 }
 
 // randomizer_entrance.c: an entrance being taken, before and after Ship of Harkinian's override. Going through a
@@ -442,6 +450,29 @@ extern "C" COMBO_EXPORT void SOH_ApplyCrossBossesToLogic(const char* json) {
 // The loaded seed's boss swaps for the game (slot load).
 extern "C" COMBO_EXPORT void SOH_SetCrossBosses(const char* json) {
     ReadBossPairs(json, sBoss);
+    sGameBossesJson = (json != nullptr) ? json : "[]";
+}
+
+// Check tracker (its logic graph freshly built from the seed's entrances): the loaded seed's swapped dungeon and boss
+// doors into it, as generation put them into the oracle's (a swapped door leads nowhere in Hyrule; what OOT put behind
+// it is entered from Termina, Logic::ComboCrossDungeon / ComboCrossBoss).
+void Combo_OoT_ApplyCrossToTrackerLogic() {
+    if (!IS_RANDO) {
+        return;
+    }
+    SOH_ApplyCrossDungeonsToLogic(sGameDungeonsJson.c_str());
+    SOH_ApplyCrossBossesToLogic(sGameBossesJson.c_str());
+    // The tracker builds a fresh graph every time; a later generation must not try to put these cuts back into its own.
+    sDungeonCuts.clear();
+    sBossCuts.clear();
+}
+
+// The loaded seed's swaps (the check tracker's cross-game exchange).
+CrossDungeonPairs Combo_OoT_GameCrossDungeons() {
+    return CrossDungeonsFromString(sGameDungeonsJson.c_str());
+}
+CrossBossPairs Combo_OoT_GameCrossBosses() {
+    return CrossBossesFromString(sGameBossesJson.c_str());
 }
 
 // Combo_OoT_CrossDungeonOverride, first: a swapped boss door, the exit or blue warp of the room behind one. -1 = none

@@ -13,6 +13,17 @@
 #include <ship/resource/CrossRMRegistry.h>        // ComboShip: dormant-draw texture lookups need MM's RM
 #include <ship/resource/ResourceManagerScope.h>
 bool Combo_MmIsForeground(void); // defined in BenPort.cpp
+// ComboShip: the check tracker's cross-game logic (combo/rando/CrossTrackerLogic.h).
+#include "ComboResolve.h"
+#include "ComboExport.h"
+#include "rando/CrossTrackerLogic.h"
+#include "2s2h/Rando/MiscBehavior/AdultLink.h"
+#include <nlohmann/json.hpp>
+extern "C" int Combo_GamesSolo(void); // BenPort.cpp: a solo seed (nothing crosses between the games)
+void Combo_MM_TrackerBeginCross(const std::vector<std::string>& names); // BenPort.cpp
+uint32_t Combo_MM_TrackerEndCross();
+ComboRando::CrossDungeonPairs Combo_MM_SaveCrossDungeons();
+ComboRando::CrossBossPairs Combo_MM_SaveCrossBosses();
 #endif
 
 // Image Icons
@@ -276,48 +287,20 @@ bool CheckTrackerIsFiltered(RandoCheckId randoCheckId) {
     return filterCheck;
 }
 
-std::unordered_map<RandoCheckId, bool> checksInLogic;
-static u32 lastFrame = 0;
-
-void RefreshChecksInLogic() {
-#ifdef COMBO_BUILD
-    // ComboShip dormant peek: gGameState is gone/frozen while MM is backgrounded, so the frame
-    // throttle below would suppress the refresh forever — throttle on ImGui frames instead.
-    if (!Combo_MmIsForeground()) {
-        if (CVAR_OUT_OF_LOGIC_MODE == CHECK_MODE_NORMAL) {
-            return;
-        }
-        static uint32_t sLastPeekFrame = 0;
-        uint32_t frame = (uint32_t)ImGui::GetFrameCount();
-        if (frame - sLastPeekFrame < 20) {
-            return;
-        }
-        sLastPeekFrame = frame;
-        goto comboPeekRefresh;
-    }
-#endif
-    if (gGameState == NULL || gGameState->frames - lastFrame < 20 || CVAR_OUT_OF_LOGIC_MODE == CHECK_MODE_NORMAL) {
-        return;
-    }
-
-    lastFrame = gGameState->frames;
-#ifdef COMBO_BUILD
-comboPeekRefresh:;
-#endif
-    checksInLogic.clear();
-
+// The regions the live save reaches from where Link is (and the save's root), with the events met along the way.
+static void ExploreFromSave(std::set<RandoRegionId>& reachableRegions,
+                            std::unordered_map<RandoRegionId, Rando::Logic::RegionTimeState>& regionTimeStates) {
     // Clear all events so they're re-evaluated fresh each refresh
     for (int i = 0; i < RE_MAX; i++) {
         RANDO_EVENTS[i] = 0;
     }
 
-    std::set<RandoRegionId> reachableRegions = {
+    reachableRegions = {
         RR_MAX,
         Rando::Logic::GetRegionIdFromEntrance(gSaveContext.save.entrance),
     };
     // Initialize time states using shared function
-    std::unordered_map<RandoRegionId, Rando::Logic::RegionTimeState> regionTimeStates =
-        Rando::Logic::InitializeRegionTimeStates(RR_MAX);
+    regionTimeStates = Rando::Logic::InitializeRegionTimeStates(RR_MAX);
 
     std::set<std::pair<RandoEvent, std::function<bool()>>*> appliedEvents;
 
@@ -351,6 +334,130 @@ comboPeekRefresh:;
             changed = true;
         }
     }
+}
+
+#ifdef COMBO_BUILD
+// ComboShip: OOT's tracker asks this (MM dormant or not): the live save's search with what OOT gives it, and what it
+// gives OOT (GetCrossOut bits: MM's warp songs, its active owls, the swapped doors it reaches).
+extern "C" COMBO_EXPORT uint32_t Combo_MM_Tracker_CrossQuery(const char* namesJson) {
+    if ((gSaveContext.fileNum == 0xFF) || !IS_RANDO) {
+        return 0;
+    }
+    std::vector<std::string> names;
+    try {
+        for (const auto& n : nlohmann::json::parse((namesJson != nullptr) ? namesJson : "[]")) {
+            names.push_back(n.get<std::string>());
+        }
+    } catch (...) { names.clear(); }
+    std::set<RandoRegionId> reachableRegions;
+    std::unordered_map<RandoRegionId, Rando::Logic::RegionTimeState> regionTimeStates;
+    Combo_MM_TrackerBeginCross(names);
+    ExploreFromSave(reachableRegions, regionTimeStates);
+    return Combo_MM_TrackerEndCross();
+}
+
+// What MM's save reads that the search depends on (OOT's tracker redoes its search when this changes).
+static uint64_t ComboTrackerSignature() {
+    uint64_t h = ComboRando::CrossTrackerHash(&gSaveContext.save.saveInfo.inventory,
+                                              sizeof(gSaveContext.save.saveInfo.inventory));
+    h = ComboRando::CrossTrackerHash(&gSaveContext.save.saveInfo.playerData,
+                                     sizeof(gSaveContext.save.saveInfo.playerData), h);
+    h = ComboRando::CrossTrackerHash(gSaveContext.save.saveInfo.weekEventReg,
+                                     sizeof(gSaveContext.save.saveInfo.weekEventReg), h);
+    h = ComboRando::CrossTrackerHash(gSaveContext.save.shipSaveInfo.rando.randoInf,
+                                     sizeof(gSaveContext.save.shipSaveInfo.rando.randoInf), h);
+    const int32_t where[] = { gSaveContext.save.entrance, Combo_AdultLink_IsAdultAge() };
+    return ComboRando::CrossTrackerHash(where, sizeof(where), h);
+}
+
+extern "C" COMBO_EXPORT uint64_t Combo_MM_Tracker_Signature(void) {
+    return ((gSaveContext.fileNum == 0xFF) || !IS_RANDO) ? 0 : ComboTrackerSignature();
+}
+
+// The names this tracker's search takes from OOT, settled with OOT's tracker (none in a solo seed or without OOT).
+// Redone only when either save has changed: this runs every refresh.
+static std::vector<std::string> ComboSettleCrossInputs() {
+    if (!IS_RANDO || Combo_GamesSolo()) {
+        return {};
+    }
+    using OotQueryFn = uint32_t (*)(const char*, uint8_t*);
+    using SignatureFn = uint64_t (*)(void);
+    using StartFn = int (*)(void);
+    static auto sOotQuery = (OotQueryFn)Combo_ResolveSym("soh", "Combo_SOH_Tracker_CrossQuery");
+    static auto sOotSignature = (SignatureFn)Combo_ResolveSym("soh", "Combo_SOH_Tracker_Signature");
+    static auto sOotMmStart = (StartFn)Combo_ResolveSym("soh", "Combo_SOH_StartingGameMM");
+    if ((sOotQuery == nullptr) || (sOotSignature == nullptr)) {
+        return {};
+    }
+    static bool sHave = false;
+    static uint64_t sKey = 0;
+    static std::vector<std::string> sNames;
+    const uint64_t signatures[] = { sOotSignature(), ComboTrackerSignature() };
+    const uint64_t key = ComboRando::CrossTrackerHash(signatures, sizeof(signatures));
+    if (sHave && (key == sKey)) {
+        return sNames;
+    }
+    const ComboRando::CrossTrackerInputs in = ComboRando::SettleCrossTracker(
+        Combo_MM_SaveCrossDungeons(), Combo_MM_SaveCrossBosses(), (sOotMmStart != nullptr) && (sOotMmStart() != 0),
+        [](const std::vector<std::string>& names, bool& portalOpen) {
+            nlohmann::json j = names;
+            uint8_t open = 0;
+            const uint32_t out = sOotQuery(j.dump().c_str(), &open);
+            portalOpen = open != 0;
+            return out;
+        },
+        [](const std::vector<std::string>& names) {
+            std::set<RandoRegionId> reachableRegions;
+            std::unordered_map<RandoRegionId, Rando::Logic::RegionTimeState> regionTimeStates;
+            Combo_MM_TrackerBeginCross(names);
+            ExploreFromSave(reachableRegions, regionTimeStates);
+            return Combo_MM_TrackerEndCross();
+        });
+    sNames = in.mm;
+    sKey = key;
+    sHave = true;
+    return sNames;
+}
+#endif
+
+std::unordered_map<RandoCheckId, bool> checksInLogic;
+static u32 lastFrame = 0;
+
+void RefreshChecksInLogic() {
+#ifdef COMBO_BUILD
+    // ComboShip dormant peek: gGameState is gone/frozen while MM is backgrounded, so the frame
+    // throttle below would suppress the refresh forever — throttle on ImGui frames instead.
+    if (!Combo_MmIsForeground()) {
+        if (CVAR_OUT_OF_LOGIC_MODE == CHECK_MODE_NORMAL) {
+            return;
+        }
+        static uint32_t sLastPeekFrame = 0;
+        uint32_t frame = (uint32_t)ImGui::GetFrameCount();
+        if (frame - sLastPeekFrame < 20) {
+            return;
+        }
+        sLastPeekFrame = frame;
+        goto comboPeekRefresh;
+    }
+#endif
+    if (gGameState == NULL || gGameState->frames - lastFrame < 20 || CVAR_OUT_OF_LOGIC_MODE == CHECK_MODE_NORMAL) {
+        return;
+    }
+
+    lastFrame = gGameState->frames;
+#ifdef COMBO_BUILD
+comboPeekRefresh:;
+#endif
+    checksInLogic.clear();
+
+    std::set<RandoRegionId> reachableRegions;
+    std::unordered_map<RandoRegionId, Rando::Logic::RegionTimeState> regionTimeStates;
+#ifdef COMBO_BUILD
+    // ComboShip: what OOT gives this search (its Song of Soaring, the temples and lairs entered from Hyrule), settled
+    // with OOT's tracker first.
+    Combo_MM_TrackerBeginCross(ComboSettleCrossInputs());
+#endif
+    ExploreFromSave(reachableRegions, regionTimeStates);
 
     // Evaluate checks for all reachable regions
     for (RandoRegionId regionId : reachableRegions) {
@@ -365,6 +472,9 @@ comboPeekRefresh:;
             }
         }
     }
+#ifdef COMBO_BUILD
+    Combo_MM_TrackerEndCross();
+#endif
 }
 
 void CheckTrackerDrawNonLogicalList() {

@@ -4424,3 +4424,25 @@ The ground pound's landing hits with a cylinder 60 units wide. As in MM (no OC p
 neither pushes nor is pushed, and nothing hurts him in it (MM: no AC for the pound). Before this it pushed against
 whatever stood near where he landed (a gravestone, a sign, a tree), and that threw him off in that direction in a
 frame. The roll and spikes push and can be hurt as before.
+
+## Check trackers: the cross-game logic (2026-12-23)
+
+Both games' check trackers now count the parts of the logic that depend on the other game, the same way the combined
+fill's two oracles do (`combo/rando/CrossTrackerLogic.h`, after `RunPlaythrough`'s exchange):
+
+- **Teleport songs.** MM's copies of the warp songs reach their pads in Hyrule, and OOT's Song of Soaring lands at an
+  active owl in Termina.
+- **Cross-Game Dungeon and Boss Entrances.** OOT's tracker now builds the seed's swapped doors into its logic, as
+  generation does. A swapped door leads into the other game, and what OOT put behind it is entered from Termina. A
+  dungeon or boss room behind a door in the other game counts once that tracker's search reaches the door.
+- **How the trackers trade.** Each tracker searches its own live save. It hands the other game's search what it gives
+  that game: the songs it can play, its active owls, Termina opening (the Happy Mask Shop or an MM start), and the
+  swapped doors it reaches. They go back and forth until nothing changes.
+
+Some cross-game items need no trading. Shared Items, and OOT gear usable in MM, are put into both saves when found, so
+each tracker already sees them. The combined dungeon reward counts are read straight from the other game's save; MM
+now does that while it's in the background too, where it used to assume every OOT reward.
+
+The search is redone whenever either save changes. MM's tracker refreshes every 20 frames, so it reuses the last
+trade until a save changes, and OOT keeps its own results for MM's questions per save state. OOT's tracker polls MM's
+save twice a second.

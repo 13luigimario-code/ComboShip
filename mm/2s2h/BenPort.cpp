@@ -3770,6 +3770,8 @@ static uint32_t sMMComboCrossDoorOut = 0;
 static uint32_t sMMComboXbIn = 0;
 static uint32_t sMMComboCrossBossOut = 0;
 extern "C" int gComboMmRootClosed = 0;
+// ComboShip: the check tracker's search is taking cross-game inputs (Combo_MM_TrackerBeginCross).
+static bool sMMComboTrackerCross = false;
 static uint64_t sMM_OracleSavedRegionTime;
 // ComboShip: Reset runs once PER REACHABILITY QUERY (dozens per fill) but Restore only once at the
 // end of the whole fill. Without this flag the second Reset snapshots the already-zeroed context,
@@ -3777,6 +3779,8 @@ static uint64_t sMM_OracleSavedRegionTime;
 static bool sMM_OracleActive = false;
 static bool sMM_OracleInventorySweepDone = false;
 using Rando::Logic::gCurrentRegionTime;
+
+bool Combo_MmIsForeground(void); // below
 
 // ComboShip: combined dungeon rewards (combo/rando/CombinedRewards.h). With Moon or Majora access combined, MM's count
 // is its remains (if chosen) plus OOT's spiritual stones and medallions (each if chosen): the oracle is told OOT's
@@ -3805,8 +3809,10 @@ static int Combo_MM_PeerOotRewards() {
     if (sMMComboCombinedQuery) {
         return ComboRando::PackOotRewards(sMMComboOracleOotStones, sMMComboOracleOotMedallions);
     }
-    // Generating, or no save to ask about: assume all of OOT's, the combined fill checks the real counts.
-    if (sMMComboInDump || sMM_OracleActive || gSaveContext.fileNum == 0xFF || gPlayState == nullptr) {
+    // Generating, or no save to ask about: assume all of OOT's, the combined fill checks the real counts. A dormant MM
+    // (no play state while OOT is in front) still has its save: the check tracker asks OOT then.
+    if (sMMComboInDump || sMM_OracleActive || gSaveContext.fileNum == 0xFF ||
+        ((gPlayState == nullptr) && Combo_MmIsForeground())) {
         return ComboRando::PackOotRewards(ComboRando::kCombinedStones, ComboRando::kCombinedMedallions);
     }
     if (sMMComboCombinedPeer != nullptr) {
@@ -4447,6 +4453,45 @@ extern "C" COMBO_EXPORT const char* Combo_MM_GetObtainedChecks(void) {
 extern "C" int gMMComboOracleOotSoaring = 0;
 static uint32_t sMMComboCrossOut = 0;
 
+// The oracle's pseudo-owned names (and the check tracker's cross-game inputs): true when `name` was one (taken).
+static bool Combo_MM_TakePseudoName(const std::string& name) {
+    // ComboShip (combined dungeon rewards): OOT's stone and medallion counts (rando/CombinedRewards.h).
+    if (const int n = ComboRando::ParseCombinedCountName(name, ComboRando::kCwOotStonesPrefix); n >= 0) {
+        sMMComboOracleOotStones = std::max(sMMComboOracleOotStones, n);
+        return true;
+    }
+    if (const int n = ComboRando::ParseCombinedCountName(name, ComboRando::kCwOotMedallionsPrefix); n >= 0) {
+        sMMComboOracleOotMedallions = std::max(sMMComboOracleOotMedallions, n);
+        return true;
+    }
+    if (name == ComboRando::kCwOotSoaring) {
+        gMMComboOracleOotSoaring = 1;
+        return true;
+    }
+    if (name == ComboRando::kCwOotAdultSoaring) { // Cross-Games Age
+        sMMComboOracleAdultIn = true;
+        return true;
+    }
+    // Cross-Game Dungeon Entrances: a temple entered from Hyrule, or Termina itself shut to this query.
+    if (name == ComboRando::kCwMmClosed) {
+        sMMComboOracleClosed = true;
+        return true;
+    }
+    int xtDoor = 0, xtAge = 0;
+    if (ComboRando::ParseCrossInName(name, ComboRando::kCwXtPrefix, xtDoor, xtAge)) {
+        if (xtDoor < Rando::DungeonEntrances::kSlots)
+            sMMComboXtIn |= 1u << ((2 * xtDoor) + xtAge);
+        return true;
+    }
+    // Cross-Game Boss Entrances: a lair entered from Hyrule.
+    if (ComboRando::ParseCrossInName(name, ComboRando::kCwXbPrefix, xtDoor, xtAge)) {
+        if (xtDoor < Rando::DungeonEntrances::kSlots)
+            sMMComboXbIn |= 1u << ((2 * xtDoor) + xtAge);
+        return true;
+    }
+    return false;
+}
+
 extern "C" COMBO_EXPORT void Combo_MM_Rando_SetOwnedItems(const char* itemNamesJson) {
     if (!itemNamesJson)
         return;
@@ -4455,42 +4500,7 @@ extern "C" COMBO_EXPORT void Combo_MM_Rando_SetOwnedItems(const char* itemNamesJ
         auto items = nlohmann::json::parse(itemNamesJson);
         const auto& nameToId = Combo_MM_SpoilerNameToItemId();
         for (const auto& name : items) {
-            // ComboShip (combined dungeon rewards): OOT's stone and medallion counts (rando/CombinedRewards.h).
-            if (const int n =
-                    ComboRando::ParseCombinedCountName(name.get<std::string>(), ComboRando::kCwOotStonesPrefix);
-                n >= 0) {
-                sMMComboOracleOotStones = std::max(sMMComboOracleOotStones, n);
-                continue;
-            }
-            if (const int n =
-                    ComboRando::ParseCombinedCountName(name.get<std::string>(), ComboRando::kCwOotMedallionsPrefix);
-                n >= 0) {
-                sMMComboOracleOotMedallions = std::max(sMMComboOracleOotMedallions, n);
-                continue;
-            }
-            if (name.get<std::string>() == ComboRando::kCwOotSoaring) {
-                gMMComboOracleOotSoaring = 1;
-                continue;
-            }
-            if (name.get<std::string>() == ComboRando::kCwOotAdultSoaring) { // Cross-Games Age
-                sMMComboOracleAdultIn = true;
-                continue;
-            }
-            // Cross-Game Dungeon Entrances: a temple entered from Hyrule, or Termina itself shut to this query.
-            if (name.get<std::string>() == ComboRando::kCwMmClosed) {
-                sMMComboOracleClosed = true;
-                continue;
-            }
-            int xtDoor = 0, xtAge = 0;
-            if (ComboRando::ParseCrossInName(name.get<std::string>(), ComboRando::kCwXtPrefix, xtDoor, xtAge)) {
-                if (xtDoor < Rando::DungeonEntrances::kSlots)
-                    sMMComboXtIn |= 1u << ((2 * xtDoor) + xtAge);
-                continue;
-            }
-            // Cross-Game Boss Entrances: a lair entered from Hyrule.
-            if (ComboRando::ParseCrossInName(name.get<std::string>(), ComboRando::kCwXbPrefix, xtDoor, xtAge)) {
-                if (xtDoor < Rando::DungeonEntrances::kSlots)
-                    sMMComboXbIn |= 1u << ((2 * xtDoor) + xtAge);
+            if (Combo_MM_TakePseudoName(name.get<std::string>())) {
                 continue;
             }
             auto it = nameToId.find(name.get<std::string>());
@@ -5105,18 +5115,30 @@ extern "C" COMBO_EXPORT void MM_TriggerTriforceCredits(int dormant) try {
     SPDLOG_ERROR("[ComboShip] MM_TriggerTriforceCredits threw: {}", e.what());
 } catch (...) { SPDLOG_ERROR("[ComboShip] MM_TriggerTriforceCredits threw a non-std exception"); }
 
-// Logic.cpp (Cross-Game Dungeon Entrances): the search reached swapped temple door `slot` (only an oracle search has an
-// age to report it at).
+// The age the cross-game door logic goes by: the oracle's age pass, or in the check tracker Link's age now. -1: none
+// (a search that isn't either).
+static int Combo_MM_CrossAge() {
+    if (gComboLogicAge >= 0)
+        return gComboLogicAge;
+    if (sMMComboTrackerCross)
+        return Combo_AdultLink_IsAdultAge() ? 1 : 0;
+    return -1;
+}
+
+// Logic.cpp (Cross-Game Dungeon Entrances): the search reached swapped temple door `slot` (only an oracle or check
+// tracker search has an age to report it at).
 extern "C" void Combo_MM_ReportCrossDoor(int slot) {
-    if ((gComboLogicAge < 0) || (slot < 0) || (slot >= Rando::DungeonEntrances::kSlots))
+    const int age = Combo_MM_CrossAge();
+    if ((age < 0) || (slot < 0) || (slot >= Rando::DungeonEntrances::kSlots))
         return;
-    sMMComboCrossDoorOut |= ComboRando::CrossDoorOutBit(slot, gComboLogicAge == 1 ? 1 : 0);
+    sMMComboCrossDoorOut |= ComboRando::CrossDoorOutBit(slot, age == 1 ? 1 : 0);
 }
 
 // Logic.cpp's root: temple `temple` sits behind a swapped door (the oracle's input names that door) and Link came
 // through it from Hyrule at the age being searched (any OOT age without Cross-Games Age: MM Link is then one Link).
 extern "C" int Combo_MM_CrossTempleEntered(int temple) {
-    if ((gComboLogicAge < 0) || (sMMComboXtIn == 0))
+    const int age = Combo_MM_CrossAge();
+    if ((age < 0) || (sMMComboXtIn == 0))
         return 0;
     const bool ageSystem = Combo_AdultLink_AgeSystemOn() != 0;
     const uint8_t* layout = gSaveContext.save.shipSaveInfo.rando.comboDungeonEntrances;
@@ -5124,7 +5146,7 @@ extern "C" int Combo_MM_CrossTempleEntered(int temple) {
         if (Rando::DungeonEntrances::TempleBehind(layout, s) != temple)
             continue;
         const uint32_t child = 1u << (2 * s), adult = 1u << ((2 * s) + 1);
-        const uint32_t want = !ageSystem ? (child | adult) : (gComboLogicAge == 1 ? adult : child);
+        const uint32_t want = !ageSystem ? (child | adult) : (age == 1 ? adult : child);
         if (sMMComboXtIn & want)
             return 1;
     }
@@ -5133,15 +5155,17 @@ extern "C" int Combo_MM_CrossTempleEntered(int temple) {
 
 // Logic.cpp (Cross-Game Boss Entrances): the search reached swapped boss door `slot` (inside temple `slot`).
 extern "C" void Combo_MM_ReportCrossBossDoor(int slot) {
-    if ((gComboLogicAge < 0) || (slot < 0) || (slot >= Rando::DungeonEntrances::kSlots))
+    const int age = Combo_MM_CrossAge();
+    if ((age < 0) || (slot < 0) || (slot >= Rando::DungeonEntrances::kSlots))
         return;
-    sMMComboCrossBossOut |= ComboRando::CrossBossOutBit(slot, gComboLogicAge == 1 ? 1 : 0);
+    sMMComboCrossBossOut |= ComboRando::CrossBossOutBit(slot, age == 1 ? 1 : 0);
 }
 
 // Logic.cpp's root: lair `lair` sits behind a swapped boss door (the oracle's input names that door) and Link came
 // through it from Hyrule at the age being searched (any OOT age without Cross-Games Age).
 extern "C" int Combo_MM_CrossLairEntered(int lair) {
-    if ((gComboLogicAge < 0) || (sMMComboXbIn == 0))
+    const int age = Combo_MM_CrossAge();
+    if ((age < 0) || (sMMComboXbIn == 0))
         return 0;
     const bool ageSystem = Combo_AdultLink_AgeSystemOn() != 0;
     const uint8_t* bossLayout = gSaveContext.save.shipSaveInfo.rando.comboBossEntrances;
@@ -5149,11 +5173,46 @@ extern "C" int Combo_MM_CrossLairEntered(int lair) {
         if (Rando::DungeonEntrances::TempleBehind(bossLayout, s) != lair)
             continue;
         const uint32_t child = 1u << (2 * s), adult = 1u << ((2 * s) + 1);
-        const uint32_t want = !ageSystem ? (child | adult) : (gComboLogicAge == 1 ? adult : child);
+        const uint32_t want = !ageSystem ? (child | adult) : (age == 1 ? adult : child);
         if (sMMComboXbIn & want)
             return 1;
     }
     return 0;
+}
+
+// Right after a search (the oracle's, or the check tracker's on the live save): its GetCrossOut bits. The OOT warp
+// songs the save can play, whether any owl is active, Cross-Games Age, and the swapped doors the search reached.
+static uint32_t Combo_MM_CrossOutAfterSearch() {
+    uint32_t out = 0;
+    {
+        const bool a = Flags_GetRandoInf(RANDO_INF_OBTAINED_OCARINA_BUTTON_A);
+        const bool up = Flags_GetRandoInf(RANDO_INF_OBTAINED_OCARINA_BUTTON_C_UP);
+        const bool down = Flags_GetRandoInf(RANDO_INF_OBTAINED_OCARINA_BUTTON_C_DOWN);
+        const bool left = Flags_GetRandoInf(RANDO_INF_OBTAINED_OCARINA_BUTTON_C_LEFT);
+        const bool right = Flags_GetRandoInf(RANDO_INF_OBTAINED_OCARINA_BUTTON_C_RIGHT);
+        const bool buttons[6] = {
+            a && up && left && right,   // Minuet:   A ^ < > < >
+            a && down && right,         // Bolero:   v A v A > v > v
+            a && down && right && left, // Serenade: A v > > <
+            a && down && right,         // Requiem:  A v A > v A
+            a && down && right && left, // Nocturne: < > > A < > v
+            up && right && left,        // Prelude:  ^ > ^ > < ^
+        };
+        if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_SONG_WARP_SONGS] &&
+            INV_CONTENT(ITEM_OCARINA_OF_TIME) == ITEM_OCARINA_OF_TIME) {
+            for (int n = 0; n < 6; ++n) {
+                if (buttons[n] && Flags_GetRandoInf((RandoInf)(RANDO_INF_OBTAINED_SONG_MINUET + n)))
+                    out |= (1u << n);
+            }
+        }
+        if ((gSaveContext.save.saveInfo.playerData.owlActivationFlags & 0x3FF) != 0)
+            out |= ComboRando::CW_MM_OUT_OWL;
+        if (Combo_AdultLink_AgeSystemOn()) // Cross-Games Age: ask the OOT side for adult access
+            out |= ComboRando::CW_MM_OUT_AGE;
+        out |= sMMComboCrossDoorOut; // Cross-Game Dungeon Entrances: swapped temple doors reached
+        out |= sMMComboCrossBossOut; // Cross-Game Boss Entrances: swapped boss doors reached
+    }
+    return out;
 }
 
 extern "C" COMBO_EXPORT const char* Combo_MM_Rando_GetReachableChecks(void) {
@@ -5281,40 +5340,66 @@ extern "C" COMBO_EXPORT const char* Combo_MM_Rando_GetReachableChecks(void) {
     gComboMmRootClosed = 0;
 
     // ComboShip (teleport songs): OOT warp songs this owned-set can play, and whether any owl is active.
-    sMMComboCrossOut = 0;
-    {
-        const bool a = Flags_GetRandoInf(RANDO_INF_OBTAINED_OCARINA_BUTTON_A);
-        const bool up = Flags_GetRandoInf(RANDO_INF_OBTAINED_OCARINA_BUTTON_C_UP);
-        const bool down = Flags_GetRandoInf(RANDO_INF_OBTAINED_OCARINA_BUTTON_C_DOWN);
-        const bool left = Flags_GetRandoInf(RANDO_INF_OBTAINED_OCARINA_BUTTON_C_LEFT);
-        const bool right = Flags_GetRandoInf(RANDO_INF_OBTAINED_OCARINA_BUTTON_C_RIGHT);
-        const bool buttons[6] = {
-            a && up && left && right,   // Minuet:   A ^ < > < >
-            a && down && right,         // Bolero:   v A v A > v > v
-            a && down && right && left, // Serenade: A v > > <
-            a && down && right,         // Requiem:  A v A > v A
-            a && down && right && left, // Nocturne: < > > A < > v
-            up && right && left,        // Prelude:  ^ > ^ > < ^
-        };
-        if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_SONG_WARP_SONGS] &&
-            INV_CONTENT(ITEM_OCARINA_OF_TIME) == ITEM_OCARINA_OF_TIME) {
-            for (int n = 0; n < 6; ++n) {
-                if (buttons[n] && Flags_GetRandoInf((RandoInf)(RANDO_INF_OBTAINED_SONG_MINUET + n)))
-                    sMMComboCrossOut |= (1u << n);
-            }
-        }
-        if ((gSaveContext.save.saveInfo.playerData.owlActivationFlags & 0x3FF) != 0)
-            sMMComboCrossOut |= ComboRando::CW_MM_OUT_OWL;
-        if (Combo_AdultLink_AgeSystemOn()) // Cross-Games Age: ask the OOT side for adult access
-            sMMComboCrossOut |= ComboRando::CW_MM_OUT_AGE;
-        sMMComboCrossOut |= sMMComboCrossDoorOut; // Cross-Game Dungeon Entrances: swapped temple doors reached
-        sMMComboCrossOut |= sMMComboCrossBossOut; // Cross-Game Boss Entrances: swapped boss doors reached
-    }
+    sMMComboCrossOut = Combo_MM_CrossOutAfterSearch();
     gMMComboOracleOotSoaring = 0;
     sMMComboCombinedQuery = false; // ComboShip (combined dungeon rewards): the input belongs to this query
 
     buf = out.dump();
     return buf.c_str();
+}
+
+// ComboShip: the check tracker's cross-game logic (combo/rando/CrossTrackerLogic.h). Its search on the live save takes
+// what OOT gives it as the oracle's pseudo-owned names (OOT's Song of Soaring, the temples and lairs entered from
+// Hyrule, Termina shut when only those open it) between Begin and End; End returns what it gives OOT (GetCrossOut
+// bits).
+void Combo_MM_TrackerBeginCross(const std::vector<std::string>& names) {
+    gMMComboOracleOotSoaring = 0;
+    sMMComboOracleAdultIn = false;
+    sMMComboXtIn = 0;
+    sMMComboXbIn = 0;
+    sMMComboOracleClosed = false;
+    for (const std::string& name : names) {
+        Combo_MM_TakePseudoName(name);
+    }
+    sMMComboCrossDoorOut = 0;
+    sMMComboCrossBossOut = 0;
+    sMMComboTrackerCross = true;
+    // Link standing in Termina is there however he came: the root (save warp, owls) stays open to him.
+    gComboMmRootClosed = (sMMComboOracleClosed && !Combo_MmIsForeground()) ? 1 : 0;
+}
+
+uint32_t Combo_MM_TrackerEndCross() {
+    const uint32_t out = Combo_MM_CrossOutAfterSearch();
+    gMMComboOracleOotSoaring = 0;
+    sMMComboOracleAdultIn = false;
+    sMMComboXtIn = 0;
+    sMMComboXbIn = 0;
+    sMMComboOracleClosed = false;
+    sMMComboCrossDoorOut = 0;
+    sMMComboCrossBossOut = 0;
+    sMMComboTrackerCross = false;
+    gComboMmRootClosed = 0;
+    return out;
+}
+
+// The loaded seed's swapped dungeon and boss doors, from the save (its layout keeps them per MM door).
+ComboRando::CrossDungeonPairs Combo_MM_SaveCrossDungeons() {
+    ComboRando::CrossDungeonPairs pairs;
+    const uint8_t* cross = gSaveContext.save.shipSaveInfo.rando.comboCrossDungeons;
+    for (int s = 0; s < Rando::DungeonEntrances::kSlots; s++) {
+        if (cross[s] != 0)
+            pairs.push_back(ComboRando::CrossDungeonPair{ cross[s] - 1, s });
+    }
+    return pairs;
+}
+ComboRando::CrossBossPairs Combo_MM_SaveCrossBosses() {
+    ComboRando::CrossBossPairs pairs;
+    const uint8_t* cross = gSaveContext.save.shipSaveInfo.rando.comboCrossBosses;
+    for (int s = 0; s < Rando::DungeonEntrances::kSlots; s++) {
+        if (cross[s] != 0)
+            pairs.push_back(ComboRando::CrossBossPair{ cross[s] - 1, s });
+    }
+    return pairs;
 }
 
 // ComboShip (teleport songs): CW_MM_OUT_* for the owned-set of the LAST GetReachableChecks call.
