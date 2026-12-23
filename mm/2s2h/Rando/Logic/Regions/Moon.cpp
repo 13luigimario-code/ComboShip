@@ -10,6 +10,11 @@ static RegisterShipInitFunc initFunc([]() {
     Regions[RR_MOON_DEKU_TRIAL] = RandoRegion{ .sceneId = SCENE_LAST_DEKU,
         .checks = {
             CHECK(RC_MOON_TRIAL_DEKU_PIECE_OF_HEART, CAN_BE_DEKU),
+            CHECK(RC_MOON_TRIAL_DEKU_GOSSIP_FAIRY_01, CAN_GET_GOSSIP_FAIRY && CAN_BE_DEKU),
+            CHECK(RC_MOON_TRIAL_DEKU_GOSSIP_FAIRY_02, CAN_GET_GOSSIP_FAIRY && CAN_BE_DEKU),
+            CHECK(RC_MOON_TRIAL_DEKU_GOSSIP_FAIRY_03, CAN_GET_GOSSIP_FAIRY && CAN_BE_DEKU),
+            CHECK(RC_MOON_TRIAL_DEKU_GOSSIP_FAIRY_04, CAN_GET_GOSSIP_FAIRY && CAN_BE_DEKU),
+            CHECK(RC_MOON_TRIAL_DEKU_GOSSIP_FAIRY_05, CAN_GET_GOSSIP_FAIRY && CAN_BE_DEKU),
         },
         .exits = { //     TO                                         FROM
             EXIT(ENTRANCE(THE_MOON, 0),                     ENTRANCE(MOON_DEKU_TRIAL, 0), true),
@@ -34,6 +39,11 @@ static RegisterShipInitFunc initFunc([]() {
             CHECK(RC_MOON_TRIAL_GORON_POT_10, CAN_BE_GORON && HAS_MAGIC),
             CHECK(RC_MOON_TRIAL_GORON_POT_11, CAN_BE_GORON && HAS_MAGIC),
             CHECK(RC_MOON_TRIAL_GORON_PIECE_OF_HEART, CAN_BE_GORON && HAS_MAGIC),
+            CHECK(RC_MOON_TRIAL_GORON_GOSSIP_FAIRY_01, CAN_GET_GOSSIP_FAIRY && CAN_BE_GORON && HAS_MAGIC),
+            CHECK(RC_MOON_TRIAL_GORON_GOSSIP_FAIRY_02, CAN_GET_GOSSIP_FAIRY && CAN_BE_GORON && HAS_MAGIC),
+            CHECK(RC_MOON_TRIAL_GORON_GOSSIP_FAIRY_03, CAN_GET_GOSSIP_FAIRY && CAN_BE_GORON && HAS_MAGIC),
+            CHECK(RC_MOON_TRIAL_GORON_GOSSIP_FAIRY_04, CAN_GET_GOSSIP_FAIRY && CAN_BE_GORON && HAS_MAGIC),
+            CHECK(RC_MOON_TRIAL_GORON_GOSSIP_FAIRY_05, CAN_GET_GOSSIP_FAIRY && CAN_BE_GORON && HAS_MAGIC),
         },
         .exits = { //     TO                                         FROM
             EXIT(ENTRANCE(THE_MOON, 0),                     ENTRANCE(MOON_GORON_TRIAL, 0), true),
@@ -63,6 +73,7 @@ static RegisterShipInitFunc initFunc([]() {
         .checks = {
             CHECK(RC_ENEMY_DROP_GARO_MASTER, CanKillEnemy(ACTOR_EN_JSO2)),
             CHECK(RC_MOON_TRIAL_LINK_GARO_MASTER_CHEST, HAS_ITEM(ITEM_HOOKSHOT)),
+            CHECK(RC_MOON_TRIAL_LINK_GOSSIP_FAIRY_01, CAN_GET_GOSSIP_FAIRY),
         },
         .connections = {
             CONNECTION(RR_MOON_LINK_TRIAL_ENTRANCE, CanKillEnemy(ACTOR_EN_DINOFOS)),
@@ -73,6 +84,9 @@ static RegisterShipInitFunc initFunc([]() {
         .checks = {
             CHECK(RC_MOON_TRIAL_LINK_IRON_KNUCKLE_CHEST, CanKillEnemy(ACTOR_EN_IK)),
             CHECK(RC_ENEMY_DROP_IRON_KNUCKLE, CanKillEnemy(ACTOR_EN_IK)),
+            CHECK(RC_MOON_TRIAL_LINK_GOSSIP_FAIRY_02, CAN_GET_GOSSIP_FAIRY),
+            CHECK(RC_MOON_TRIAL_LINK_GOSSIP_FAIRY_03, CAN_GET_GOSSIP_FAIRY && CanKillEnemy(ACTOR_EN_IK) && HAS_ITEM(ITEM_BOMBCHU) && HAS_ITEM(ITEM_BOW)),
+            CHECK(RC_MOON_TRIAL_LINK_GOSSIP_FAIRY_04, CAN_GET_GOSSIP_FAIRY && CanKillEnemy(ACTOR_EN_IK) && HAS_ITEM(ITEM_BOMBCHU) && HAS_ITEM(ITEM_BOW)),
         },
         .connections = {
             CONNECTION(RR_MOON_LINK_TRIAL_FINAL_ROOM, CanKillEnemy(ACTOR_EN_IK) && HAS_ITEM(ITEM_BOMBCHU) && HAS_ITEM(ITEM_BOW)),
@@ -82,6 +96,7 @@ static RegisterShipInitFunc initFunc([]() {
     Regions[RR_MOON_LINK_TRIAL_FINAL_ROOM] = RandoRegion{ .sceneId = SCENE_LAST_LINK,
         .checks = {
             CHECK(RC_MOON_TRIAL_LINK_PIECE_OF_HEART, true),
+            CHECK(RC_MOON_TRIAL_LINK_GOSSIP_FAIRY_05, CAN_GET_GOSSIP_FAIRY),
         },
         .exits = { //     TO                                         FROM
             EXIT(ENTRANCE(THE_MOON, 0),                              ONE_WAY_EXIT, HAS_ITEM(ITEM_BOMBCHU) && CAN_USE_MAGIC_ARROW(FIRE)), // Exit from Mask NPC
@@ -104,6 +119,11 @@ static RegisterShipInitFunc initFunc([]() {
     Regions[RR_MOON_ZORA_TRIAL] = RandoRegion{ .sceneId = SCENE_LAST_ZORA,
         .checks = {
             CHECK(RC_MOON_TRIAL_ZORA_PIECE_OF_HEART, true),
+            CHECK(RC_MOON_TRIAL_ZORA_GOSSIP_FAIRY_01, CAN_GET_GOSSIP_FAIRY && CAN_BE_ZORA),
+            CHECK(RC_MOON_TRIAL_ZORA_GOSSIP_FAIRY_02, CAN_GET_GOSSIP_FAIRY && CAN_BE_ZORA),
+            CHECK(RC_MOON_TRIAL_ZORA_GOSSIP_FAIRY_03, CAN_GET_GOSSIP_FAIRY && CAN_BE_ZORA),
+            CHECK(RC_MOON_TRIAL_ZORA_GOSSIP_FAIRY_04, CAN_GET_GOSSIP_FAIRY && CAN_BE_ZORA),
+            CHECK(RC_MOON_TRIAL_ZORA_GOSSIP_FAIRY_05, CAN_GET_GOSSIP_FAIRY && CAN_BE_ZORA),
         },
         .exits = { //     TO                                         FROM
             EXIT(ENTRANCE(THE_MOON, 0),                     ENTRANCE(MOON_ZORA_TRIAL, 0), true),

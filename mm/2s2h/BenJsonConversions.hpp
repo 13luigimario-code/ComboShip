@@ -112,7 +112,12 @@ inline void from_json(const json& j, RandoSaveInfo& rando) {
     j.at("randoInf").get_to(rando.randoInf);
 #endif
     j.at("randoEvents").get_to(rando.randoEvents);
+#ifdef COMBO_BUILD
+    // ComboShip (fairy shuffles): checks are appended too; a save from before has fewer, and the new ones start unset.
+    ComboGetArrayTolerant(j.at("randoSaveChecks"), rando.randoSaveChecks);
+#else
     j.at("randoSaveChecks").get_to(rando.randoSaveChecks);
+#endif
     j.at("finalSeed").get_to(rando.finalSeed);
 #ifdef COMBO_BUILD
     ComboGetArrayTolerant(j.at("randoSaveOptions"), rando.randoSaveOptions);
