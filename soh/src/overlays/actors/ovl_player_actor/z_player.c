@@ -26,6 +26,7 @@
 #include "soh/Enhancements/item-tables/ItemTableTypes.h"
 #include "soh/Enhancements/cosmetics/cosmeticsTypes.h"
 #include "soh/Enhancements/enhancementTypes.h"
+#include "soh/Enhancements/PersistentBunnyHood.h"
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 #include "soh/Enhancements/randomizer/randomizer_entrance.h"
@@ -15696,7 +15697,7 @@ void Player_UpdateCommon(Player* this, PlayState* play, Input* input) {
 
         this->actor.shape.face = this->unk_3A8[0] + ((play->gameplayFrames & 32) ? 0 : 3);
 
-        if (this->currentMask == PLAYER_MASK_BUNNY) {
+        if (Ship_PlayerDrawnMask(this) == PLAYER_MASK_BUNNY) { // SoH: or the always-on hood
             Player_UpdateBunnyEars(this);
         }
 
@@ -16208,13 +16209,15 @@ void Player_DrawGameplay(PlayState* play, Player* this, s32 lod, Gfx* cullDList,
     Combo_Player_DrawGoronFlameGhosts(play, cullDList); // ComboShip (transformation masks): MM func_80122D44
 #endif
 
-    if ((overrideLimbDraw == Player_OverrideLimbDrawGameplayDefault) && (this->currentMask != PLAYER_MASK_NONE)) {
+    // SoH: 2Ship's "Persistent Bunny Hood" draws the always-on hood when no mask is worn (PersistentBunnyHood.cpp).
+    const u8 drawnMask = Ship_PlayerDrawnMask(this);
+    if ((overrideLimbDraw == Player_OverrideLimbDrawGameplayDefault) && (drawnMask != PLAYER_MASK_NONE)) {
         // Fixes a bug in vanilla where ice traps are rendered extremely large while wearing a bunny hood
         if (CVarGetInteger(CVAR_GENERAL("FixIceTrapWithBunnyHood"), 1))
             Matrix_Push();
         Mtx* bunnyEarMtx = Graph_Alloc(play->state.gfxCtx, 2 * sizeof(Mtx));
 
-        if (this->currentMask == PLAYER_MASK_BUNNY) {
+        if (drawnMask == PLAYER_MASK_BUNNY) {
             Vec3s earRot;
 
             FrameInterpolation_RecordActorPosRotMatrix();
@@ -16241,16 +16244,16 @@ void Player_DrawGameplay(PlayState* play, Player* this, s32 lod, Gfx* cullDList,
         // ComboShip: the cosmetic editor's mask colors, a tint over the whole mask (ComboGearCosmetics.cpp). Around the
         // VB too, since adult Link's masks are drawn inside it (AgeDependentMasks.cpp).
         Color_RGB8 maskTint;
-        const s32 maskTinted = Combo_OotMaskTint(this->currentMask, &maskTint);
+        const s32 maskTinted = Combo_OotMaskTint(drawnMask, &maskTint);
         if (maskTinted) {
             gDPSetGrayscaleColor(POLY_OPA_DISP++, maskTint.r, maskTint.g, maskTint.b, 255);
             gSPGrayscale(POLY_OPA_DISP++, true);
         }
 #endif
         if (!GameInteractor_InvisibleLinkActive() &&
-            GameInteractor_Should(VB_DRAW_PLAYER_MASK, true, this->currentMask, play)) {
-            if (this->currentMask != PLAYER_MASK_BUNNY || !CVarGetInteger(CVAR_ENHANCEMENT("HideBunnyHood"), 0)) {
-                gSPDisplayList(POLY_OPA_DISP++, sMaskDlists[this->currentMask - 1]);
+            GameInteractor_Should(VB_DRAW_PLAYER_MASK, true, drawnMask, play)) {
+            if (drawnMask != PLAYER_MASK_BUNNY || !CVarGetInteger(CVAR_ENHANCEMENT("HideBunnyHood"), 0)) {
+                gSPDisplayList(POLY_OPA_DISP++, sMaskDlists[drawnMask - 1]);
             }
         }
 #ifdef COMBO_BUILD
