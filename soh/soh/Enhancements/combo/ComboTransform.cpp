@@ -187,14 +187,20 @@ bool IsTransformMask(s32 item) {
 
 // What a transformed Link can use: the ocarina, bottles and the transformation masks (MM's forms play their
 // instruments, use bottles and change form). Fierce Deity Link only bottles and his own mask, to take it off (MM's
-// Interface restrictions for him): his B is his sword (z_player.c).
+// Interface restrictions for him): his B is his sword (z_player.c). Every form can wear the Bunny Hood, as with
+// 2Ship's Persistent Bunny Hood in MM.
 bool FormAllowsItem(s32 item) {
     const bool bottle = (item >= ITEM_BOTTLE) && (item <= ITEM_POE);
     if (sForm == COMBO_FORM_FIERCE_DEITY) {
-        return bottle || (item == ITEM_COMBO_MASK_FIERCE_DEITY) || (item >= ITEM_NONE_FE);
+        return bottle || (item == ITEM_COMBO_MASK_FIERCE_DEITY) || (item == ITEM_MASK_BUNNY) || (item >= ITEM_NONE_FE);
     }
     return (item == ITEM_OCARINA_FAIRY) || (item == ITEM_OCARINA_TIME) || bottle || IsTransformMask(item) ||
-           (item >= ITEM_NONE_FE);
+           (item == ITEM_MASK_BUNNY) || (item >= ITEM_NONE_FE);
+}
+
+// A form wears the Bunny Hood at either age (the forms have none).
+bool TransformedLinkPresent() {
+    return (gPlayState != nullptr) && Combo_Transform_IsTransformed(GET_PLAYER(gPlayState));
 }
 
 // Where the Fierce Deity's Mask works this seed (RSK_COMBO_FIERCE_DEITY_WHERE): anywhere, or as in MM only in a boss's
@@ -312,7 +318,14 @@ void RegisterComboTransform() {
     // opens for adult Link while one of them is in it.
     COND_VB_SHOULD(VB_SLOT_MEETS_AGE_REQ, true, {
         const s32 slot = va_arg(args, s32);
-        if (!*should && (slot == SLOT_TRADE_CHILD) && IsTransformMask(gSaveContext.inventory.items[SLOT_TRADE_CHILD])) {
+        const s32 slotItem = gSaveContext.inventory.items[SLOT_TRADE_CHILD];
+        if (!*should && (slot == SLOT_TRADE_CHILD) &&
+            (IsTransformMask(slotItem) || ((slotItem == ITEM_MASK_BUNNY) && TransformedLinkPresent()))) {
+            *should = true;
+        }
+    });
+    COND_VB_SHOULD(VB_ITEM_MEETS_AGE_REQ, true, {
+        if (!*should && (va_arg(args, int) == ITEM_MASK_BUNNY) && TransformedLinkPresent()) {
             *should = true;
         }
     });

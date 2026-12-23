@@ -3,6 +3,9 @@
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh/ShipInit.hpp"
 #include "soh/ResourceManagerHelpers.h"
+#ifdef COMBO_BUILD
+#include "soh/Enhancements/combo/ComboTransform.h"
+#endif
 
 extern "C" {
 #include "z64.h"
@@ -10,6 +13,7 @@ extern "C" {
 #include "functions.h"
 #include "objects/object_link_boy/object_link_boy.h"
 extern SaveContext gSaveContext;
+extern PlayState* gPlayState;
 }
 
 static const char* sAdultMaskDLists[] = {
@@ -21,6 +25,11 @@ static void RegisterAgeDependentMasks() {
     COND_VB_SHOULD(VB_DRAW_PLAYER_MASK, CVarGetInteger(CVAR_SETTING("AltAssets"), 1), {
         if (!LINK_IS_ADULT)
             return;
+#ifdef COMBO_BUILD
+        // ComboShip (transformation masks): a form wears the same mask at either age (the child's).
+        if ((gPlayState != nullptr) && Combo_Transform_IsTransformed(GET_PLAYER(gPlayState)))
+            return;
+#endif
 
         PlayerMask currentMask = (PlayerMask)va_arg(args, int);
         PlayState* play = va_arg(args, PlayState*);
