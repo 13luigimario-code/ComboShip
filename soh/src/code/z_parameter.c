@@ -5161,8 +5161,9 @@ typedef enum {
 // Link "Shoot" (blank until he has magic, as MM's B is), Fierce Deity Link his sword's icon. OOT's own B labels
 // still come first, as MM's interface ones do. Rolling, Goron Link's B is "Pound", and nothing with the spikes out.
 static ComboBDisplay Combo_Interface_FormB(PlayState* play, Player* player, const char** tex) {
-    if ((play->interfaceCtx.unk_1FA) || !Combo_Transform_IsTransformed(player)) {
-        return COMBO_B_OOT;
+    if ((play->interfaceCtx.unk_1FA) || !Combo_Transform_IsTransformed(player) ||
+        (Combo_Transform_MinigameBItem() != 0)) {
+        return COMBO_B_OOT; // a minigame's item on B shows as for human Link, with its shots or chus left
     }
     switch (Combo_Transform_Form()) {
         case COMBO_FORM_GORON:
