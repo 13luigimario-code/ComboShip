@@ -1022,6 +1022,12 @@ void SohMenu::AddMenuEnhancements() {
     AddWidget(path, "Invisible Bunny Hood", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_ENHANCEMENT("HideBunnyHood"))
         .Options(CheckboxOptions().Tooltip("Turns Bunny Hood Invisible while still maintaining its effects."));
+    AddWidget(path, "Persistent Bunny Hood", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_ENHANCEMENT("PersistentBunnyHood"))
+        .Options(CheckboxOptions().Tooltip(
+            "Press L on the Bunny Hood in the pause menu to keep it on without a C button, and L again to take it "
+            "off (Z with the GameCube-style page buttons). Another mask Link puts on is shown instead, but the "
+            "hood's effect stays. From 2Ship."));
     AddWidget(path, "Mask Select in Inventory", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_ENHANCEMENT("MaskSelect"))
         .PreFunc([](WidgetInfo& info) {

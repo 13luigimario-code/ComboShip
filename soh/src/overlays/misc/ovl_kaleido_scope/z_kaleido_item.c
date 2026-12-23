@@ -3,6 +3,7 @@
 #include "textures/icon_item_static/icon_item_static.h"
 #include "soh/Enhancements/randomizer/ShuffleTradeItems.h"
 #include "soh/Enhancements/randomizer/RocsFeatherCycle.h"
+#include "soh/Enhancements/PersistentBunnyHood.h"
 #include "soh/Enhancements/randomizer/randomizerTypes.h"
 #include "soh/Enhancements/cosmetics/cosmeticsTypes.h"
 #include "soh/OTRGlobals.h"
@@ -358,6 +359,9 @@ void KaleidoScope_HandleItemCycles(PlayState* play) {
     // Handle Nayru's Love/Roc's Feather
     KaleidoScope_HandleItemCycleExtras(play, SLOT_NAYRUS_LOVE, Randomizer_GetSettingValue(RSK_ROCS_FEATHER),
                                        Enhancement_GetPrevNayrusItem(), Enhancement_GetNextNayrusItem(), true);
+
+    // 2Ship's "Persistent Bunny Hood": L on the Bunny Hood keeps it on (soh/Enhancements/PersistentBunnyHood.cpp).
+    Ship_PersistentBunnyHood_HandlePause(play);
 }
 
 void KaleidoScope_DrawItemCycles(PlayState* play) {

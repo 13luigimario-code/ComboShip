@@ -4447,3 +4447,22 @@ now does that while it's in the background too, where it used to assume every OO
 The search is redone whenever either save changes. MM's tracker refreshes every 20 frames, so it reuses the last
 trade until a save changes, and OOT keeps its own results for MM's questions per save state. OOT's tracker polls MM's
 save twice a second.
+
+## SoH: Persistent Bunny Hood, from 2Ship (2026-12-23)
+
+There's a new SoH enhancement, Enhancements > Masks > "Persistent Bunny Hood" (`soh/soh/Enhancements/PersistentBunnyHood.cpp`),
+ported from 2Ship's option of the same name:
+
+- **Toggling.** In the pause menu, press L on the Bunny Hood (child trade slot) to keep it on without a C button, and
+  L again to take it off. With the GameCube-style page buttons, L is "page left", so Z toggles instead.
+  - 2Ship uses A, but in SoH A on that slot already starts mask cycling.
+  - A Bunny Hood worn from a button comes off when the always-on hood is turned on.
+- **When it applies.** The always-on hood applies while it's owned (the rando trade flag, or in vanilla the hood in the
+  slot or Mask Select open) and wearable (child, or "Masks Equippable as Adult").
+  - It gives the Bunny Hood Effect (speed / jump) and counts toward the hood's play-time stat.
+  - It's drawn on Link's head, ears included, unless he wears another mask. Unlike 2Ship, which draws both, SoH shows
+    only the worn mask; the hood's effect stays.
+  - NPCs react only to a mask Link actually wears.
+- **Saving.** The state is saved per file (`persistentBunnyHood`).
+- **What differs from 2Ship.** Using the Bunny Hood from a C button still wears it as usual. 2Ship toggles the
+  always-on hood from the C button too.
