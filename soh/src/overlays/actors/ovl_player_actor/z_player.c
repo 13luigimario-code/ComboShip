@@ -14467,7 +14467,8 @@ void Player_ComboRebuildModel(Player* this, PlayState* play) {
     // The equipped boots again (Zora Link's dive is the Iron Boots' state without them).
     this->currentBoots = BOOTS_EQUIP_TO_PLAYER(CUR_EQUIP_VALUE(EQUIP_TYPE_BOOTS));
     Player_SetBootData(play, this); // the form's movement values, or the age's again
-    if (transformed) {
+    // The Bunny Hood stays on through a change (every form can wear it); any other mask comes off.
+    if (transformed && (this->currentMask != PLAYER_MASK_BUNNY)) {
         this->currentMask = PLAYER_MASK_NONE;
     }
     // No form carries human Link's shield (MM), the guards are their own: back again as human Link.

@@ -9,6 +9,9 @@
 #include "soh/Enhancements/PersistentBunnyHood.h"
 #include "soh/Enhancements/AdultMasks.h"
 #include "soh/OTRGlobals.h"
+#ifdef COMBO_BUILD
+#include "soh/Enhancements/combo/ComboTransform.h"
+#endif
 
 extern "C" {
 #include "z64.h"
@@ -30,6 +33,12 @@ bool OwnsBunnyHood() {
 }
 
 bool CanWearMasks() {
+#ifdef COMBO_BUILD
+    // ComboShip (transformation masks): every form wears the hood, at either age.
+    if ((gPlayState != nullptr) && Combo_Transform_IsTransformed(GET_PLAYER(gPlayState))) {
+        return true;
+    }
+#endif
     return LINK_IS_CHILD || Ship_MasksEquippableAsAdult();
 }
 

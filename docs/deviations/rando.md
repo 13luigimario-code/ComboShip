@@ -4506,3 +4506,17 @@ Three new MM rando options (off by default), after Ship of Harkinian's settings 
 
 MM's save has no "no bag" tier (a new file holds 10 sticks, 20 nuts and a 99-rupee wallet), so each bag and the
 wallet are RandoInf flags. The capacities stay MM's.
+
+## Transformation masks: the forms wear the Bunny Hood (2026-12-23)
+
+Deku, Goron, Zora and Fierce Deity Link can wear the Bunny Hood in OoT, as 2Ship's Persistent Bunny Hood lets them in
+MM:
+
+- **From a C button.** A form can put it on from a C button, at either age. While Link is transformed, the child trade
+  slot and the hood ignore their child-only requirement.
+- **Through a form change.** A Bunny Hood already on stays on when Link changes form; any other mask still comes off.
+- **Persistent Bunny Hood.** With that setting on, the always-on hood works in every form too.
+- **Effect.** The hood gives the form its effect (the Bunny Hood Effect setting), applied to the form's own MM run
+  speed.
+- **Drawing.** The hood sits on the form's head, at the place of child Link's head, as in 2Ship. It uses the child's
+  model at either age, because the forms are the same at both. Goron Link's rolling ball shows no hood.
