@@ -5526,6 +5526,11 @@ s32 func_808382DC(Player* this, PlayState* play) {
 
             if ((this->unk_A87 != 0) || (this->invincibilityTimer > 0) || (this->stateFlags1 & PLAYER_STATE1_DAMAGED) ||
                 (this->csAction != 0) || (this->meleeWeaponQuads[0].base.atFlags & AT_HIT) ||
+#ifdef COMBO_BUILD
+                // ComboShip (transformation masks): nor when his cylinder's own attack landed (MM: Deku Link's spin
+                // and launch, Goron Link's roll, spikes and pound); only those put AT on it, each frame.
+                (this->cylinder.base.atFlags & AT_HIT) ||
+#endif
                 (this->meleeWeaponQuads[1].base.atFlags & AT_HIT)) {
                 return 0;
             }
@@ -15975,6 +15980,11 @@ void Player_UpdateCommon(Player* this, PlayState* play, Input* input) {
             }
 
             if (!(this->stateFlags1 & (PLAYER_STATE1_DEAD | PLAYER_STATE1_DAMAGED)) &&
+#ifdef COMBO_BUILD
+                // ComboShip (transformation masks): coming down in Goron Link's pound nothing hits him, nor does he
+                // hit anything until he lands (MM: no AT or AC for Player_Action_96 with actionVar1 1).
+                !((this->actionFunc == Combo_Player_Action_GoronRoll) && (this->av1.actionVar1 == 1)) &&
+#endif
                 (this->invincibilityTimer <= 0)) {
                 CollisionCheck_SetAC(play, &play->colChkCtx, &this->cylinder.base);
 
@@ -15982,10 +15992,11 @@ void Player_UpdateCommon(Player* this, PlayState* play, Input* input) {
                     CollisionCheck_SetAT(play, &play->colChkCtx, &this->cylinder.base);
                 }
 #ifdef COMBO_BUILD
-                // ComboShip (transformation masks): Deku Link's spin and launch hit with his cylinder (MM registers
-                // any player cylinder with AT on).
+                // ComboShip (transformation masks): Deku Link's spin and launch, and Goron Link's roll, spikes and
+                // pound, hit with his cylinder (MM registers any player cylinder with AT on).
                 else if (sComboDekuSpinCylinder && ((this->actionFunc == Combo_Player_Action_DekuSpin) ||
-                                                    (this->actionFunc == Combo_Player_Action_DekuFly))) {
+                                                    (this->actionFunc == Combo_Player_Action_DekuFly) ||
+                                                    (this->actionFunc == Combo_Player_Action_GoronRoll))) {
                     CollisionCheck_SetAT(play, &play->colChkCtx, &this->cylinder.base);
                 }
 #endif

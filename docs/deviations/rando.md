@@ -4400,3 +4400,12 @@ child Link climb, Goron and Zora Link their own, and Fierce Deity Link MM's adul
 MM's measurements for where Link sits on the ladder between steps. Those measurements go with MM's animations, but the
 climb itself had stayed OOT's for Link's age. Each step put him off by the difference, until he came off the ladder
 and fell. That happened to Goron and Zora Link at either age, Deku Link as an adult, and Fierce Deity Link as a child.
+
+## Transformation masks in Ocarina of Time: Goron Link's roll hits (2026-12-23)
+
+Goron Link's roll, spikes and pound now hit what they run into. They hit with his cylinder, as MM's do, but OOT only
+registered that cylinder's attack for Deku Link's spin and launch. Until now the ball hit nothing, and enemies it ran
+into hurt him instead. As in MM:
+
+- A hit with his cylinder's attack spares him the enemy's touch that frame. This covers Deku Link's spin and launch too.
+- Coming down in the pound, nothing hits him and he hits nothing until he lands.
