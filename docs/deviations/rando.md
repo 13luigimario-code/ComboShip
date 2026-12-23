@@ -4392,3 +4392,11 @@ Fishing Pond's rod) give it to a transformed Link too. B uses that item as it do
 B. Goron and Zora Link don't punch, and Fierce Deity Link doesn't draw his sword. The button shows the item's icon, with
 the shots or chus left, instead of the form's label. Deku Link still blows his bubble in the Shooting Gallery: each
 bubble is one of the gallery's shots and takes no magic.
+
+## Transformation masks in Ocarina of Time: the forms on ladders (2026-12-23)
+
+Each form now climbs ladders and vine walls with MM's animations for it (MM `sPlayerAgeProperties`). Deku Link uses MM's
+child Link climb, Goron and Zora Link their own, and Fierce Deity Link MM's adult Link climb. The forms already used
+MM's measurements for where Link sits on the ladder between steps. Those measurements go with MM's animations, but the
+climb itself had stayed OOT's for Link's age. Each step put him off by the difference, until he came off the ladder
+and fell. That happened to Goron and Zora Link at either age, Deku Link as an adult, and Fierce Deity Link as a child.

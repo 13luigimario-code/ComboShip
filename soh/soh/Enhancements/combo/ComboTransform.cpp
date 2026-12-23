@@ -532,6 +532,69 @@ extern "C" PlayerAgeProperties* Combo_Transform_AgeProperties(Player* player, Pl
         { "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_link_demo_Tbox_open" },
     };
     sFormProperties.unk_98 = (LinkAnimationHeader*)kChestAnims[sForm].s;
+    // The form's own climbing animations (MM sPlayerAgeProperties unk_AC..unk_D4). The vectors above place Link on the
+    // ladder between steps for these animations: with the age's own (OOT's child or adult Link's) instead, each step
+    // left him off by the difference, until he was off the ladder and fell. Deku Link climbs as MM's child Link,
+    // Goron and Zora Link with their own, Fierce Deity Link as MM's adult Link.
+#define COMBO_KEEP_ANIM(name) "__OTR__@mm:objects/gameplay_keep/gPlayerAnim_" name
+    struct ClimbAnims {
+        AnimPath startA, startB, up[4], side[2], endA[2], endB[2];
+    };
+    static const ClimbAnims kClimbAnims[COMBO_FORM_MAX] = {
+        {},
+        // Deku
+        { { COMBO_KEEP_ANIM("clink_normal_climb_startA") },
+          { COMBO_KEEP_ANIM("clink_normal_climb_startB") },
+          { { COMBO_KEEP_ANIM("clink_normal_climb_upL") },
+            { COMBO_KEEP_ANIM("clink_normal_climb_upR") },
+            { COMBO_KEEP_ANIM("link_normal_Fclimb_upL") },
+            { COMBO_KEEP_ANIM("link_normal_Fclimb_upR") } },
+          { { COMBO_KEEP_ANIM("link_normal_Fclimb_sideL") }, { COMBO_KEEP_ANIM("link_normal_Fclimb_sideR") } },
+          { { COMBO_KEEP_ANIM("clink_normal_climb_endAL") }, { COMBO_KEEP_ANIM("clink_normal_climb_endAR") } },
+          { { COMBO_KEEP_ANIM("clink_normal_climb_endBR") }, { COMBO_KEEP_ANIM("clink_normal_climb_endBL") } } },
+        // Goron (MM: his own climb both ways up a ladder and a vine wall)
+        { { COMBO_KEEP_ANIM("pg_climb_startA") },
+          { COMBO_KEEP_ANIM("pg_climb_startB") },
+          { { COMBO_KEEP_ANIM("pg_climb_upL") },
+            { COMBO_KEEP_ANIM("pg_climb_upR") },
+            { COMBO_KEEP_ANIM("pg_climb_upL") },
+            { COMBO_KEEP_ANIM("pg_climb_upR") } },
+          { { COMBO_KEEP_ANIM("link_normal_Fclimb_sideL") }, { COMBO_KEEP_ANIM("link_normal_Fclimb_sideR") } },
+          { { COMBO_KEEP_ANIM("pg_climb_endAL") }, { COMBO_KEEP_ANIM("pg_climb_endAR") } },
+          { { COMBO_KEEP_ANIM("pg_climb_endBR") }, { COMBO_KEEP_ANIM("pg_climb_endBL") } } },
+        // Zora
+        { { COMBO_KEEP_ANIM("pz_climb_startA") },
+          { COMBO_KEEP_ANIM("pz_climb_startB") },
+          { { COMBO_KEEP_ANIM("pz_climb_upL") },
+            { COMBO_KEEP_ANIM("pz_climb_upR") },
+            { COMBO_KEEP_ANIM("link_normal_Fclimb_upL") },
+            { COMBO_KEEP_ANIM("link_normal_Fclimb_upR") } },
+          { { COMBO_KEEP_ANIM("link_normal_Fclimb_sideL") }, { COMBO_KEEP_ANIM("link_normal_Fclimb_sideR") } },
+          { { COMBO_KEEP_ANIM("pz_climb_endAL") }, { COMBO_KEEP_ANIM("pz_climb_endAR") } },
+          { { COMBO_KEEP_ANIM("pz_climb_endBR") }, { COMBO_KEEP_ANIM("pz_climb_endBL") } } },
+        // Fierce Deity
+        { { COMBO_KEEP_ANIM("link_normal_climb_startA") },
+          { COMBO_KEEP_ANIM("link_normal_climb_startB") },
+          { { COMBO_KEEP_ANIM("link_normal_climb_upL") },
+            { COMBO_KEEP_ANIM("link_normal_climb_upR") },
+            { COMBO_KEEP_ANIM("link_normal_Fclimb_upL") },
+            { COMBO_KEEP_ANIM("link_normal_Fclimb_upR") } },
+          { { COMBO_KEEP_ANIM("link_normal_Fclimb_sideL") }, { COMBO_KEEP_ANIM("link_normal_Fclimb_sideR") } },
+          { { COMBO_KEEP_ANIM("link_normal_climb_endAL") }, { COMBO_KEEP_ANIM("link_normal_climb_endAR") } },
+          { { COMBO_KEEP_ANIM("link_normal_climb_endBR") }, { COMBO_KEEP_ANIM("link_normal_climb_endBL") } } },
+    };
+#undef COMBO_KEEP_ANIM
+    const ClimbAnims& climb = kClimbAnims[sForm];
+    sFormProperties.unk_A4 = (LinkAnimationHeader*)climb.startA.s;
+    sFormProperties.unk_A8 = (LinkAnimationHeader*)climb.startB.s;
+    for (int i = 0; i < 4; i++) {
+        sFormProperties.unk_AC[i] = (LinkAnimationHeader*)climb.up[i].s;
+    }
+    for (int i = 0; i < 2; i++) {
+        sFormProperties.unk_BC[i] = (LinkAnimationHeader*)climb.side[i].s;
+        sFormProperties.unk_C4[i] = (LinkAnimationHeader*)climb.endA[i].s;
+        sFormProperties.unk_CC[i] = (LinkAnimationHeader*)climb.endB[i].s;
+    }
     return &sFormProperties;
 }
 
