@@ -4376,3 +4376,12 @@ the Goron ground pound, which checks B, wouldn't come out.
 OOT turns B off in the water (swimming, and deep underwater), where its sword can't be used. Zora Link's B still works
 there (MM: "Dive" while swimming, his punch on the bottom), so for him B stays on and isn't dimmed. The C buttons
 follow OOT's rules as before.
+
+## Transformation masks in Ocarina of Time: Goron Link's roll hits (2026-12-23)
+
+Goron Link's roll, spikes and pound now hit what they run into. They hit with his cylinder, as MM's do, but OOT only
+registered that cylinder's attack for Deku Link's spin and launch. Until now the ball hit nothing, and enemies it ran
+into hurt him instead. As in MM:
+
+- A hit with his cylinder's attack spares him the enemy's touch that frame. This covers Deku Link's spin and launch too.
+- Coming down in the pound, nothing hits him and he hits nothing until he lands.
