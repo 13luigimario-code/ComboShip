@@ -2721,6 +2721,27 @@ s32 Player_GetItemOnButton(PlayState* play, s32 index) {
  *    - Use an item on the B button or any C button if the corresponding button is pressed
  *    - Keep track of the current item button being held down
  */
+#ifdef COMBO_BUILD
+// ComboShip (transformation masks): a form's B (Goron and Zora Link's punch, Deku Link's bubble, Fierce Deity Link's
+// sword) does nothing while B is off (MM Inventory_GetBtnBItem: ITEM_NONE then): in the shops and houses that don't
+// allow it, on a ladder, crawling.
+static s32 Combo_Player_FormBOn(void) {
+    return gSaveContext.buttonStatus[0] != BTN_DISABLED;
+}
+
+// ComboShip (transformation masks): in the minigames that put their own item on B, a form uses it as human Link does
+// (Deku Link still blows his bubble for the Shooting Gallery's bow or slingshot, counted as its shots). The form's own
+// B (punch, sword) stays out of the way.
+static s32 Combo_Player_FormOwnB(Player* this) {
+    s32 item = Combo_Transform_MinigameBItem();
+
+    if (Combo_IsDeku(this)) {
+        return (item != ITEM_BOMBCHU) && (item != ITEM_FISHING_POLE);
+    }
+    return item == 0;
+}
+#endif
+
 void Player_ProcessItemButtons(Player* this, PlayState* play) {
     s32 maskItemAction;
     s32 item;
@@ -2754,8 +2775,9 @@ void Player_ProcessItemButtons(Player* this, PlayState* play) {
             // ComboShip (transformation masks): Deku Link's bubble is on B though B shows his sword; so is Fierce
             // Deity Link's sword (the Biggoron's Sword item action), whichever sword B shows. Otherwise it's put
             // away as soon as it's out, and he takes it out again, over and over.
-            hasOnDpad |= Combo_IsDeku(this) && (this->itemAction == PLAYER_IA_SLINGSHOT);
-            hasOnDpad |= Combo_IsFierceDeity(this) && (this->itemAction == PLAYER_IA_SWORD_BIGGORON);
+            hasOnDpad |= Combo_IsDeku(this) && (this->itemAction == PLAYER_IA_SLINGSHOT) && Combo_Player_FormBOn();
+            hasOnDpad |=
+                Combo_IsFierceDeity(this) && (this->itemAction == PLAYER_IA_SWORD_BIGGORON) && Combo_Player_FormBOn();
 #endif
             if (!Player_ItemIsInUse(this, B_BTN_ITEM) && !Player_ItemIsInUse(this, C_BTN_ITEM(0)) &&
                 !Player_ItemIsInUse(this, C_BTN_ITEM(1)) && !Player_ItemIsInUse(this, C_BTN_ITEM(2)) && !hasOnDpad) {
@@ -2777,7 +2799,7 @@ void Player_ProcessItemButtons(Player* this, PlayState* play) {
 #ifdef COMBO_BUILD
         // ComboShip (transformation masks): Goron and Zora Link's B punches, with nothing in hand (MM: the B button's
         // use with no item, which Player_ActionHandler_7 takes as their punch); never the sword.
-        if ((Combo_IsGoron(this) || Combo_IsZora(this)) &&
+        if ((Combo_IsGoron(this) || Combo_IsZora(this)) && Combo_Player_FormBOn() && Combo_Player_FormOwnB(this) &&
             ((i == 0) || CHECK_BTN_ALL(sControlInput->cur.button, BTN_B))) {
             if (i == 0) {
                 this->heldItemButton = 0;
@@ -2792,14 +2814,14 @@ void Player_ProcessItemButtons(Player* this, PlayState* play) {
 #ifdef COMBO_BUILD
         // ComboShip (transformation masks): Deku Link's B blows bubbles (MM: B is his Deku Nut item action, which is
         // the bow's flow with a bubble); OOT's Slingshot item action carries it.
-        if ((i == 0) && Combo_IsDeku(this)) {
+        if ((i == 0) && Combo_IsDeku(this) && Combo_Player_FormBOn() && Combo_Player_FormOwnB(this)) {
             item = ITEM_SLINGSHOT;
         }
         // ComboShip (transformation masks): Fierce Deity Link's B is his sword, two-handed (MM
         // PLAYER_IA_SWORD_TWO_HANDED: OOT's Biggoron's Sword item action carries it, his own blade drawn), whatever B
         // holds; with nothing pressed and it put away he takes it out again (MM Player_ProcessItemButtons), so he
         // always holds it, out of water.
-        if (Combo_IsFierceDeity(this) &&
+        if (Combo_IsFierceDeity(this) && Combo_Player_FormBOn() && Combo_Player_FormOwnB(this) &&
             ((i == 0) || ((i == ARRAY_COUNT(sItemButtons)) && (this->heldItemAction != PLAYER_IA_SWORD_BIGGORON) &&
                           !(this->stateFlags1 & PLAYER_STATE1_IN_WATER)))) {
             i = 0;
@@ -2816,10 +2838,10 @@ void Player_ProcessItemButtons(Player* this, PlayState* play) {
 
             item = Player_GetItemOnButton(play, i);
 #ifdef COMBO_BUILD
-            if ((i == 0) && Combo_IsDeku(this)) {
+            if ((i == 0) && Combo_IsDeku(this) && Combo_Player_FormBOn() && Combo_Player_FormOwnB(this)) {
                 item = ITEM_SLINGSHOT; // B held: still blowing
             }
-            if ((i == 0) && Combo_IsFierceDeity(this)) {
+            if ((i == 0) && Combo_IsFierceDeity(this) && Combo_Player_FormBOn() && Combo_Player_FormOwnB(this)) {
                 item = ITEM_SWORD_BGS; // B held: his sword
             }
 #endif
@@ -2907,6 +2929,9 @@ s32 func_80834380(PlayState* play, Player* this, s32* itemPtr, s32* typePtr) {
     if (Combo_IsDeku(this)) {
         *itemPtr = ITEM_SLINGSHOT;
         *typePtr = ARROW_COMBO_DEKU_BUBBLE;
+        if (play->shootingGalleryStatus != 0) {
+            return play->shootingGalleryStatus; // the Shooting Gallery's shots, as the bow's or slingshot's
+        }
         return (gSaveContext.isMagicAcquired && (gSaveContext.magic >= COMBO_DEKU_BUBBLE_MAGIC)) ? 1 : 0;
     }
 #endif
@@ -2974,7 +2999,8 @@ s32 func_8083442C(Player* this, PlayState* play) {
                         this->actor.world.pos.y, this->actor.world.pos.z, 0, this->actor.shape.rot.y, 0, arrowType);
 #ifdef COMBO_BUILD
                     // MM: each bubble takes 2 magic as it starts (the bubble gives the meter back to idle).
-                    if ((this->heldActor != NULL) && (arrowType == ARROW_COMBO_DEKU_BUBBLE)) {
+                    if ((this->heldActor != NULL) && (arrowType == ARROW_COMBO_DEKU_BUBBLE) &&
+                        (play->shootingGalleryStatus == 0)) {
                         Magic_RequestChange(play, COMBO_DEKU_BUBBLE_MAGIC, MAGIC_CONSUME_NOW);
                     }
 #endif
@@ -3297,7 +3323,8 @@ s32 func_808350A4(PlayState* play, Player* this) {
             func_80834380(play, this, &item, &arrowType);
 
 #ifdef COMBO_BUILD
-            s32 comboBubble = (arrowType == ARROW_COMBO_DEKU_BUBBLE); // its magic was taken when it started
+            // its magic was taken when it started; in the Shooting Gallery it's one of the gallery's shots instead
+            s32 comboBubble = (arrowType == ARROW_COMBO_DEKU_BUBBLE) && (play->shootingGalleryStatus == 0);
 #else
             s32 comboBubble = false;
 #endif
@@ -7043,7 +7070,7 @@ s32 func_8083BB20(Player* this) {
     // used when it ends (Player_UpperAction_ChangeHeldItem), which put something away (a sword when transforming, a
     // bottle) would turn into a punch.
     s32 comboFist =
-        (Player_GetMeleeWeaponHeld(this) == 0) &&
+        (Player_GetMeleeWeaponHeld(this) == 0) && (Combo_Transform_MinigameBItem() == 0) &&
         (Combo_IsGoron(this) || (Combo_IsZora(this) && !(this->stateFlags1 & PLAYER_STATE1_BOOMERANG_THROWN)));
 
     if (comboFist && !CHECK_BTN_ALL(sControlInput->press.button, BTN_B)) {

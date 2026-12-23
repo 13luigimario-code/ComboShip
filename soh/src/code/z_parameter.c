@@ -1125,6 +1125,18 @@ void func_80083108(PlayState* play) {
                                 Interface_LoadItemIcon1(play, 0);
                             }
                         }
+#ifdef COMBO_BUILD
+                        // ComboShip (transformation masks): with no sword, OOT leaves its empty B on here (it does
+                        // nothing anyway), but a form's B does something, so it goes off as it would with a sword,
+                        // and dims (MM's B is off in these scenes for every form). BTN_DISABLED is ITEM_NONE, so a
+                        // later temp-B restore can only put back the empty B.
+                        else if ((gSaveContext.equips.buttonItems[0] == ITEM_NONE) &&
+                                 (gSaveContext.buttonStatus[0] != BTN_DISABLED) &&
+                                 Combo_Transform_IsTransformed(player)) {
+                            gSaveContext.buttonStatus[0] = BTN_DISABLED;
+                            sp28 = 1;
+                        }
+#endif
                     } else {
                         if (gSaveContext.buttonStatus[0] == BTN_ENABLED) {
                             sp28 = 1;
@@ -5149,8 +5161,9 @@ typedef enum {
 // Link "Shoot" (blank until he has magic, as MM's B is), Fierce Deity Link his sword's icon. OOT's own B labels
 // still come first, as MM's interface ones do. Rolling, Goron Link's B is "Pound", and nothing with the spikes out.
 static ComboBDisplay Combo_Interface_FormB(PlayState* play, Player* player, const char** tex) {
-    if ((play->interfaceCtx.unk_1FA) || !Combo_Transform_IsTransformed(player)) {
-        return COMBO_B_OOT;
+    if ((play->interfaceCtx.unk_1FA) || !Combo_Transform_IsTransformed(player) ||
+        (Combo_Transform_MinigameBItem() != 0)) {
+        return COMBO_B_OOT; // a minigame's item on B shows as for human Link, with its shots or chus left
     }
     switch (Combo_Transform_Form()) {
         case COMBO_FORM_GORON:

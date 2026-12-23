@@ -89,6 +89,9 @@ void* Combo_Transform_InstrumentDL(int index);
 int Combo_Transform_Form(void);
 // The actor is OOT's Link (not Dark Link, which shares the player code) and he is transformed.
 int Combo_Transform_IsTransformed(struct Player* player);
+// B holds a minigame's own item (the Shooting Gallery's bow or slingshot, Bombchu Bowling's chus, the Fishing Pond's
+// rod), which a form uses as human Link does instead of his own B (returns that item, or 0).
+int Combo_Transform_MinigameBItem(void);
 // Player_Init / Player_InitCommon: the skeleton and body measurements for Link's form (the age's own for human Link
 // and any other player-like actor).
 void* Combo_Transform_Skeleton(struct Player* player, void* ageSkeleton);
