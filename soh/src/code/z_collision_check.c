@@ -103,10 +103,10 @@ static u8 Combo_FormSlashUnit(DamageTable* tbl) {
 // x4); a sword's is 1 times the sword's entry. Here, per enemy with an MM counterpart, MM's damage over the Kokiri
 // Sword's there: that many of OOT's Kokiri Sword slashes, with the slash's effect (less than one slash: none).
 // STUN: MM's entry is 0 with a reaction (Chuchus, a Gerudo pirate's guard): no damage, the reaction of his OOT stand-in
-// (the Megaton Hammer's swing for his punch and spikes, its jump attack for his pound). Elsewhere the rolls and pound
-// take MM's usual values (plain roll 0, a bump; spiked roll 1 slash; pound 4 slashes: MM's x1 entries, which nearly
-// every MM enemy has for them), where the enemy has a slash unit (else their OOT stand-ins: the Master Sword's slash,
-// the Megaton Hammer's jump attack); his punch keeps its stand-in, the hammer's swing.
+// (the Megaton Hammer's swing for his punch and spikes, its jump attack for his pound). Elsewhere his attacks take MM's
+// usual values (punch 2 slashes; plain roll 0, a bump; spiked roll 1 slash; pound 4 slashes: MM's x1 entries, which
+// nearly every MM enemy has for them), where the enemy has a slash unit (else their OOT stand-ins: the hammer's swing
+// for his punch, the Master Sword's slash for the spikes, the hammer's jump attack for the pound).
 #define GSTUN -1
 static s32 Combo_GoronAttackDamage(Collider* collider, ColliderInfo* info, DamageTable* tbl, f32* damage) {
     static const struct {
@@ -204,10 +204,13 @@ static s32 Combo_GoronAttackDamage(Collider* collider, ColliderInfo* info, Damag
         collider->actor->colChkInfo.damageEffect = 0;
         return true;
     }
-    if ((attack == COMBO_GORON_ATTACK_SPIKES) || (attack == COMBO_GORON_ATTACK_POUND)) {
+    {
+        // MM's usual damage in Kokiri Sword hits: punch, (roll above), spikes, pound.
+        static const s8 sUsual[] = { 2, 0, 1, 4 };
+
         slash = Combo_FormSlashUnit(tbl);
         if ((slash & 0xF) != 0) {
-            *damage = ((attack == COMBO_GORON_ATTACK_POUND) ? 4 : 1) * (slash & 0xF);
+            *damage = sUsual[attack - COMBO_GORON_ATTACK_PUNCH] * (slash & 0xF);
             collider->actor->colChkInfo.damageEffect = (slash >> 4) & 0xF;
             return true;
         }
