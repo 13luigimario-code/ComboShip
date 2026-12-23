@@ -3336,6 +3336,10 @@ extern "C" int gComboStartingGameMM = 0;
 extern "C" COMBO_EXPORT void SOH_SetComboStartingGame(int mmStart) {
     gComboStartingGameMM = mmStart ? 1 : 0;
 }
+// The loaded seed starts in Termina (MM's check tracker, combo/rando/CrossTrackerLogic.h).
+extern "C" COMBO_EXPORT int Combo_SOH_StartingGameMM(void) {
+    return gComboStartingGameMM;
+}
 // Menu-authored CVar (0 = OOT, 1 = MM, 2 = Random), read here because the launcher has no CVar access.
 extern "C" COMBO_EXPORT int SOH_ReadComboStartingGameCVar(void) {
     return CVarGetInteger("gCombo.Rando.StartingGame", 0);
@@ -5987,22 +5991,25 @@ extern "C" COMBO_EXPORT void Combo_SOH_Rando_SetOwnedItems(const char* itemNames
 static bool sComboPortalOpen = false;
 #endif
 
-extern "C" COMBO_EXPORT const char* Combo_SOH_Rando_GetReachableChecks(void) {
-    static std::string buf;
-    auto ctx = OTRGlobals::Instance->gRandoContext;
-    auto reachable = ReachabilitySearch(ctx->allLocations);
 #ifdef COMBO_BUILD
+// ComboShip: right after a reachability search (the oracle's, or the check tracker's on the live save), what it gives
+// the other game: the GetCrossOut bits, and whether the OOT->MM portal (Happy Mask Shop) region was reached.
+uint32_t Combo_OoT_CrossOutAfterSearch(bool* portalOpen) {
+    auto ctx = OTRGlobals::Instance->gRandoContext;
     // RR_MARKET_MASK_SHOP holds no real checks, so the cross-fill gates MM on REGION access. Any age:
     // the requirement lives in the entrance condition, so this survives entrance shuffle moving it.
     Region* portal = RegionTable(RR_MARKET_MASK_SHOP);
-    sComboPortalOpen = portal->Child() || portal->Adult();
+    if (portalOpen != nullptr) {
+        *portalOpen = portal->Child() || portal->Adult();
+    }
+    uint32_t out = 0;
     // ComboShip (teleport songs): can this owned-set play Song of Soaring? Item-only.
     {
         auto logic = ctx->GetLogic();
         const bool canSoar = logic->HasItem(RG_SONG_OF_SOARING) && logic->HasItem(RG_FAIRY_OCARINA) &&
                              logic->HasItem(RG_OCARINA_C_DOWN_BUTTON) && logic->HasItem(RG_OCARINA_C_LEFT_BUTTON) &&
                              logic->HasItem(RG_OCARINA_C_UP_BUTTON);
-        sComboCrossOut = canSoar ? ComboRando::CW_OOT_OUT_CAN_SOAR : 0u;
+        out = canSoar ? ComboRando::CW_OOT_OUT_CAN_SOAR : 0u;
         // ComboShip (Cross-Games Age): ... as adult Link, who then lands in Termina as adult. Soaring works at
         // either age in OOT; adult Link is reachable once any region is reached as adult (the spawn, or beyond the
         // Door of Time after time travel).
@@ -6010,12 +6017,22 @@ extern "C" COMBO_EXPORT const char* Combo_SOH_Rando_GetReachableChecks(void) {
                                     RegionTable(RR_ADULT_SPAWN)->Adult() ||
                                     RegionTable(RR_TOT_BEYOND_DOOR_OF_TIME)->Adult();
         if (canSoar && adultReachable) {
-            sComboCrossOut |= ComboRando::CW_OOT_OUT_ADULT_SOAR;
+            out |= ComboRando::CW_OOT_OUT_ADULT_SOAR;
         }
     }
     // ComboShip (Cross-Game Dungeon Entrances): the swapped dungeon doors Link reached, per age.
-    sComboCrossOut |= Combo_OoT_CrossDoorsReached();
-    sComboCrossOut |= Combo_OoT_CrossBossDoorsReached(); // ... and swapped boss doors
+    out |= Combo_OoT_CrossDoorsReached();
+    out |= Combo_OoT_CrossBossDoorsReached(); // ... and swapped boss doors
+    return out;
+}
+#endif
+
+extern "C" COMBO_EXPORT const char* Combo_SOH_Rando_GetReachableChecks(void) {
+    static std::string buf;
+    auto ctx = OTRGlobals::Instance->gRandoContext;
+    auto reachable = ReachabilitySearch(ctx->allLocations);
+#ifdef COMBO_BUILD
+    sComboCrossOut = Combo_OoT_CrossOutAfterSearch(&sComboPortalOpen);
     gComboOracleCrossIn = 0;
     gComboOracleXdIn = 0;
     gComboOracleXrIn = 0;

@@ -49,6 +49,22 @@
 #include <ship/resource/ResourceManagerScope.h>
 bool Combo_OotIsForeground(void);           // defined in OTRGlobals.cpp
 extern "C" int gComboTrackerPeekSaveLoaded; // defined in GameInteractor.cpp
+// ComboShip: the check tracker's cross-game logic (combo/rando/CrossTrackerLogic.h).
+#include "ComboResolve.h"
+#include "ComboExport.h"
+#include "rando/CrossTrackerLogic.h"
+extern "C" int gComboOracleCrossIn;   // OTRGlobals.cpp: teleport-song / Termina inputs for a search
+extern "C" uint32_t gComboOracleXdIn; // ComboCrossDungeons.cpp: dungeons behind MM doors Link reached
+extern "C" uint32_t gComboOracleXrIn; // ... and boss rooms behind MM boss doors
+extern "C" int gComboStartingGameMM;  // OTRGlobals.cpp: the seed starts in Termina (#135)
+extern "C" int Combo_GamesSolo(void); // OTRGlobals.cpp: a solo seed (nothing crosses between the games)
+bool Combo_OoT_TakeCrossDungeonIn(const std::string& name);
+bool Combo_OoT_TakeCrossBossIn(const std::string& name);
+uint32_t Combo_OoT_CrossOutAfterSearch(bool* portalOpen);
+void Combo_OoT_ApplyCrossToTrackerLogic();
+ComboRando::CrossDungeonPairs Combo_OoT_GameCrossDungeons();
+ComboRando::CrossBossPairs Combo_OoT_GameCrossBosses();
+static uint64_t ComboPeerSignature(); // below
 #endif
 
 extern "C" {
@@ -924,6 +940,9 @@ void CheckTrackerLoadGame(int32_t fileNum) {
     RegionTable_Init();
 
     Rando::Context::GetInstance()->GetEntranceShuffler()->ApplyEntranceOverrides();
+#ifdef COMBO_BUILD
+    Combo_OoT_ApplyCrossToTrackerLogic(); // ComboShip: the seed's cross-game dungeon and boss door swaps
+#endif
 
     recalculateAvailable = true;
 #ifdef COMBO_BUILD
@@ -1402,6 +1421,22 @@ comboSkipDisplayGates:;
             return;
         }
 
+#ifdef COMBO_BUILD
+        // ComboShip: MM's items change what this tracker's search takes from MM (its warp songs, the doors it
+        // reaches): redo it when MM's save changes, checked twice a second.
+        {
+            static uint64_t sPeerSignature = 0;
+            static int sPeerFrame = 0;
+            if (++sPeerFrame >= 30) {
+                sPeerFrame = 0;
+                const uint64_t peer = ComboPeerSignature();
+                if (peer != sPeerSignature) {
+                    sPeerSignature = peer;
+                    recalculateAvailable = true;
+                }
+            }
+        }
+#endif
         // Only consume the request if the recalc actually ran, otherwise it is silently lost and the
         // counts/logic glyphs freeze until something else happens to request another one.
         if (recalculateAvailable &&
@@ -2547,16 +2582,8 @@ void ImGuiDrawTwoColorPickerSection(const char* text, const char* cvarMainName, 
 }
 
 // Returns false when it bailed without recomputing, so the caller can keep the request pending.
-bool InternalRecalculateAvailableChecks(RandomizerRegion startingRegion, RandoAgeTime startingAgeTime) {
-    if (!enableAvailableChecks || !GameInteractor::IsSaveLoaded()) {
-        return false;
-    }
-    ResetPerformanceTimer(PT_RECALCULATE_AVAILABLE_CHECKS);
-    StartPerformanceTimer(PT_RECALCULATE_AVAILABLE_CHECKS);
-
-    const auto& ctx = Rando::Context::GetInstance();
-    logic = ctx->GetLogic();
-
+// Where the search starts: Link's region (the entrance he came in by) at his age and time of day, unless given.
+static void ResolveSearchStart(RandomizerRegion& startingRegion, RandoAgeTime& startingAgeTime) {
     int16_t entranceIndex = gSaveContext.entranceIndex;
     if (startingRegion == RR_ROOT && entranceIndex >= 0 && entranceIndex < ENTR_MAX) {
         // Try to find a mapped entrance
@@ -2582,6 +2609,155 @@ bool InternalRecalculateAvailableChecks(RandomizerRegion startingRegion, RandoAg
             startingAgeTime = RAT_ADULT_NIGHT;
         }
     }
+}
+
+#ifdef COMBO_BUILD
+// ComboShip: the check tracker's cross-game logic (combo/rando/CrossTrackerLogic.h). The search takes what MM gives
+// it as the oracle's pseudo-owned names: MM's warp songs and active owls, Termina open, the dungeons and boss rooms
+// behind MM doors Link reached.
+static void ComboSetCrossInputs(const std::vector<std::string>& names) {
+    gComboOracleCrossIn = 0;
+    gComboOracleXdIn = 0;
+    gComboOracleXrIn = 0;
+    for (const std::string& name : names) {
+        if (const uint32_t bit = ComboRando::CrossWarpOotInBit(name)) {
+            gComboOracleCrossIn |= static_cast<int>(bit);
+        } else if (!Combo_OoT_TakeCrossDungeonIn(name)) {
+            Combo_OoT_TakeCrossBossIn(name);
+        }
+    }
+}
+
+static void ComboClearCrossInputs() {
+    gComboOracleCrossIn = 0;
+    gComboOracleXdIn = 0;
+    gComboOracleXrIn = 0;
+}
+
+// The live save's search with these names, from where Link is: what it gives MM (GetCrossOut bits, the portal).
+static uint32_t ComboTrackerCrossQuery(const std::vector<std::string>& names, bool& portalOpen) {
+    RandomizerRegion startingRegion = RR_ROOT;
+    RandoAgeTime startingAgeTime = RAT_NONE;
+    ResolveSearchStart(startingRegion, startingAgeTime);
+    logic = Rando::Context::GetInstance()->GetLogic();
+    ComboSetCrossInputs(names);
+    ReachabilitySearch({}, RG_NONE, true, startingRegion, startingAgeTime);
+    const uint32_t out = Combo_OoT_CrossOutAfterSearch(&portalOpen);
+    ComboClearCrossInputs();
+    return out;
+}
+
+// What OOT's save reads that the search depends on: a search is redone only when this changes.
+static uint64_t ComboTrackerSignature() {
+    uint64_t h = ComboRando::CrossTrackerHash(&gSaveContext.inventory, sizeof(gSaveContext.inventory));
+    h = ComboRando::CrossTrackerHash(&gSaveContext.equips, sizeof(gSaveContext.equips), h);
+    h = ComboRando::CrossTrackerHash(gSaveContext.eventChkInf, sizeof(gSaveContext.eventChkInf), h);
+    h = ComboRando::CrossTrackerHash(gSaveContext.itemGetInf, sizeof(gSaveContext.itemGetInf), h);
+    h = ComboRando::CrossTrackerHash(gSaveContext.infTable, sizeof(gSaveContext.infTable), h);
+    h = ComboRando::CrossTrackerHash(gSaveContext.ship.randomizerInf, sizeof(gSaveContext.ship.randomizerInf), h);
+    const int32_t where[] = {
+        gSaveContext.entranceIndex,  gSaveContext.linkAge,         IS_DAY ? 1 : 0,
+        gSaveContext.healthCapacity, gSaveContext.isMagicAcquired, gSaveContext.isDoubleMagicAcquired,
+        gSaveContext.rupees
+    };
+    return ComboRando::CrossTrackerHash(where, sizeof(where), h);
+}
+
+// MM's tracker asks this (OOT dormant or not): the live save's search with these names. Cached per save state, as MM
+// asks every refresh with the same names until something changes.
+extern "C" COMBO_EXPORT uint32_t Combo_SOH_Tracker_CrossQuery(const char* namesJson, uint8_t* portalOpen) {
+    static uint64_t sSignature = 0;
+    static std::map<std::string, std::pair<uint32_t, bool>> sCache;
+    if (portalOpen != nullptr) {
+        *portalOpen = 0;
+    }
+    const int prevPeek = gComboTrackerPeekSaveLoaded;
+    gComboTrackerPeekSaveLoaded = !Combo_OotIsForeground();
+    struct PeekGuard {
+        int prev;
+        ~PeekGuard() {
+            gComboTrackerPeekSaveLoaded = prev;
+        }
+    } peekGuard{ prevPeek };
+    if (!initialized || !IS_RANDO || !GameInteractor::IsSaveLoaded()) {
+        return 0;
+    }
+    std::vector<std::string> names;
+    try {
+        for (const auto& n : nlohmann::json::parse((namesJson != nullptr) ? namesJson : "[]")) {
+            names.push_back(n.get<std::string>());
+        }
+    } catch (...) { names.clear(); }
+
+    const uint64_t signature = ComboTrackerSignature();
+    if (signature != sSignature) {
+        sSignature = signature;
+        sCache.clear();
+    }
+    const std::string key = ComboRando::CrossTrackerKey(names);
+    auto it = sCache.find(key);
+    if (it == sCache.end()) {
+        bool open = false;
+        const uint32_t out = ComboTrackerCrossQuery(names, open);
+        it = sCache.emplace(key, std::make_pair(out, open)).first;
+    }
+    if (portalOpen != nullptr) {
+        *portalOpen = it->second.second ? 1 : 0;
+    }
+    return it->second.first;
+}
+
+// OOT's save signature (MM's tracker redoes its exchange when it changes).
+extern "C" COMBO_EXPORT uint64_t Combo_SOH_Tracker_Signature(void) {
+    return GameInteractor::IsSaveLoaded() ? ComboTrackerSignature() : 0;
+}
+
+// The names this tracker's search takes from MM, settled with MM's tracker (none in a solo seed or without MM).
+static std::vector<std::string> ComboSettleCrossInputs() {
+    if (!IS_RANDO || Combo_GamesSolo()) {
+        return {};
+    }
+    using MmQueryFn = uint32_t (*)(const char*);
+    static auto sMmQuery = (MmQueryFn)Combo_ResolveSym("2ship", "Combo_MM_Tracker_CrossQuery");
+    if (sMmQuery == nullptr) {
+        return {};
+    }
+    const ComboRando::CrossTrackerInputs in = ComboRando::SettleCrossTracker(
+        Combo_OoT_GameCrossDungeons(), Combo_OoT_GameCrossBosses(), gComboStartingGameMM != 0,
+        [](const std::vector<std::string>& names, bool& portalOpen) {
+            return ComboTrackerCrossQuery(names, portalOpen);
+        },
+        [](const std::vector<std::string>& names) {
+            nlohmann::json j = names;
+            return sMmQuery(j.dump().c_str());
+        });
+    return in.oot;
+}
+
+// MM's save signature, polled while drawing: MM's items change what this tracker's search takes from MM.
+static uint64_t ComboPeerSignature() {
+    using SignatureFn = uint64_t (*)(void);
+    static auto sMmSignature = (SignatureFn)Combo_ResolveSym("2ship", "Combo_MM_Tracker_Signature");
+    return (sMmSignature != nullptr) ? sMmSignature() : 0;
+}
+#endif
+
+bool InternalRecalculateAvailableChecks(RandomizerRegion startingRegion, RandoAgeTime startingAgeTime) {
+    if (!enableAvailableChecks || !GameInteractor::IsSaveLoaded()) {
+        return false;
+    }
+    ResetPerformanceTimer(PT_RECALCULATE_AVAILABLE_CHECKS);
+    StartPerformanceTimer(PT_RECALCULATE_AVAILABLE_CHECKS);
+
+    const auto& ctx = Rando::Context::GetInstance();
+    logic = ctx->GetLogic();
+
+#ifdef COMBO_BUILD
+    // ComboShip: settle what MM gives this search first (each exchange round searches; the last search is below).
+    const std::vector<std::string> comboCrossNames = ComboSettleCrossInputs();
+    logic = ctx->GetLogic();
+#endif
+    ResolveSearchStart(startingRegion, startingAgeTime);
 
     std::vector<RandomizerCheck> targetLocations;
     targetLocations.reserve(RC_MAX);
@@ -2594,8 +2770,14 @@ bool InternalRecalculateAvailableChecks(RandomizerRegion startingRegion, RandoAg
         }
     }
 
+#ifdef COMBO_BUILD
+    ComboSetCrossInputs(comboCrossNames);
+#endif
     std::vector<RandomizerCheck> availableChecks =
         ReachabilitySearch(targetLocations, RG_NONE, true, startingRegion, startingAgeTime);
+#ifdef COMBO_BUILD
+    ComboClearCrossInputs();
+#endif
     for (auto& rc : availableChecks) {
         const auto& itemLocation = ctx->GetItemLocation(rc);
         itemLocation->SetAvailable(true);
