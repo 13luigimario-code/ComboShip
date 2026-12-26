@@ -21,15 +21,20 @@ static const char* sAdultMaskDLists[] = {
     gLinkAdultGoronMaskDL,  gLinkAdultZoraMaskDL,  gLinkAdultGerudoMaskDL, gLinkAdultMaskOfTruthDL,
 };
 
+// ComboShip (transformation masks): a form wears the same mask at either age (the child's). Kept out of the hook's
+// body: a preprocessor directive inside a macro argument doesn't build with MSVC.
+static bool TransformedLinkWearsChildMasks() {
+#ifdef COMBO_BUILD
+    return (gPlayState != nullptr) && Combo_Transform_IsTransformed(GET_PLAYER(gPlayState));
+#else
+    return false;
+#endif
+}
+
 static void RegisterAgeDependentMasks() {
     COND_VB_SHOULD(VB_DRAW_PLAYER_MASK, CVarGetInteger(CVAR_SETTING("AltAssets"), 1), {
-        if (!LINK_IS_ADULT)
+        if (!LINK_IS_ADULT || TransformedLinkWearsChildMasks())
             return;
-#ifdef COMBO_BUILD
-        // ComboShip (transformation masks): a form wears the same mask at either age (the child's).
-        if ((gPlayState != nullptr) && Combo_Transform_IsTransformed(GET_PLAYER(gPlayState)))
-            return;
-#endif
 
         PlayerMask currentMask = (PlayerMask)va_arg(args, int);
         PlayState* play = va_arg(args, PlayState*);
