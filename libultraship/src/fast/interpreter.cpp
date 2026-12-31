@@ -39,6 +39,7 @@
 #include "ship/utils/Utils.h"
 #include "ship/Context.h"
 #include "ship/config/ConsoleVariable.h"
+#include "libultraship/bridge/consolevariablebridge.h"
 
 #include "libultraship/libultra/os.h"
 
@@ -1677,6 +1678,15 @@ void Interpreter::GfxSpVertex(size_t n_vertices, size_t dest_index, const F3DVtx
             world_pos[2] = v->ob[0] * mtx[0][2] + v->ob[1] * mtx[1][2] + v->ob[2] * mtx[2][2] + mtx[3][2];
         }
 
+        // ComboShip (ray tracing, scene capture): the vertex in world space, for a tagged draw.
+        d->rt_tag = mRtCaptureActive ? mRtTag : RT_TAG_NONE;
+        if (d->rt_tag != RT_TAG_NONE) {
+            float(*mtx)[4] = mRsp->modelview_matrix_stack[mRsp->modelview_matrix_stack_size - 1];
+            d->rt_pos[0] = v->ob[0] * mtx[0][0] + v->ob[1] * mtx[1][0] + v->ob[2] * mtx[2][0] + mtx[3][0];
+            d->rt_pos[1] = v->ob[0] * mtx[0][1] + v->ob[1] * mtx[1][1] + v->ob[2] * mtx[2][1] + mtx[3][1];
+            d->rt_pos[2] = v->ob[0] * mtx[0][2] + v->ob[1] * mtx[1][2] + v->ob[2] * mtx[2][2] + mtx[3][2];
+        }
+
         x = AdjXForAspectRatio(x);
 
         short U = v->tc[0] * mRsp->texture_scaling_factor.s >> 16;
@@ -1854,6 +1864,13 @@ void Interpreter::GfxSpTri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx
     struct LoadedVertex* v2 = &mRsp->loaded_vertices[vtx2_idx];
     struct LoadedVertex* v3 = &mRsp->loaded_vertices[vtx3_idx];
     struct LoadedVertex* v_arr[3] = { v1, v2, v3 };
+
+    // ComboShip (ray tracing, scene capture): before clipping and culling, so geometry off screen or facing away is
+    // in the scene too (it still casts shadows and shows in reflections).
+    if (mRtCaptureActive && !is_rect && (v1->rt_tag != RT_TAG_NONE) && (v1->rt_tag == v2->rt_tag) &&
+        (v1->rt_tag == v3->rt_tag)) {
+        RtCaptureTriangle(v1, v2, v3);
+    }
 
     // if (rand()%2) return;
 
@@ -3975,6 +3992,13 @@ bool gfx_combo_rm_push_handler_custom(F3DGfx** cmd0) {
     return false;
 }
 
+// ComboShip (ray tracing, scene capture): G_RT_TAG — w1 is the tag (G_RT_TAG_*) for the draws that follow.
+bool gfx_rt_tag_handler_custom(F3DGfx** cmd0) {
+    Interpreter* gfx = mInstance.lock().get();
+    gfx->RtSetTag((uint8_t)(*cmd0)->words.w1);
+    return false;
+}
+
 // ComboShip: G_COMBO_RM_POP — pops the top bracket entry. Tolerates a PUSH that was skipped
 // (unknown game) via g_skippedBracketPushes; logs once and ignores a truly unbalanced POP.
 bool gfx_combo_rm_pop_handler_custom(F3DGfx** cmd0) {
@@ -4953,6 +4977,7 @@ static constexpr UcodeHandler otrHandlers = {
     { OTR_G_COMBO_RM_PUSH,
       { "G_COMBO_RM_PUSH", gfx_combo_rm_push_handler_custom } },                // G_COMBO_RM_PUSH (0x2a)
     { OTR_G_COMBO_RM_POP, { "G_COMBO_RM_POP", gfx_combo_rm_pop_handler_custom } }, // G_COMBO_RM_POP (0x2b)
+    { OTR_G_RT_TAG, { "G_RT_TAG", gfx_rt_tag_handler_custom } },                   // G_RT_TAG (0x2c)
     { OTR_G_DL_OTR_HASH, { "G_DL_OTR_HASH", gfx_dl_otr_hash_handler_custom } }, // G_DL_OTR_HASH (0x31)
     { OTR_G_VTX_OTR_HASH, { "G_VTX_OTR_HASH", gfx_vtx_hash_handler_custom } },  // G_VTX_OTR_HASH (0x32)
     { OTR_G_MARKER, { "G_MARKER", gfx_marker_handler_otr } },                   // G_MARKER (0X33)
@@ -5387,6 +5412,18 @@ void Interpreter::RunGuiOnly() {
 void Interpreter::Run(Gfx* commands, const std::unordered_map<Mtx*, MtxF>& mtx_replacements) {
     SpReset();
 
+    // ComboShip (ray tracing, scene capture): a new frame's capture starts empty and untagged.
+    mRtCaptureActive = mRtCaptureApi || (CVarGetInteger("gRayTracing.SceneCapture", 0) != 0);
+    mRtTag = RT_TAG_NONE;
+    if (mRtCaptureActive) {
+        RtSceneCapture& cap = mRtCapture[mRtWrite];
+        cap.triangles.clear();
+        cap.hasViewProj = false;
+        cap.worldCount = 0;
+        cap.actorCount = 0;
+        cap.frame = ++mRtFrame;
+    }
+
     mGetPixelDepthPending.clear();
     mGetPixelDepthCached.clear();
 
@@ -5427,6 +5464,27 @@ void Interpreter::Run(Gfx* commands, const std::unordered_map<Mtx*, MtxF>& mtx_r
     mGfxFrameBuffer = 0;
     currentDir = std::stack<std::string>();
 
+    // ComboShip (ray tracing, scene capture): this frame's capture becomes the readable one.
+    if (mRtCaptureActive) {
+        mRtWrite ^= 1;
+        mRtTag = RT_TAG_NONE;
+        if (CVarGetInteger("gRayTracing.DumpScene", 0) != 0) {
+            CVarSetInteger("gRayTracing.DumpScene", 0);
+            const std::string path = Ship::Context::GetPathRelativeToAppDirectory("rt_scene.obj");
+            if (DumpRtSceneObj(path)) {
+                const RtSceneCapture& cap = GetRtScene();
+                SPDLOG_INFO("Ray tracing: wrote the captured scene to {} ({} world, {} actor triangles)", path,
+                            cap.worldCount, cap.actorCount);
+            }
+        }
+    } else if (!mRtCapture[mRtWrite ^ 1].triangles.empty()) {
+        // Capture turned off: nothing stale left to read.
+        RtSceneCapture& old = mRtCapture[mRtWrite ^ 1];
+        old.triangles.clear();
+        old.worldCount = old.actorCount = 0;
+        old.hasViewProj = false;
+    }
+
     if (mRendersToFb) {
         mRapi->StartDrawToFramebuffer(0, 1);
         mRapi->ClearFramebuffer(true, true);
@@ -5454,6 +5512,97 @@ void Interpreter::EndFrame() {
     mWapi->SwapBuffersBegin();
     mRapi->FinishRender();
     mWapi->SwapBuffersEnd();
+}
+
+// ComboShip (ray tracing, scene capture) ----------------------------------------------------------------------
+
+const RtSceneCapture& Interpreter::GetRtScene() const {
+    return mRtCapture[mRtWrite ^ 1];
+}
+
+void Interpreter::SetRtCaptureEnabled(bool enabled) {
+    mRtCaptureApi = enabled;
+}
+
+bool Interpreter::IsRtCaptureEnabled() const {
+    return mRtCaptureApi || (CVarGetInteger("gRayTracing.SceneCapture", 0) != 0);
+}
+
+void Interpreter::RtSetTag(uint8_t tag) {
+    mRtTag = (tag <= RT_TAG_ACTOR) ? tag : RT_TAG_NONE;
+}
+
+void Interpreter::RtCaptureTriangle(const LoadedVertex* v1, const LoadedVertex* v2, const LoadedVertex* v3) {
+    // Only the 3D scene: a draw under an orthographic projection (w always 1) is 2D, whatever its tag.
+    if ((mRsp->P_matrix[0][3] == 0.0f) && (mRsp->P_matrix[1][3] == 0.0f) && (mRsp->P_matrix[2][3] == 0.0f)) {
+        return;
+    }
+    RtSceneCapture& cap = mRtCapture[mRtWrite];
+    if (!cap.hasViewProj && (v1->rt_tag == RT_TAG_WORLD)) {
+        memcpy(cap.viewProj, mRsp->P_matrix, sizeof(cap.viewProj));
+        cap.hasViewProj = true;
+    }
+    RtTriangle tri;
+    memcpy(tri.pos[0], v1->rt_pos, sizeof(tri.pos[0]));
+    memcpy(tri.pos[1], v2->rt_pos, sizeof(tri.pos[1]));
+    memcpy(tri.pos[2], v3->rt_pos, sizeof(tri.pos[2]));
+    tri.tag = v1->rt_tag;
+    const uint32_t cullBoth = get_attr(CULL_BOTH);
+    const uint32_t cullType = mRsp->geometry_mode & cullBoth;
+    if (cullType == get_attr(CULL_FRONT)) {
+        tri.cull = 1;
+    } else if (cullType == get_attr(CULL_BACK)) {
+        tri.cull = 2;
+    } else {
+        tri.cull = 0;
+    }
+    tri.pad[0] = tri.pad[1] = 0;
+    cap.triangles.push_back(tri);
+    if (tri.tag == RT_TAG_WORLD) {
+        cap.worldCount++;
+    } else {
+        cap.actorCount++;
+    }
+}
+
+bool Interpreter::DumpRtSceneObj(const std::string& path) const {
+    const RtSceneCapture& cap = GetRtScene();
+    if (cap.triangles.empty()) {
+        SPDLOG_WARN("Ray tracing: no captured scene to write (is gRayTracing.SceneCapture on?)");
+        return false;
+    }
+    FILE* fp = fopen(path.c_str(), "w");
+    if (fp == nullptr) {
+        SPDLOG_ERROR("Ray tracing: can't write {}", path);
+        return false;
+    }
+    fprintf(fp, "# ComboShip captured scene, frame %llu: %zu world, %zu actor triangles\n",
+            (unsigned long long)cap.frame, cap.worldCount, cap.actorCount);
+    if (cap.hasViewProj) {
+        fprintf(fp, "# viewProj");
+        for (int i = 0; i < 4; i++) {
+            for (int j = 0; j < 4; j++) {
+                fprintf(fp, " %g", cap.viewProj[i][j]);
+            }
+        }
+        fprintf(fp, "\n");
+    }
+    size_t base = 1;
+    for (uint8_t tag = RT_TAG_WORLD; tag <= RT_TAG_ACTOR; tag++) {
+        fprintf(fp, "g %s\n", (tag == RT_TAG_WORLD) ? "world" : "actor");
+        for (const RtTriangle& t : cap.triangles) {
+            if (t.tag != tag) {
+                continue;
+            }
+            for (int k = 0; k < 3; k++) {
+                fprintf(fp, "v %.3f %.3f %.3f\n", t.pos[k][0], t.pos[k][1], t.pos[k][2]);
+            }
+            fprintf(fp, "f %zu %zu %zu\n", base, base + 1, base + 2);
+            base += 3;
+        }
+    }
+    fclose(fp);
+    return true;
 }
 
 void gfx_set_target_ucode(UcodeHandlers ucode) {

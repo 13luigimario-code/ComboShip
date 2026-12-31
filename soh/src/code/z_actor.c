@@ -2818,7 +2818,17 @@ void Actor_Draw(PlayState* play, Actor* actor) {
         }
     }
 
+#ifdef COMBO_BUILD
+    // ComboShip (ray tracing, scene capture): what follows is an actor's model (not its blob shadow), for the captured
+    // scene (G_RT_TAG).
+    gSPRtTag(POLY_OPA_DISP++, G_RT_TAG_ACTOR);
+    gSPRtTag(POLY_XLU_DISP++, G_RT_TAG_ACTOR);
+#endif
     actor->draw(actor, play);
+#ifdef COMBO_BUILD
+    gSPRtTag(POLY_OPA_DISP++, G_RT_TAG_NONE);
+    gSPRtTag(POLY_XLU_DISP++, G_RT_TAG_NONE);
+#endif
 
     if (actor->colorFilterTimer != 0) {
         if (actor->colorFilterParams & 0x2000) {

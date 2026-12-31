@@ -219,6 +219,38 @@ struct LoadedVertex {
     float u, v;
     struct RGBA color;
     uint8_t clip_rej;
+    // ComboShip (ray tracing, scene capture): the vertex in world space (the modelview matrix alone; the games put
+    // the camera in the projection), and what it was loaded for. Filled only while a G_RT_TAG is active.
+    uint8_t rt_tag;
+    float rt_pos[3];
+};
+
+// ComboShip (ray tracing, scene capture): what a span of draws is, set by G_RT_TAG (gSPRtTag). Only tagged
+// triangles are captured; everything else (sky, HUD, effects, 2D) is left out.
+enum RtTag : uint8_t {
+    RT_TAG_NONE = 0,
+    RT_TAG_WORLD = 1, // a room or the scene's own meshes
+    RT_TAG_ACTOR = 2, // an actor: Link, enemies, NPCs, objects
+};
+
+// One captured triangle, in world space, with the culling it was drawn with (rays may hit back faces of geometry
+// the game only ever shows one side of).
+struct RtTriangle {
+    float pos[3][3];
+    uint8_t tag;  // RtTag
+    uint8_t cull; // 0 none, 1 front faces culled, 2 back faces culled
+    uint8_t pad[2];
+};
+
+// Every tagged triangle of one rendered frame, before clipping and culling (off-screen geometry casts shadows too),
+// and the camera's view-projection matrix it was drawn with (row vectors, as the interpreter's matrices).
+struct RtSceneCapture {
+    std::vector<RtTriangle> triangles;
+    float viewProj[4][4] = {};
+    bool hasViewProj = false;
+    uint64_t frame = 0;
+    size_t worldCount = 0;
+    size_t actorCount = 0;
 };
 
 struct RawTexMetadata {
@@ -418,6 +450,16 @@ class Interpreter {
     void RegisterFbTexture(const void* cpuAddr, int fbId);
     void UnregisterFbTexture(const void* cpuAddr);
 
+    // ComboShip (ray tracing, scene capture): the last completed frame's tagged triangles. Captured only while
+    // enabled (SetRtCaptureEnabled, or the CVar gRayTracing.SceneCapture); empty otherwise.
+    const RtSceneCapture& GetRtScene() const;
+    void SetRtCaptureEnabled(bool enabled);
+    bool IsRtCaptureEnabled() const;
+    // Writes the last completed capture as a Wavefront OBJ (groups "world" and "actor"); false if there is none.
+    bool DumpRtSceneObj(const std::string& path) const;
+    void RtSetTag(uint8_t tag);
+    void RtCaptureTriangle(const LoadedVertex* v1, const LoadedVertex* v2, const LoadedVertex* v3);
+
     void SetNativeDimensions(float width, float height);
     void SetResolutionMultiplier(float multiplier);
     void SetMsaaLevel(uint32_t level);
@@ -569,6 +611,14 @@ class Interpreter {
     // 0 = previous tick, 1 = current tick. Set by the port before each
     // DrawAndRunGraphicsCommands call, like mInterpolationIndex.
     float mInterpolationT = 1.0f;
+
+    // ComboShip (ray tracing, scene capture).
+    bool mRtCaptureApi = false;    // SetRtCaptureEnabled
+    bool mRtCaptureActive = false; // this frame
+    uint8_t mRtTag = RT_TAG_NONE;
+    RtSceneCapture mRtCapture[2];
+    int mRtWrite = 0;
+    uint64_t mRtFrame = 0;
 };
 
 void gfx_set_target_ucode(UcodeHandlers ucode);

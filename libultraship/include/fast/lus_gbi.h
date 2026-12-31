@@ -49,6 +49,8 @@ constexpr int8_t OTR_G_MTX_OTR_FILEPATH = OPCODE(0x29);
 // ComboShip: cross-RM brackets for raw-pointer DL spans (see g_crossRMStack in interpreter.cpp).
 constexpr int8_t OTR_G_COMBO_RM_PUSH = OPCODE(0x2a);
 constexpr int8_t OTR_G_COMBO_RM_POP = OPCODE(0x2b);
+// ComboShip (ray tracing, scene capture): G_RT_TAG.
+constexpr int8_t OTR_G_RT_TAG = OPCODE(0x2c);
 constexpr int8_t OTR_G_DL_OTR_HASH = OPCODE(0x31);
 constexpr int8_t OTR_G_VTX_OTR_HASH = OPCODE(0x32);
 constexpr int8_t OTR_G_MARKER = OPCODE(0x33);

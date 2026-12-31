@@ -172,6 +172,8 @@
 // (see g_crossRMStack in src/fast/interpreter.cpp).
 #define G_COMBO_RM_PUSH 0x2a
 #define G_COMBO_RM_POP 0x2b
+// ComboShip (ray tracing, scene capture): what the following draws are (G_RT_TAG_*), for the captured scene.
+#define G_RT_TAG 0x2c
 #define G_DL_OTR_HASH 0x31
 #define G_VTX_OTR_HASH 0x32
 #define G_MARKER 0x33
@@ -2888,6 +2890,24 @@ typedef union Gfx {
 
 #define gsSPComboRMPop() \
     { (_SHIFTL(G_COMBO_RM_POP, 24, 8)), 0 }
+
+// ComboShip (ray tracing, scene capture): the draws after this are a room's (WORLD), an actor's (ACTOR), or neither
+// (NONE: left out of the captured scene). Set NONE again after a tagged span: the tag carries on through the display
+// list until changed.
+#define G_RT_TAG_NONE 0
+#define G_RT_TAG_WORLD 1
+#define G_RT_TAG_ACTOR 2
+
+#define gSPRtTag(pkt, tag)                        \
+    {                                             \
+        Gfx* _g0 = (Gfx*)(pkt);                   \
+                                                  \
+        _g0->words.w0 = _SHIFTL(G_RT_TAG, 24, 8); \
+        _g0->words.w1 = (uintptr_t)(tag);         \
+    }
+
+#define gsSPRtTag(tag) \
+    { (_SHIFTL(G_RT_TAG, 24, 8)), (uintptr_t)(tag) }
 
 #define gSPExtraGeometryMode(pkt, c, s)                                                 \
     _DW({                                                                               \
