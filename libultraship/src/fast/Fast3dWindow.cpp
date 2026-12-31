@@ -9,6 +9,7 @@
 #include "fast/backends/gfx_dxgi.h"
 #include "fast/backends/gfx_opengl.h"
 #include "fast/backends/gfx_metal.h"
+#include "fast/backends/gfx_vulkan.h"
 #include "fast/backends/gfx_direct3d_common.h"
 #include "fast/backends/gfx_direct3d11.h"
 #include "fast/backends/gfx_window_manager_api.h"
@@ -37,6 +38,12 @@ Fast3dWindow::Fast3dWindow(std::shared_ptr<Ship::Gui> gui, std::shared_ptr<FastM
     }
 #endif
     AddAvailableWindowBackend(WindowBackend::FAST3D_SDL_OPENGL);
+#ifdef ENABLE_VULKAN
+    // ComboShip: offered only where a Vulkan 1.3 driver is present.
+    if (GfxRenderingAPIVulkan::IsSupported()) {
+        AddAvailableWindowBackend(WindowBackend::FAST3D_SDL_VULKAN);
+    }
+#endif
 }
 
 Fast3dWindow::Fast3dWindow(std::shared_ptr<Ship::Gui> gui)
@@ -155,6 +162,12 @@ void Fast3dWindow::InitWindowManager() {
 #ifdef __APPLE__
         case WindowBackend::FAST3D_SDL_METAL:
             mRenderingApi = new GfxRenderingAPIMetal();
+            mWindowManagerApi = new GfxWindowBackendSDL2();
+            break;
+#endif
+#ifdef ENABLE_VULKAN
+        case WindowBackend::FAST3D_SDL_VULKAN:
+            mRenderingApi = new GfxRenderingAPIVulkan();
             mWindowManagerApi = new GfxWindowBackendSDL2();
             break;
 #endif
@@ -306,7 +319,8 @@ bool Fast3dWindow::SupportsWindowedFullscreen() {
     return false;
 #endif
 
-    if (GetWindowBackend() == WindowBackend::FAST3D_SDL_OPENGL) {
+    if (GetWindowBackend() == WindowBackend::FAST3D_SDL_OPENGL ||
+        GetWindowBackend() == WindowBackend::FAST3D_SDL_VULKAN) {
         return true;
     }
 
@@ -408,6 +422,8 @@ std::string Fast3dWindow::GetWindowBackendName() {
             return "OpenGL";
         case WindowBackend::FAST3D_SDL_METAL:
             return "Metal";
+        case WindowBackend::FAST3D_SDL_VULKAN:
+            return "Vulkan";
         default:
             return "";
     }

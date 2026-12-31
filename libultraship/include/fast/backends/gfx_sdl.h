@@ -63,6 +63,7 @@ class GfxWindowBackendSDL2 final : public GfxWindowBackend {
     int mBsdTick; // store kern.clockrate's tick (microseconds) to adjust sleep timing
 #endif
     // OTRTODO: These are redundant. Info can be queried from SDL.
+    bool mUseVulkan = false; // ComboShip: the Vulkan backend presents by itself
     int mWindowWidth = 640;
     int mWindowHeight = 480;
     void (*mOnAllKeysUp)();

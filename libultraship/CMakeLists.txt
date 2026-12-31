@@ -53,6 +53,8 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Windows")
 endif()
 
 include(cmake/dependencies/common.cmake)
+# ComboShip: the optional Vulkan renderer backend.
+include(cmake/dependencies/vulkan.cmake)
 
 if (CMAKE_SYSTEM_NAME STREQUAL "Android")
 	include(cmake/dependencies/android.cmake)

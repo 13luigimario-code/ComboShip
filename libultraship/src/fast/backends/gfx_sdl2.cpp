@@ -36,6 +36,12 @@
 #include <SDL2/SDL_opengles2.h>
 #endif
 
+#if FOR_WINDOWS
+#include "SDL_vulkan.h" // ComboShip: the Vulkan backend's window
+#elif !defined(__APPLE__)
+#include <SDL2/SDL_vulkan.h>
+#endif
+
 #include "ship/window/gui/Gui.h"
 #include "fast/Fast3dGui.h"
 
@@ -334,10 +340,15 @@ void GfxWindowBackendSDL2::Init(const char* gameName, const char* gfxApiName, bo
 #if defined(__APPLE__)
     bool use_opengl = strcmp(gfxApiName, "OpenGL") == 0;
 #else
-    constexpr bool use_opengl = true;
+    // ComboShip: the Vulkan backend shares this SDL window backend.
+    const bool use_opengl = strcmp(gfxApiName, "Vulkan") != 0;
 #endif
+    const bool use_vulkan = strcmp(gfxApiName, "Vulkan") == 0;
+    mUseVulkan = use_vulkan;
 
-    if (use_opengl) {
+    if (use_vulkan) {
+        // The Vulkan backend makes its own swapchain; nothing to set up here.
+    } else if (use_opengl) {
         SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
         SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
         SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
@@ -379,7 +390,9 @@ void GfxWindowBackendSDL2::Init(const char* gameName, const char* gfxApiName, bo
     Uint32 flags = SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
 #endif
 
-    if (use_opengl) {
+    if (use_vulkan) {
+        flags = flags | SDL_WINDOW_VULKAN;
+    } else if (use_opengl) {
         flags = flags | SDL_WINDOW_OPENGL;
     } else {
         flags = flags | SDL_WINDOW_METAL;
@@ -404,7 +417,14 @@ void GfxWindowBackendSDL2::Init(const char* gameName, const char* gfxApiName, bo
         posY = 100;
     }
 
-    if (use_opengl) {
+    if (use_vulkan) {
+        SDL_Vulkan_GetDrawableSize(mWnd, &mWindowWidth, &mWindowHeight);
+        if (startFullScreen) {
+            SetFullscreenImpl(true, false);
+        }
+        window_impl.Vulkan = { mWnd };
+        window_impl.Backend = WindowBackend::FAST3D_SDL_VULKAN;
+    } else if (use_opengl) {
         SDL_GL_GetDrawableSize(mWnd, &mWindowWidth, &mWindowHeight);
 
         if (startFullScreen) {
@@ -528,7 +548,11 @@ void GfxWindowBackendSDL2::GetDimensions(uint32_t* width, uint32_t* height, int3
 #ifdef __APPLE__
     SDL_GetWindowSize(mWnd, static_cast<int*>((void*)width), static_cast<int*>((void*)height));
 #else
-    SDL_GL_GetDrawableSize(mWnd, static_cast<int*>((void*)width), static_cast<int*>((void*)height));
+    if (mUseVulkan) {
+        SDL_Vulkan_GetDrawableSize(mWnd, static_cast<int*>((void*)width), static_cast<int*>((void*)height));
+    } else {
+        SDL_GL_GetDrawableSize(mWnd, static_cast<int*>((void*)width), static_cast<int*>((void*)height));
+    }
 #endif
     SDL_GetWindowPosition(mWnd, static_cast<int*>(posX), static_cast<int*>(posY));
 }
@@ -642,7 +666,11 @@ void GfxWindowBackendSDL2::HandleSingleEvent(SDL_Event& event) {
 #ifdef __APPLE__
                     SDL_GetWindowSize(mWnd, &mWindowWidth, &mWindowHeight);
 #else
-                    SDL_GL_GetDrawableSize(mWnd, &mWindowWidth, &mWindowHeight);
+                    if (mUseVulkan) {
+                        SDL_Vulkan_GetDrawableSize(mWnd, &mWindowWidth, &mWindowHeight);
+                    } else {
+                        SDL_GL_GetDrawableSize(mWnd, &mWindowWidth, &mWindowHeight);
+                    }
 #endif
                     break;
                 case SDL_WINDOWEVENT_CLOSE:
@@ -748,6 +776,13 @@ void GfxWindowBackendSDL2::SyncFramerateWithTime() const {
 
 void GfxWindowBackendSDL2::SwapBuffersBegin() {
     bool nextVsyncEnabled = Ship::Context::GetRawInstance()->GetConsoleVariables()->GetInteger(CVAR_VSYNC_ENABLED, 1);
+
+    if (mUseVulkan) {
+        // The Vulkan backend presents (in FinishRender) and picks its present mode from the same setting.
+        mVsyncEnabled = nextVsyncEnabled;
+        SyncFramerateWithTime();
+        return;
+    }
 
     if (mVsyncEnabled != nextVsyncEnabled) {
         mVsyncEnabled = nextVsyncEnabled;

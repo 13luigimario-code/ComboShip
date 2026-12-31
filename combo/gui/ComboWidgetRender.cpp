@@ -37,6 +37,8 @@ const char* WindowBackendName(int32_t id) {
             return "OpenGL"; // FAST3D_SDL_OPENGL
         case 3:
             return "Metal"; // FAST3D_SDL_METAL
+        case 4:
+            return "Vulkan"; // FAST3D_SDL_VULKAN
         default:
             return "Unknown";
     }
