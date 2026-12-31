@@ -36,9 +36,12 @@
 #include <SDL2/SDL_opengles2.h>
 #endif
 
+// ComboShip: the Vulkan backend's window (its calls compile everywhere; macOS never selects it).
 #if FOR_WINDOWS
-#include "SDL_vulkan.h" // ComboShip: the Vulkan backend's window
-#elif !defined(__APPLE__)
+#include "SDL_vulkan.h"
+#elif defined(__APPLE__)
+#include <SDL_vulkan.h>
+#else
 #include <SDL2/SDL_vulkan.h>
 #endif
 
