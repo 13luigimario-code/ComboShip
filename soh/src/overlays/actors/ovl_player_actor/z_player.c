@@ -2136,8 +2136,10 @@ void Player_ApplyAnimMovementScaledByAge(Player* this, s32 movementFlags) {
 #ifdef COMBO_BUILD
         // ComboShip (transformation masks): Fierce Deity Link plays OOT's animations, made at adult Link's size, but
         // MM moves him by its own, made at child Link's (OOT's 0.64 of them), times his 1.5 scale. Unshrunk, each
-        // attack's root motion carried him half again as far as MM's (z-targeted stabs sliding him far).
-        if (!LINK_IS_ADULT || Combo_IsFierceDeity(this)) {
+        // attack's root motion carried him half again as far as MM's (z-targeted stabs sliding him far). Every form
+        // is the same at either age, so the others move as they do for child Link too (on adult Link they climbed
+        // ledges half again as far forward).
+        if (!LINK_IS_ADULT || Combo_Transform_IsTransformed(this)) {
 #else
         if (!LINK_IS_ADULT) {
 #endif
@@ -6601,7 +6603,13 @@ s32 func_8083AD4C(PlayState* play, Player* this) {
 
     if (this->unk_6AD == 2) {
         if (func_8002DD6C(this)) {
+#ifdef COMBO_BUILD
+            // ComboShip (transformation masks): Deku Link aims his bubble with child Link's camera at either age (the
+            // forms are the same at both).
+            if (LINK_IS_ADULT && !Combo_Transform_IsTransformed(this)) {
+#else
             if (LINK_IS_ADULT) {
+#endif
                 camMode = CAM_MODE_AIM_ADULT;
             } else {
                 camMode = CAM_MODE_AIM_CHILD;
@@ -13790,7 +13798,12 @@ void Player_Action_80845668(Player* this, PlayState* play) {
                 temp1 *= 0.072f;
             }
 
+#ifdef COMBO_BUILD
+            // ComboShip (transformation masks): a form jumps up to the ledge as it does for child Link, at either age.
+            if (!LINK_IS_ADULT || Combo_Transform_IsTransformed(this)) {
+#else
             if (!LINK_IS_ADULT) {
+#endif
                 temp1 += 1.0f;
             }
 
@@ -14464,8 +14477,8 @@ void Player_ComboRebuildModel(Player* this, PlayState* play) {
 
     this->ageProperties = Combo_Transform_AgeProperties(this, &sAgeProperties[gSaveContext.linkAge]);
     this->actor.shape.shadowScale = this->ageProperties->unk_04;
-    // The equipped boots again (Zora Link's dive is the Iron Boots' state without them).
-    this->currentBoots = BOOTS_EQUIP_TO_PLAYER(CUR_EQUIP_VALUE(EQUIP_TYPE_BOOTS));
+    // The equipped boots again, or none on a form (Zora Link's dive is the Iron Boots' state without them).
+    this->currentBoots = Combo_Player_EquippedBoots(this);
     Player_SetBootData(play, this); // the form's movement values, or the age's again
     // The Bunny Hood stays on through a change (every form can wear it); any other mask comes off.
     if (transformed && (this->currentMask != PLAYER_MASK_BUNNY)) {
@@ -15544,7 +15557,7 @@ static f32 sFloorConveyorSpeeds[] = { 0.5f, 1.0f, 3.0f };
 // A ("Surface") brings him back up. Out of the water he stops diving (MM: on the ground above the water's depth). The
 // press that does it is his (the input is Player's own copy).
 static void Combo_Player_ZoraDiveSet(PlayState* play, Player* this, s32 dive) {
-    this->currentBoots = dive ? PLAYER_BOOTS_IRON : BOOTS_EQUIP_TO_PLAYER(CUR_EQUIP_VALUE(EQUIP_TYPE_BOOTS));
+    this->currentBoots = dive ? PLAYER_BOOTS_IRON : Combo_Player_EquippedBoots(this);
     Player_SetBootData(play, this);
 }
 

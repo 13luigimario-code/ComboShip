@@ -461,11 +461,23 @@ s32 sLeftHandType;
 s32 sRightHandType;
 
 #ifdef COMBO_BUILD
-// ComboShip (transformation masks): Zora Link's dive is OOT's Iron Boots state on him without them equipped (MM
-// PLAYER_BOOTS_ZORA_UNDERWATER: he sinks and walks on the bottom as with them).
+// ComboShip (transformation masks): Zora Link's dive is OOT's Iron Boots state on him (MM
+// PLAYER_BOOTS_ZORA_UNDERWATER: he sinks and walks on the bottom as with them). A form wears no boots of its own
+// otherwise (Combo_Player_EquippedBoots), so on Zora Link that state is always the dive.
 int Combo_Player_IsZoraDiving(Player* this) {
     return Combo_Transform_IsTransformed(this) && (Combo_Transform_Form() == COMBO_FORM_ZORA) &&
-           (this->currentBoots == PLAYER_BOOTS_IRON) && (CUR_EQUIP_VALUE(EQUIP_TYPE_BOOTS) != EQUIP_VALUE_BOOTS_IRON);
+           (this->currentBoots == PLAYER_BOOTS_IRON);
+}
+
+// ComboShip (transformation masks): the boots Link moves on. The forms have their own feet (MM PLAYER_BOOTS_DEKU,
+// _GORON, _ZORA_LAND, _FIERCE_DEITY), so OOT's Iron and Hover Boots do nothing on a transformed Link, as no boots do in
+// MM. Only adult Link wears those: before this, an adult form moved on them (Hover Boots slid him about and turned
+// Goron Link's roll aside as it landed; Iron Boots weighed down Deku Link's glide).
+int Combo_Player_EquippedBoots(Player* this) {
+    if (Combo_Transform_IsTransformed(this)) {
+        return PLAYER_BOOTS_KOKIRI;
+    }
+    return BOOTS_EQUIP_TO_PLAYER(CUR_EQUIP_VALUE(EQUIP_TYPE_BOOTS));
 }
 #endif
 
@@ -1150,7 +1162,11 @@ void Player_SetEquipmentData(PlayState* play, Player* this) {
         }
 #endif
         this->currentTunic = TUNIC_EQUIP_TO_PLAYER(CUR_EQUIP_VALUE(EQUIP_TYPE_TUNIC));
+#ifdef COMBO_BUILD
+        this->currentBoots = Combo_Player_EquippedBoots(this);
+#else
         this->currentBoots = BOOTS_EQUIP_TO_PLAYER(CUR_EQUIP_VALUE(EQUIP_TYPE_BOOTS));
+#endif
         this->currentSwordItemId = B_BTN_ITEM;
         Player_SetModelGroup(this, Player_ActionToModelGroup(this, this->heldItemAction));
         Player_SetBootData(play, this);
