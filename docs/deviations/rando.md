@@ -4537,3 +4537,28 @@ Vulkan (or D3D12) renderer. Upstream SoH and 2Ship have no Vulkan backend.
 - **Not yet.** ImGui windows can't be dragged outside the game window (multi-viewport) on Vulkan; they stay inside it.
 - **Debugging.** Starting ComboShip with the environment variable `LUS_VULKAN_VALIDATION=1` turns on the Khronos
   validation layer, if it is installed, and logs its warnings.
+
+## Transformation masks: the forms as adult Link (2026-12-31)
+
+A form is the same at either age, so adult Link's forms now move and behave exactly as child Link's do. Run with the
+same inputs at both ages, adult Link's forms used to drift apart from child Link's in four ways:
+
+- **Boots.** The forms have their own feet (MM `PLAYER_BOOTS_DEKU`, `_GORON`, `_ZORA_LAND`, `_FIERCE_DEITY`), so OOT's
+  Iron and Hover Boots now do nothing on a transformed Link, as no boots do in MM. Only adult Link wears those, and an
+  adult form used to move on them:
+  - Hover Boots made him slide about, and turned Goron Link's roll aside as it landed (off a ledge, it came down
+    heading somewhere else).
+  - Iron Boots slowed Deku Link's launch and glide.
+
+  Zora Link's dive is still OOT's Iron Boots state on him, whatever boots are equipped.
+- **Height** (`Player_GetHeight`): child Link's 44, not adult Link's 68. This is the height the camera follows, the
+  depth he can sink to before voiding out (Goron Link sank nearly twice as deep), and how tall actors see him. At 68
+  the camera sat higher over a form and turned differently, which changed which way the stick sent him.
+- **Ledge climbs** (`Player_ApplyAnimMovementScaledByAge`): the root motion is shrunk by child Link's 0.64 at either
+  age. Before this, adult forms climbed ledges half again as far forward. The jump up to a high ledge also gets
+  child Link's extra lift.
+- **Aiming:** Deku Link aims his bubble with child Link's camera.
+
+Adult Link's areas have enemies that child Link's don't, and those still push him. A Deku Baba next to Link's house
+pushes Link as it always has, but the fast ball gets deeper into it first, so it can be shoved up to 30 units in a
+frame.
