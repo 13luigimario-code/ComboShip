@@ -1411,7 +1411,7 @@ f32 Player_GetHeight(Player* player) {
 #ifdef COMBO_BUILD
     // ComboShip (transformation masks): a form is the same at either age, so it has child Link's height at both (the
     // camera, how deep he can sink, what actors see of him). As adult Link's (68) the camera sat higher over a form and
-    // turned differently, and Goron Link sank half again as deep before voiding out.
+    // turned differently, and Goron Link sank nearly twice as deep before voiding out.
     if (LINK_IS_ADULT && !Combo_Transform_IsTransformed(player)) {
 #else
     if (LINK_IS_ADULT) {
