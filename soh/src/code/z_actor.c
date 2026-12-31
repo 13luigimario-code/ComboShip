@@ -85,6 +85,10 @@
 #include "textures/place_title_cards/g_pn_55.h"
 #include "textures/place_title_cards/g_pn_56.h"
 #include "textures/place_title_cards/g_pn_57.h"
+
+#ifdef COMBO_BUILD
+extern s32 gComboRtShadowFrame; // z_play.c: ray-traced shadows this frame
+#endif
 #endif
 
 static CollisionPoly* sCurCeilingPoly;
@@ -2838,7 +2842,12 @@ void Actor_Draw(PlayState* play, Actor* actor) {
         }
     }
 
+#ifdef COMBO_BUILD
+    // ComboShip (ray tracing, step 3): no blob shadow while ray-traced shadows are drawn (z_play.c).
+    if ((actor->shape.shadowDraw != NULL) && !gComboRtShadowFrame) {
+#else
     if (actor->shape.shadowDraw != NULL) {
+#endif
         actor->shape.shadowDraw(actor, lights, play);
     }
 

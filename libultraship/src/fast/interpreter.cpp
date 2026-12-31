@@ -3999,6 +3999,17 @@ bool gfx_rt_tag_handler_custom(F3DGfx** cmd0) {
     return false;
 }
 
+// ComboShip (ray tracing, step 3): G_RT_SHADOW — w0's low 24 bits are the light direction (signed bytes x, y, z,
+// towards the light), w1 the strength (0-255).
+bool gfx_rt_shadow_handler_custom(F3DGfx** cmd0) {
+    Interpreter* gfx = mInstance.lock().get();
+    const uint32_t w0 = (uint32_t)(*cmd0)->words.w0;
+    const float dir[3] = { (float)(int8_t)((w0 >> 16) & 0xFF), (float)(int8_t)((w0 >> 8) & 0xFF),
+                           (float)(int8_t)(w0 & 0xFF) };
+    gfx->RtShadowPass(dir, (float)((uint32_t)(*cmd0)->words.w1 & 0xFF) / 255.0f);
+    return false;
+}
+
 // ComboShip: G_COMBO_RM_POP — pops the top bracket entry. Tolerates a PUSH that was skipped
 // (unknown game) via g_skippedBracketPushes; logs once and ignores a truly unbalanced POP.
 bool gfx_combo_rm_pop_handler_custom(F3DGfx** cmd0) {
@@ -4978,6 +4989,7 @@ static constexpr UcodeHandler otrHandlers = {
       { "G_COMBO_RM_PUSH", gfx_combo_rm_push_handler_custom } },                // G_COMBO_RM_PUSH (0x2a)
     { OTR_G_COMBO_RM_POP, { "G_COMBO_RM_POP", gfx_combo_rm_pop_handler_custom } }, // G_COMBO_RM_POP (0x2b)
     { OTR_G_RT_TAG, { "G_RT_TAG", gfx_rt_tag_handler_custom } },                   // G_RT_TAG (0x2c)
+    { OTR_G_RT_SHADOW, { "G_RT_SHADOW", gfx_rt_shadow_handler_custom } },          // G_RT_SHADOW (0x2d)
     { OTR_G_DL_OTR_HASH, { "G_DL_OTR_HASH", gfx_dl_otr_hash_handler_custom } }, // G_DL_OTR_HASH (0x31)
     { OTR_G_VTX_OTR_HASH, { "G_VTX_OTR_HASH", gfx_vtx_hash_handler_custom } },  // G_VTX_OTR_HASH (0x32)
     { OTR_G_MARKER, { "G_MARKER", gfx_marker_handler_otr } },                   // G_MARKER (0X33)
@@ -5413,7 +5425,8 @@ void Interpreter::Run(Gfx* commands, const std::unordered_map<Mtx*, MtxF>& mtx_r
     SpReset();
 
     // ComboShip (ray tracing, scene capture): a new frame's capture starts empty and untagged.
-    mRtCaptureActive = mRtCaptureApi || (CVarGetInteger("gRayTracing.SceneCapture", 0) != 0);
+    mRtCaptureActive =
+        mRtCaptureApi || (CVarGetInteger("gRayTracing.SceneCapture", 0) != 0) || RtShadowsAvailable();
     mRtTag = RT_TAG_NONE;
     if (mRtCaptureActive) {
         RtSceneCapture& cap = mRtCapture[mRtWrite];
@@ -5563,6 +5576,94 @@ void Interpreter::RtCaptureTriangle(const LoadedVertex* v1, const LoadedVertex* 
     } else {
         cap.actorCount++;
     }
+}
+
+bool Interpreter::RtShadowsAvailable() {
+    return (mRapi != nullptr) && (CVarGetInteger("gRayTracing.Shadows", 0) != 0) && mRapi->SupportsRayTracing();
+}
+
+namespace {
+// A 4x4 inverse (cofactors); false if singular.
+bool InvertMatrix4(const float m[4][4], float out[4][4]) {
+    const float* a = &m[0][0];
+    float inv[16];
+    inv[0] = a[5] * a[10] * a[15] - a[5] * a[11] * a[14] - a[9] * a[6] * a[15] + a[9] * a[7] * a[14] +
+             a[13] * a[6] * a[11] - a[13] * a[7] * a[10];
+    inv[4] = -a[4] * a[10] * a[15] + a[4] * a[11] * a[14] + a[8] * a[6] * a[15] - a[8] * a[7] * a[14] -
+             a[12] * a[6] * a[11] + a[12] * a[7] * a[10];
+    inv[8] = a[4] * a[9] * a[15] - a[4] * a[11] * a[13] - a[8] * a[5] * a[15] + a[8] * a[7] * a[13] +
+             a[12] * a[5] * a[11] - a[12] * a[7] * a[9];
+    inv[12] = -a[4] * a[9] * a[14] + a[4] * a[10] * a[13] + a[8] * a[5] * a[14] - a[8] * a[6] * a[13] -
+              a[12] * a[5] * a[10] + a[12] * a[6] * a[9];
+    inv[1] = -a[1] * a[10] * a[15] + a[1] * a[11] * a[14] + a[9] * a[2] * a[15] - a[9] * a[3] * a[14] -
+             a[13] * a[2] * a[11] + a[13] * a[3] * a[10];
+    inv[5] = a[0] * a[10] * a[15] - a[0] * a[11] * a[14] - a[8] * a[2] * a[15] + a[8] * a[3] * a[14] +
+             a[12] * a[2] * a[11] - a[12] * a[3] * a[10];
+    inv[9] = -a[0] * a[9] * a[15] + a[0] * a[11] * a[13] + a[8] * a[1] * a[15] - a[8] * a[3] * a[13] -
+             a[12] * a[1] * a[11] + a[12] * a[3] * a[9];
+    inv[13] = a[0] * a[9] * a[14] - a[0] * a[10] * a[13] - a[8] * a[1] * a[14] + a[8] * a[2] * a[13] +
+              a[12] * a[1] * a[10] - a[12] * a[2] * a[9];
+    inv[2] = a[1] * a[6] * a[15] - a[1] * a[7] * a[14] - a[5] * a[2] * a[15] + a[5] * a[3] * a[14] +
+             a[13] * a[2] * a[7] - a[13] * a[3] * a[6];
+    inv[6] = -a[0] * a[6] * a[15] + a[0] * a[7] * a[14] + a[4] * a[2] * a[15] - a[4] * a[3] * a[14] -
+             a[12] * a[2] * a[7] + a[12] * a[3] * a[6];
+    inv[10] = a[0] * a[5] * a[15] - a[0] * a[7] * a[13] - a[4] * a[1] * a[15] + a[4] * a[3] * a[13] +
+              a[12] * a[1] * a[7] - a[12] * a[3] * a[5];
+    inv[14] = -a[0] * a[5] * a[14] + a[0] * a[6] * a[13] + a[4] * a[1] * a[14] - a[4] * a[2] * a[13] -
+              a[12] * a[1] * a[6] + a[12] * a[2] * a[5];
+    inv[3] = -a[1] * a[6] * a[11] + a[1] * a[7] * a[10] + a[5] * a[2] * a[11] - a[5] * a[3] * a[10] -
+             a[9] * a[2] * a[7] + a[9] * a[3] * a[6];
+    inv[7] = a[0] * a[6] * a[11] - a[0] * a[7] * a[10] - a[4] * a[2] * a[11] + a[4] * a[3] * a[10] +
+             a[8] * a[2] * a[7] - a[8] * a[3] * a[6];
+    inv[11] = -a[0] * a[5] * a[11] + a[0] * a[7] * a[9] + a[4] * a[1] * a[11] - a[4] * a[3] * a[9] -
+              a[8] * a[1] * a[7] + a[8] * a[3] * a[5];
+    inv[15] = a[0] * a[5] * a[10] - a[0] * a[6] * a[9] - a[4] * a[1] * a[10] + a[4] * a[2] * a[9] +
+              a[8] * a[1] * a[6] - a[8] * a[2] * a[5];
+    float det = a[0] * inv[0] + a[1] * inv[4] + a[2] * inv[8] + a[3] * inv[12];
+    if (fabsf(det) < 1e-12f) {
+        return false;
+    }
+    det = 1.0f / det;
+    for (int i = 0; i < 16; i++) {
+        (&out[0][0])[i] = inv[i] * det;
+    }
+    return true;
+}
+} // namespace
+
+void Interpreter::RtShadowPass(const float lightDir[3], float strength) {
+    if (!mRtCaptureActive || !RtShadowsAvailable()) {
+        return;
+    }
+    // The opaque scene so far: this frame's capture, still being written (the translucent list comes next).
+    const RtSceneCapture& cap = mRtCapture[mRtWrite];
+    if (!cap.hasViewProj || cap.triangles.empty() || strength <= 0.0f) {
+        return;
+    }
+    const float len = sqrtf(lightDir[0] * lightDir[0] + lightDir[1] * lightDir[1] + lightDir[2] * lightDir[2]);
+    if (len < 1e-3f) {
+        return;
+    }
+    RtShadowPassInfo info;
+    if (!InvertMatrix4(cap.viewProj, info.invViewProj)) {
+        return;
+    }
+    Flush();
+    info.positions = &cap.triangles[0].pos[0][0];
+    info.vertexStride = sizeof(float) * 3;
+    info.triangleStride = sizeof(RtTriangle);
+    info.triangleCount = cap.triangles.size();
+    for (int i = 0; i < 3; i++) {
+        info.lightDir[i] = lightDir[i] / len;
+    }
+    const int setting = CVarGetInteger("gRayTracing.ShadowDarkness", 45);
+    info.darkness = std::clamp(strength * (float)setting / 100.0f, 0.0f, 1.0f);
+    info.viewport[0] = mRenderingState.viewport.x;
+    info.viewport[1] = mRenderingState.viewport.y;
+    info.viewport[2] = (int)mRenderingState.viewport.width;
+    info.viewport[3] = (int)mRenderingState.viewport.height;
+    info.aspectAdjust = AdjXForAspectRatio(1.0f);
+    mRapi->RtShadowPass(info);
 }
 
 bool Interpreter::DumpRtSceneObj(const std::string& path) const {

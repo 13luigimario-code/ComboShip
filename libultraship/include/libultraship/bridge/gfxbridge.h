@@ -1,6 +1,7 @@
 #pragma once
 
 #include "stdint.h"
+#include <stdbool.h>
 #include "fast/ucodehandlers.h"
 #include "ship/Api.h"
 
@@ -36,6 +37,13 @@ API_EXPORT void GfxGetPixelDepthPrepare(float x, float y);
  * @return Depth value in the range [0, 65535] (16-bit fixed-point).
  */
 API_EXPORT uint16_t GfxGetPixelDepth(float x, float y);
+
+/**
+ * @brief ComboShip (ray tracing): whether ray-traced shadows will be drawn: the renderer can trace rays (Vulkan with
+ * ray queries) and the player turned them on (gRayTracing.Shadows). A game draws gSPRtShadow only when this is true,
+ * and can drop its own blob shadows then.
+ */
+API_EXPORT bool GfxRtShadowsAvailable(void);
 
 #ifdef __cplusplus
 }

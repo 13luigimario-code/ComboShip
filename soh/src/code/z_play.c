@@ -1312,6 +1312,52 @@ void Play_DrawOverlayElements(PlayState* play) {
     }
 }
 
+#ifdef COMBO_BUILD
+#include <libultraship/bridge/gfxbridge.h>
+
+// ComboShip (ray tracing, step 3): ray-traced shadows from the sun (or the moon) outdoors, when the renderer can trace
+// rays and the player turned them on. The pass goes first in the translucent list, so it shades everything opaque
+// drawn this frame and nothing after (translucent surfaces, effects, the HUD). The shadows are as strong as the light
+// is bright, and fade as it nears the horizon. While they're drawn, actors drop their blob shadows (Actor_Draw).
+s32 gComboRtShadowFrame = false;
+
+static void Play_ComboRtShadows(PlayState* play, GraphicsContext* gfxCtx) {
+    Vec3f dir = play->envCtx.sunPos;
+    u8* color = play->envCtx.dirLight1.params.dir.color;
+    f32 len;
+    f32 strength;
+
+    gComboRtShadowFrame = false;
+    if (!GfxRtShadowsAvailable() || play->envCtx.indoors || (play->roomCtx.curRoom.meshHeader == NULL) ||
+        (play->roomCtx.curRoom.meshHeader->base.type == 1)) {
+        return;
+    }
+    len = sqrtf(SQ(dir.x) + SQ(dir.y) + SQ(dir.z));
+    if (len < 1.0f) {
+        return;
+    }
+    dir.x /= len;
+    dir.y /= len;
+    dir.z /= len;
+    if (dir.y < 0.0f) { // night: the moon, opposite the sun
+        dir.x = -dir.x;
+        dir.y = -dir.y;
+        dir.z = -dir.z;
+        color = play->envCtx.dirLight2.params.dir.color;
+    }
+    strength = ((0.3f * color[0]) + (0.59f * color[1]) + (0.11f * color[2])) / 255.0f;
+    strength *= CLAMP(dir.y / 0.25f, 0.0f, 1.0f);
+    if (strength < 0.02f) {
+        return;
+    }
+    OPEN_DISPS(gfxCtx);
+    gSPRtShadow(POLY_XLU_DISP++, (s8)(dir.x * 127.0f), (s8)(dir.y * 127.0f), (s8)(dir.z * 127.0f),
+                (u8)(CLAMP(strength, 0.0f, 1.0f) * 255.0f));
+    CLOSE_DISPS(gfxCtx);
+    gComboRtShadowFrame = true;
+}
+#endif
+
 void Play_Draw(PlayState* play) {
     GraphicsContext* gfxCtx = play->state.gfxCtx;
     Lights* sp228;
@@ -1336,6 +1382,9 @@ void Play_Draw(PlayState* play) {
     }
     // #endregion
 
+#ifdef COMBO_BUILD
+    Play_ComboRtShadows(play, gfxCtx); // first in the translucent list
+#endif
     OPEN_DISPS(gfxCtx);
 
     gSegments[4] = VIRTUAL_TO_PHYSICAL(play->objectCtx.status[play->objectCtx.mainKeepIndex].segment);

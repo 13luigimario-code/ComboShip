@@ -14,6 +14,19 @@ struct GfxClipParameters {
     bool invertY;
 };
 
+// ComboShip (ray tracing, step 3): one shadow pass, over the opaque 3D scene drawn so far in the current framebuffer.
+struct RtShadowPassInfo {
+    const float* positions = nullptr; // triangleCount triangles, 3 vertices of 3 floats each, vertexStride apart
+    size_t vertexStride = 0;          // bytes between two vertices of a triangle
+    size_t triangleStride = 0;        // bytes between two triangles' first vertices
+    size_t triangleCount = 0;
+    float invViewProj[4][4] = {}; // clip -> world, row vectors (the interpreter's convention)
+    float lightDir[3] = {};       // towards the light, normalized
+    float darkness = 0.0f;        // 0..1: how much a shadowed pixel darkens
+    int viewport[4] = {};         // the 3D viewport, Fast3D style (x, y from the bottom left, width, height)
+    float aspectAdjust = 1.0f;    // the interpreter's widescreen factor applied to clip x
+};
+
 enum FilteringMode { FILTER_THREE_POINT, FILTER_LINEAR, FILTER_NONE };
 
 // A hash function used to hash a: pair<float, float>
@@ -79,6 +92,12 @@ class GfxRenderingAPI {
     virtual void SetSrgbMode() = 0;
     virtual ImTextureID GetTextureById(int id) = 0;
     virtual void SetCurrentPrimDepth(float depth) = 0;
+    // ComboShip (ray tracing): whether this backend can trace rays (Vulkan with ray queries), and the shadow pass.
+    virtual bool SupportsRayTracing() {
+        return false;
+    }
+    virtual void RtShadowPass(const RtShadowPassInfo& info) {
+    }
 
   protected:
     int8_t mCurrentDepthTest = 0;

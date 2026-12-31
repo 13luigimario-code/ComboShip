@@ -81,6 +81,8 @@ class GfxRenderingAPIVulkan final : public GfxRenderingAPI {
     void SetSrgbMode() override;
     ImTextureID GetTextureById(int id) override;
     void SetCurrentPrimDepth(float depth) override;
+    bool SupportsRayTracing() override;
+    void RtShadowPass(const RtShadowPassInfo& info) override;
 
   private:
     std::unique_ptr<VulkanState> mVk;

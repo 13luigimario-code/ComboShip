@@ -458,6 +458,10 @@ class Interpreter {
     // Writes the last completed capture as a Wavefront OBJ (groups "world" and "actor"); false if there is none.
     bool DumpRtSceneObj(const std::string& path) const;
     void RtSetTag(uint8_t tag);
+    // Ray-traced shadows (step 3): whether they'll be drawn (backend can trace rays, gRayTracing.Shadows on), and the
+    // pass itself (G_RT_SHADOW), over the opaque scene drawn so far this frame.
+    bool RtShadowsAvailable();
+    void RtShadowPass(const float lightDir[3], float strength);
     void RtCaptureTriangle(const LoadedVertex* v1, const LoadedVertex* v2, const LoadedVertex* v3);
 
     void SetNativeDimensions(float width, float height);

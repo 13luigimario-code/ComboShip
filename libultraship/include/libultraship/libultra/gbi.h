@@ -174,6 +174,8 @@
 #define G_COMBO_RM_POP 0x2b
 // ComboShip (ray tracing, scene capture): what the following draws are (G_RT_TAG_*), for the captured scene.
 #define G_RT_TAG 0x2c
+// ComboShip (ray tracing, step 3): shade the opaque 3D scene drawn so far with ray-traced shadows from one light.
+#define G_RT_SHADOW 0x2d
 #define G_DL_OTR_HASH 0x31
 #define G_VTX_OTR_HASH 0x32
 #define G_MARKER 0x33
@@ -2908,6 +2910,19 @@ typedef union Gfx {
 
 #define gsSPRtTag(tag) \
     { (_SHIFTL(G_RT_TAG, 24, 8)), (uintptr_t)(tag) }
+
+// ComboShip (ray tracing, step 3): ray-traced shadows over everything opaque drawn so far, from a light in the
+// direction (x, y, z) (signed bytes, towards the light), shadows darkening by strength/255 of the player's setting.
+// Put it at the start of the translucent list, after the opaque one. Does nothing unless the renderer can trace rays
+// and the player turned the shadows on (GfxRtShadowsAvailable).
+#define gSPRtShadow(pkt, x, y, z, strength)                                                                    \
+    {                                                                                                          \
+        Gfx* _g0 = (Gfx*)(pkt);                                                                                \
+                                                                                                               \
+        _g0->words.w0 = _SHIFTL(G_RT_SHADOW, 24, 8) | _SHIFTL((u8)(x), 16, 8) | _SHIFTL((u8)(y), 8, 8) |       \
+                        _SHIFTL((u8)(z), 0, 8);                                                                \
+        _g0->words.w1 = (uintptr_t)(u8)(strength);                                                             \
+    }
 
 #define gSPExtraGeometryMode(pkt, c, s)                                                 \
     _DW({                                                                               \
