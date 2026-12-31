@@ -635,7 +635,20 @@ void Room_Draw(PlayState* play, Room* room, u32 flags) {
     if (room->segment != NULL) {
         gSegments[3] = VIRTUAL_TO_PHYSICAL(room->segment);
         assert(room->meshHeader->base.type < ARRAY_COUNTU(sRoomDrawHandlers));
+#ifdef COMBO_BUILD
+        // ComboShip (ray tracing, scene capture): a room's meshes are the world, for the captured scene (G_RT_TAG).
+        OPEN_DISPS(play->state.gfxCtx);
+        gSPRtTag(POLY_OPA_DISP++, G_RT_TAG_WORLD);
+        gSPRtTag(POLY_XLU_DISP++, G_RT_TAG_WORLD);
+        CLOSE_DISPS(play->state.gfxCtx);
+#endif
         sRoomDrawHandlers[room->meshHeader->base.type](play, room, flags);
+#ifdef COMBO_BUILD
+        OPEN_DISPS(play->state.gfxCtx);
+        gSPRtTag(POLY_OPA_DISP++, G_RT_TAG_NONE);
+        gSPRtTag(POLY_XLU_DISP++, G_RT_TAG_NONE);
+        CLOSE_DISPS(play->state.gfxCtx);
+#endif
     }
 }
 

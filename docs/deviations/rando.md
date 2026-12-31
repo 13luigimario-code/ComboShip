@@ -4562,3 +4562,28 @@ same inputs at both ages, adult Link's forms used to drift apart from child Link
 Adult Link's areas have enemies that child Link's don't, and those still push him. A Deku Baba next to Link's house
 pushes Link as it always has, but the fast ball gets deeper into it first, so it can be shoved up to 30 units in a
 frame.
+
+## Ray tracing, step 2: scene capture (2026-12-31)
+
+The renderer now records the 3D scene of each frame, so the ray tracing steps after this one have geometry to trace
+rays against. Nothing changes on screen: capture is off by default, and the console variable
+`gRayTracing.SceneCapture` turns it on.
+
+- **Tags.** A new display-list command, `G_RT_TAG` (opcode `0x2c`, `gSPRtTag`), marks what the draws after it are:
+  `G_RT_TAG_WORLD`, `G_RT_TAG_ACTOR` or `G_RT_TAG_NONE`. Both games tag their rooms as world (`Room_Draw`) and every
+  actor's model as actor (`Actor_Draw`, around `actor->draw`, so the blob shadow under it is left out). Everything
+  else is untagged and left out: the sky, effects and particles, the HUD and other 2D.
+- **What's captured.** Every tagged triangle, in world space, with the face culling it was drawn with. Capture happens
+  before clipping and culling, so geometry off screen or facing away from the camera is included; it can still cast a
+  shadow or show in a reflection. Each frame also keeps the camera's view-projection matrix. The games put the camera
+  in the projection matrix, so the modelview matrix alone takes a vertex to world space. Draws under an orthographic
+  projection are never captured, even if tagged.
+- **Reading it.** `Interpreter::GetRtScene()` returns the last completed frame. Each rendered frame is its own capture,
+  so with frame interpolation the capture matches what's on screen.
+- **Checking it.** Setting `gRayTracing.DumpScene` to 1 writes the next captured frame to `rt_scene.obj` in the app
+  folder, in two groups, `world` and `actor`, with the view-projection matrix in a comment.
+
+**Limits, for the next steps:** both games skip drawing actors and rooms they think the camera can't see, so those
+aren't captured. A shadow from something just off screen will need its caster drawn anyway. OoT's pre-rendered rooms
+(Market, Kakariko's houses) have no 3D geometry to capture; the plan is to use their collision meshes. Textures and
+alpha aren't recorded yet, so cut-out leaves and fences will be solid to rays until a later step adds them.
