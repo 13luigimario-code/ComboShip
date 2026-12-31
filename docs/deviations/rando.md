@@ -4618,4 +4618,5 @@ default 45%) sets how dark a shadow is in full sunlight.
   yet.
 - **Off-screen casters:** the games don't draw some rooms and actors when the camera can't see them, so those can't
   cast a shadow into view.
-- **Testing:** this was tested on Linux with Mesa's software ray tracing (lavapipe), not yet on a real GPU.
+- **Testing:** tested on Linux with Mesa's software ray tracing (lavapipe) in OOT's Hyrule Field and MM's South
+  Clock Town, with the Vulkan validation layer reporting nothing. Not yet tested on a real GPU.
