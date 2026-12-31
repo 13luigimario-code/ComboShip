@@ -4520,3 +4520,20 @@ MM:
   speed.
 - **Drawing.** The hood sits on the form's head, at the place of child Link's head, as in 2Ship. It uses the child's
   model at either age, because the forms are the same at both. Goron Link's rolling ball shows no hood.
+
+## Vulkan renderer backend: ray tracing plan, step 1 (2026-12-31)
+
+ComboShip can now draw with Vulkan. This is the first step of the hybrid ray tracing plan: the game keeps rasterizing
+the N64 scene as it does now, and later steps add ray-traced shadows, ambient occlusion and reflections, which need a
+Vulkan (or D3D12) renderer. Upstream SoH and 2Ship have no Vulkan backend.
+
+- **Where.** Settings → Graphics → Renderer API → "Vulkan", on Windows and Linux. OpenGL and DirectX 11 are unchanged
+  and stay the defaults. macOS keeps Metal (Vulkan there would need MoltenVK).
+- **Needs.** A GPU and driver with Vulkan 1.3 and `VK_KHR_push_descriptor`, which current NVIDIA, AMD and Intel drivers
+  have. If the device lacks them, Vulkan is not offered in the list.
+- **What it draws.** Everything the other backends draw: the game, the pause menu's framebuffer effects, MSAA, the
+  ImGui menus, window resizing and windowed fullscreen. Shaders are generated the same way as OpenGL's and compiled
+  to SPIR-V at run time.
+- **Not yet.** ImGui windows can't be dragged outside the game window (multi-viewport) on Vulkan; they stay inside it.
+- **Debugging.** Starting ComboShip with the environment variable `LUS_VULKAN_VALIDATION=1` turns on the Khronos
+  validation layer, if it is installed, and logs its warnings.

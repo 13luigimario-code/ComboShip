@@ -169,6 +169,14 @@ endif()
 
 target_link_libraries(libultraship PUBLIC prism monocypher)
 
+# ComboShip: the optional Vulkan renderer backend (cmake/dependencies/vulkan.cmake).
+if(LUS_VULKAN_ENABLED)
+    target_sources(libultraship PRIVATE ${LUS_VULKAN_SOURCES})
+    target_include_directories(libultraship PRIVATE ${LUS_VULKAN_INCLUDES})
+    target_compile_definitions(libultraship PRIVATE ENABLE_VULKAN VK_NO_PROTOTYPES)
+    target_link_libraries(libultraship PRIVATE ${LUS_VULKAN_LIBS})
+endif()
+
 if(ENABLE_SCRIPTING)
     target_link_libraries(libultraship PUBLIC libtcc libtcc1)
     target_compile_definitions(libultraship PUBLIC ENABLE_SCRIPTING)
