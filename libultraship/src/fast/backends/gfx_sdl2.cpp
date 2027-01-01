@@ -47,6 +47,9 @@
 
 #include "ship/window/gui/Gui.h"
 #include "fast/Fast3dGui.h"
+#ifdef ENABLE_VULKAN
+#include "fast/backends/gfx_vulkan.h"
+#endif
 
 #ifdef _WIN32
 #include <WTypesbase.h>
@@ -394,7 +397,13 @@ void GfxWindowBackendSDL2::Init(const char* gameName, const char* gfxApiName, bo
 #endif
 
     if (use_vulkan) {
-        flags = flags | SDL_WINDOW_VULKAN;
+#ifdef ENABLE_VULKAN
+        // Only if SDL can do Vulkan; a window asking for it otherwise isn't created at all (the backend then makes
+        // its surface on the plain window).
+        if (GfxRenderingAPIVulkan::SdlHasVulkan()) {
+            flags = flags | SDL_WINDOW_VULKAN;
+        }
+#endif
     } else if (use_opengl) {
         flags = flags | SDL_WINDOW_OPENGL;
     } else {
@@ -840,4 +849,18 @@ bool GfxWindowBackendSDL2::IsFullscreen() {
     return mFullScreen;
 }
 } // namespace Fast
+#endif
+
+#ifdef _WIN32
+// ComboShip (Vulkan backend): the window's Win32 handles, for a Vulkan surface when SDL was built without Vulkan.
+bool LusSdlGetWin32Handles(SDL_Window* window, void** hwnd, void** hinstance) {
+    SDL_SysWMinfo info;
+    SDL_VERSION(&info.version);
+    if (!SDL_GetWindowWMInfo(window, &info) || info.subsystem != SDL_SYSWM_WINDOWS) {
+        return false;
+    }
+    *hwnd = info.info.win.window;
+    *hinstance = info.info.win.hinstance;
+    return true;
+}
 #endif
