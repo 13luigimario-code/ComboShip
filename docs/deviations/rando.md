@@ -4629,3 +4629,29 @@ a capable GPU. Now, when SDL can't do Vulkan, the renderer does those steps itse
 `vulkan-1.dll` directly (volk), asks for the Win32 surface extension, opens a plain window (no `SDL_WINDOW_VULKAN`) and
 makes its surface from the window's HWND. Where SDL has Vulkan (Linux), nothing changes. When Vulkan isn't offered,
 the log now says why.
+
+## Ray tracing, step 4: ray-traced ambient occlusion (2027-01-01)
+
+**Settings → Graphics → Ray-Traced Ambient Occlusion** adds soft shading where light has a hard time reaching: in
+corners, where walls meet floors, under and around characters and objects. Unlike the shadows, it works indoors too
+(dungeons, houses, caves). Like them, it needs the Vulkan renderer and a ray tracing graphics card, and does nothing
+otherwise. **Ambient Occlusion Strength** (10–100%, default 60%) sets how dark the most enclosed spots get.
+**Ambient Occlusion Radius** (10–120 game units, default 40; child Link is about 50 tall) sets how far away geometry
+still shades a spot.
+
+- **How it's drawn.** The same pass as the shadows (`G_RT_SHADOW`), now in two steps.
+  1. For each opaque pixel, 8 short rays go out over the hemisphere above the surface. Hits closer in shade more. The
+     shadow ray is traced in the same step, and both results go into a small two-channel target.
+  2. The AO is blurred (5×5, only across similar depths, so it doesn't bleed over edges), then multiplied into the
+     picture along with the shadow.
+- **Indoors:** the games now put the pass in the translucent list indoors too, with no light, so there it's AO only.
+  It's still left out in pre-rendered rooms.
+- **Blob shadows:** actors drop theirs only while ray-traced shadows are drawn; with AO alone, they keep them.
+- **Better surface normals.** The normal at each pixel now comes from its neighbours on the same surface (of each pair,
+  the nearer in depth) instead of screen-space derivatives. That also removes most of the speckles the shadows had on
+  characters' outlines.
+- `gRayTracing.AoRays` (1–32, default 8) sets the rays per pixel; it isn't in the menu.
+
+**Limits:** AO comes only from captured geometry, so the same holes as the shadows apply (cut-out textures block
+fully, casters off screen are missing). With 8 rays and no accumulation over frames, a faint pattern can show
+through the blur on flat surfaces.

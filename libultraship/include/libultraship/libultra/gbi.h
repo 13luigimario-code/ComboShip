@@ -2911,10 +2911,10 @@ typedef union Gfx {
 #define gsSPRtTag(tag) \
     { (_SHIFTL(G_RT_TAG, 24, 8)), (uintptr_t)(tag) }
 
-// ComboShip (ray tracing, step 3): ray-traced shadows over everything opaque drawn so far, from a light in the
-// direction (x, y, z) (signed bytes, towards the light), shadows darkening by strength/255 of the player's setting.
-// Put it at the start of the translucent list, after the opaque one. Does nothing unless the renderer can trace rays
-// and the player turned the shadows on (GfxRtShadowsAvailable).
+// ComboShip (ray tracing, steps 3-4): ray-traced lighting over everything opaque drawn so far: shadows from a light in
+// the direction (x, y, z) (signed bytes, towards the light), darkening by strength/255 of the player's setting (0: no
+// shadows), and ambient occlusion if the player turned it on. Put it at the start of the translucent list, after the
+// opaque one. Does nothing unless the renderer can trace rays (GfxRtShadowsAvailable, GfxRtAoAvailable).
 #define gSPRtShadow(pkt, x, y, z, strength)                                                                    \
     {                                                                                                          \
         Gfx* _g0 = (Gfx*)(pkt);                                                                                \

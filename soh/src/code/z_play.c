@@ -1315,46 +1315,56 @@ void Play_DrawOverlayElements(PlayState* play) {
 #ifdef COMBO_BUILD
 #include <libultraship/bridge/gfxbridge.h>
 
-// ComboShip (ray tracing, step 3): ray-traced shadows from the sun (or the moon) outdoors, when the renderer can trace
-// rays and the player turned them on. The pass goes first in the translucent list, so it shades everything opaque
-// drawn this frame and nothing after (translucent surfaces, effects, the HUD). The shadows are as strong as the light
-// is bright, and fade as it nears the horizon. While they're drawn, actors drop their blob shadows (Actor_Draw).
+// ComboShip (ray tracing, steps 3-4): ray-traced lighting, when the renderer can trace rays and the player turned it
+// on: shadows from the sun (or the moon) outdoors, and ambient occlusion everywhere. The pass goes first in the
+// translucent list, so it shades everything opaque drawn this frame and nothing after (translucent surfaces, effects,
+// the HUD). The shadows are as strong as the light is bright, and fade as it nears the horizon; indoors the pass
+// carries no light (AO only). While shadows are drawn, actors drop their blob shadows (Actor_Draw).
 s32 gComboRtShadowFrame = false;
 
 static void Play_ComboRtShadows(PlayState* play, GraphicsContext* gfxCtx) {
     Vec3f dir = play->envCtx.sunPos;
     u8* color = play->envCtx.dirLight1.params.dir.color;
+    const bool shadows = GfxRtShadowsAvailable();
+    const bool ao = GfxRtAoAvailable();
     f32 len;
-    f32 strength;
+    f32 strength = 0.0f;
 
     gComboRtShadowFrame = false;
-    if (!GfxRtShadowsAvailable() || play->envCtx.indoors || (play->roomCtx.curRoom.meshHeader == NULL) ||
+    if ((!shadows && !ao) || (play->roomCtx.curRoom.meshHeader == NULL) ||
         (play->roomCtx.curRoom.meshHeader->base.type == 1)) {
-        return;
+        return; // nothing to draw, or a pre-rendered room (no 3D geometry)
     }
     len = sqrtf(SQ(dir.x) + SQ(dir.y) + SQ(dir.z));
-    if (len < 1.0f) {
-        return;
+    if (shadows && !(play->envCtx.indoors) && (len >= 1.0f)) {
+        dir.x /= len;
+        dir.y /= len;
+        dir.z /= len;
+        if (dir.y < 0.0f) { // night: the moon, opposite the sun
+            dir.x = -dir.x;
+            dir.y = -dir.y;
+            dir.z = -dir.z;
+            color = play->envCtx.dirLight2.params.dir.color;
+        }
+        strength = ((0.3f * color[0]) + (0.59f * color[1]) + (0.11f * color[2])) / 255.0f;
+        strength *= CLAMP(dir.y / 0.25f, 0.0f, 1.0f);
+        if (strength < 0.02f) {
+            strength = 0.0f;
+        }
     }
-    dir.x /= len;
-    dir.y /= len;
-    dir.z /= len;
-    if (dir.y < 0.0f) { // night: the moon, opposite the sun
-        dir.x = -dir.x;
-        dir.y = -dir.y;
-        dir.z = -dir.z;
-        color = play->envCtx.dirLight2.params.dir.color;
-    }
-    strength = ((0.3f * color[0]) + (0.59f * color[1]) + (0.11f * color[2])) / 255.0f;
-    strength *= CLAMP(dir.y / 0.25f, 0.0f, 1.0f);
-    if (strength < 0.02f) {
-        return;
+    if (strength <= 0.0f) {
+        if (!ao) {
+            return;
+        }
+        dir.x = 0.0f; // no light: AO only
+        dir.y = 1.0f;
+        dir.z = 0.0f;
     }
     OPEN_DISPS(gfxCtx);
     gSPRtShadow(POLY_XLU_DISP++, (s8)(dir.x * 127.0f), (s8)(dir.y * 127.0f), (s8)(dir.z * 127.0f),
                 (u8)(CLAMP(strength, 0.0f, 1.0f) * 255.0f));
     CLOSE_DISPS(gfxCtx);
-    gComboRtShadowFrame = true;
+    gComboRtShadowFrame = strength > 0.0f;
 }
 #endif
 
