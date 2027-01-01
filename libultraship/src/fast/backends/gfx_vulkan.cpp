@@ -62,6 +62,11 @@
 #include "ship/config/ConsoleVariable.h"
 #include "fast/interpreter.h"
 
+#ifdef _WIN32
+// gfx_sdl2.cpp: the SDL window's Win32 handles (that file includes <windows.h>; this one doesn't).
+bool LusSdlGetWin32Handles(SDL_Window* window, void** hwnd, void** hinstance);
+#endif
+
 namespace Fast {
 
 // The OpenGL backend's combiner-formula helper and include loader (gfx_opengl.cpp), reused so both backends build
@@ -1631,24 +1636,81 @@ bool DeviceUsable(VkPhysicalDevice gpu, VkSurfaceKHR surface, uint32_t* family) 
 
 bool sVolkReady = false;
 
+// Whether SDL itself can do Vulkan. vcpkg's sdl2 (the Windows build's) is built without it unless its "vulkan"
+// feature is asked for; then SDL can't load the loader, report instance extensions, make a surface, or open a
+// window with SDL_WINDOW_VULKAN, and on Windows we do those ourselves.
+bool sSdlVulkan = false;
+
 bool LoadVulkanLoader() {
     if (sVolkReady) {
         return true;
     }
     // SDL loads the loader for windows made with SDL_WINDOW_VULKAN; before that (the support probe) load it here.
-    if (SDL_Vulkan_GetVkGetInstanceProcAddr() == nullptr && SDL_Vulkan_LoadLibrary(nullptr) != 0) {
+    if (SDL_Vulkan_GetVkGetInstanceProcAddr() != nullptr || SDL_Vulkan_LoadLibrary(nullptr) == 0) {
+        auto getProc = reinterpret_cast<PFN_vkGetInstanceProcAddr>(SDL_Vulkan_GetVkGetInstanceProcAddr());
+        if (getProc != nullptr) {
+            volkInitializeCustom(getProc);
+            sSdlVulkan = true;
+            sVolkReady = true;
+            return true;
+        }
+    }
+#ifdef _WIN32
+    // SDL without Vulkan: the system's loader (vulkan-1.dll, installed with the graphics driver) directly.
+    if (volkInitialize() == VK_SUCCESS) {
+        sVolkReady = true;
+        return true;
+    }
+#endif
+    return false;
+}
+
+// The window's surface: SDL's, or on Windows without SDL Vulkan, a Win32 surface on the window's HWND (its create
+// info declared here, not through VK_USE_PLATFORM_WIN32_KHR, which would pull <windows.h> into this file).
+bool CreateWindowSurface(SDL_Window* window, VkInstance instance, VkSurfaceKHR* surface) {
+    if (sSdlVulkan) {
+        if (!SDL_Vulkan_CreateSurface(window, instance, surface)) {
+            SPDLOG_ERROR("Vulkan: couldn't create the window surface: {}", SDL_GetError());
+            return false;
+        }
+        return true;
+    }
+#ifdef _WIN32
+    struct Win32SurfaceCreateInfo {
+        VkStructureType sType;
+        const void* pNext;
+        VkFlags flags;
+        void* hinstance;
+        void* hwnd;
+    };
+    using CreateWin32Surface = VkResult(VKAPI_PTR*)(VkInstance, const Win32SurfaceCreateInfo*,
+                                                     const VkAllocationCallbacks*, VkSurfaceKHR*);
+    auto create = reinterpret_cast<CreateWin32Surface>(vkGetInstanceProcAddr(instance, "vkCreateWin32SurfaceKHR"));
+    void* hwnd = nullptr;
+    void* hinstance = nullptr;
+    if (create == nullptr || !LusSdlGetWin32Handles(window, &hwnd, &hinstance)) {
+        SPDLOG_ERROR("Vulkan: couldn't create the window surface (no Win32 surface support or window handle)");
         return false;
     }
-    auto getProc = reinterpret_cast<PFN_vkGetInstanceProcAddr>(SDL_Vulkan_GetVkGetInstanceProcAddr());
-    if (getProc == nullptr) {
+    Win32SurfaceCreateInfo ci{ static_cast<VkStructureType>(1000009000), // VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR
+                               nullptr, 0, hinstance, hwnd };
+    const VkResult r = create(instance, &ci, nullptr, surface);
+    if (r != VK_SUCCESS) {
+        SPDLOG_ERROR("Vulkan: vkCreateWin32SurfaceKHR failed ({})", static_cast<int>(r));
         return false;
     }
-    volkInitializeCustom(getProc);
-    sVolkReady = true;
     return true;
+#else
+    SPDLOG_ERROR("Vulkan: SDL was built without Vulkan support");
+    return false;
+#endif
 }
 
 } // namespace
+
+bool GfxRenderingAPIVulkan::SdlHasVulkan() {
+    return LoadVulkanLoader() && sSdlVulkan;
+}
 
 bool GfxRenderingAPIVulkan::IsSupported() {
     static int sSupported = -1;
@@ -1660,7 +1722,13 @@ bool GfxRenderingAPIVulkan::IsSupported() {
     if (!videoWasUp && SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) {
         return false;
     }
-    if (!LoadVulkanLoader() || volkGetInstanceVersion() < VK_API_VERSION_1_3) {
+    // Why Vulkan isn't in the Renderer API list, when it isn't, goes to the log.
+    if (!LoadVulkanLoader()) {
+        SPDLOG_INFO("Vulkan renderer not offered: no Vulkan loader ({})", SDL_GetError());
+        return false;
+    }
+    if (volkGetInstanceVersion() < VK_API_VERSION_1_3) {
+        SPDLOG_INFO("Vulkan renderer not offered: the Vulkan loader is older than 1.3");
         return false;
     }
     VkApplicationInfo app{ VK_STRUCTURE_TYPE_APPLICATION_INFO };
@@ -1669,6 +1737,7 @@ bool GfxRenderingAPIVulkan::IsSupported() {
     ci.pApplicationInfo = &app;
     VkInstance instance = VK_NULL_HANDLE;
     if (vkCreateInstance(&ci, nullptr, &instance) != VK_SUCCESS) {
+        SPDLOG_INFO("Vulkan renderer not offered: couldn't create a Vulkan 1.3 instance");
         return false;
     }
     volkLoadInstanceOnly(instance);
@@ -1684,6 +1753,11 @@ bool GfxRenderingAPIVulkan::IsSupported() {
         }
     }
     vkDestroyInstance(instance, nullptr);
+    if (sSupported == 1) {
+        SPDLOG_INFO("Vulkan renderer offered{}", sSdlVulkan ? "" : " (loader and window surface without SDL)");
+    } else {
+        SPDLOG_INFO("Vulkan renderer not offered: no GPU with Vulkan 1.3, dynamic rendering and push descriptors");
+    }
     return sSupported == 1;
 }
 
@@ -1786,10 +1860,17 @@ bool GfxRenderingAPIVulkan::InitForWindow(SDL_Window* window) {
     }
 
     // Instance
-    unsigned int extCount = 0;
-    SDL_Vulkan_GetInstanceExtensions(window, &extCount, nullptr);
-    std::vector<const char*> exts(extCount);
-    SDL_Vulkan_GetInstanceExtensions(window, &extCount, exts.data());
+    std::vector<const char*> exts;
+    if (sSdlVulkan) {
+        unsigned int extCount = 0;
+        SDL_Vulkan_GetInstanceExtensions(window, &extCount, nullptr);
+        exts.resize(extCount);
+        SDL_Vulkan_GetInstanceExtensions(window, &extCount, exts.data());
+    } else {
+#ifdef _WIN32
+        exts = { VK_KHR_SURFACE_EXTENSION_NAME, "VK_KHR_win32_surface" };
+#endif
+    }
     std::vector<const char*> layers;
     const char* validation = std::getenv("LUS_VULKAN_VALIDATION");
     const bool wantValidation = validation != nullptr && validation[0] == '1';
@@ -1829,8 +1910,7 @@ bool GfxRenderingAPIVulkan::InitForWindow(SDL_Window* window) {
         return false;
     }
     volkLoadInstance(v.instance);
-    if (!SDL_Vulkan_CreateSurface(window, v.instance, &v.surface)) {
-        SPDLOG_ERROR("Vulkan: couldn't create the window surface: {}", SDL_GetError());
+    if (!CreateWindowSurface(window, v.instance, &v.surface)) {
         return false;
     }
 

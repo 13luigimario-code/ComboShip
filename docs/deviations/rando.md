@@ -4620,3 +4620,12 @@ default 45%) sets how dark a shadow is in full sunlight.
   cast a shadow into view.
 - **Testing:** tested on Linux with Mesa's software ray tracing (lavapipe) in OOT's Hyrule Field and MM's South
   Clock Town, with the Vulkan validation layer reporting nothing. Not yet tested on a real GPU.
+
+## Vulkan renderer: offered on Windows (2027-01-01)
+
+The Windows build's SDL2 comes from vcpkg, whose `sdl2` port leaves Vulkan out unless its `vulkan` feature is asked
+for. Without it, SDL couldn't load the Vulkan loader, so the Vulkan renderer was never offered on Windows, even with
+a capable GPU. Now, when SDL can't do Vulkan, the renderer does those steps itself on Windows: it loads the driver's
+`vulkan-1.dll` directly (volk), asks for the Win32 surface extension, opens a plain window (no `SDL_WINDOW_VULKAN`) and
+makes its surface from the window's HWND. Where SDL has Vulkan (Linux), nothing changes. When Vulkan isn't offered,
+the log now says why.

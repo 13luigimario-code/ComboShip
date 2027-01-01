@@ -27,6 +27,9 @@ class GfxRenderingAPIVulkan final : public GfxRenderingAPI {
     // Whether this machine has a usable Vulkan driver (a Vulkan 1.3 device that can present). Cheap after the first
     // call; used to decide whether to offer the backend at all.
     static bool IsSupported();
+    // Whether SDL itself was built with Vulkan (the window then needs SDL_WINDOW_VULKAN). Without it (vcpkg's sdl2
+    // on Windows) the backend loads the Vulkan loader and makes the window surface itself.
+    static bool SdlHasVulkan();
 
     // Fast3dGui: creates the device, swapchain and ImGui's Vulkan backend. Called before Init(), while the SDL window
     // backend initializes ImGui (the same point the Metal backend sets itself up).
