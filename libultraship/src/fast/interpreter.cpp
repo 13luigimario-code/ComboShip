@@ -3999,8 +3999,8 @@ bool gfx_rt_tag_handler_custom(F3DGfx** cmd0) {
     return false;
 }
 
-// ComboShip (ray tracing, step 3): G_RT_SHADOW — w0's low 24 bits are the light direction (signed bytes x, y, z,
-// towards the light), w1 the strength (0-255).
+// ComboShip (ray tracing, steps 3-4): G_RT_SHADOW — the lighting pass. w0's low 24 bits are the light direction
+// (signed bytes x, y, z, towards the light), w1 the shadows' strength (0-255; 0: AO only, if that's on).
 bool gfx_rt_shadow_handler_custom(F3DGfx** cmd0) {
     Interpreter* gfx = mInstance.lock().get();
     const uint32_t w0 = (uint32_t)(*cmd0)->words.w0;
@@ -5425,8 +5425,8 @@ void Interpreter::Run(Gfx* commands, const std::unordered_map<Mtx*, MtxF>& mtx_r
     SpReset();
 
     // ComboShip (ray tracing, scene capture): a new frame's capture starts empty and untagged.
-    mRtCaptureActive =
-        mRtCaptureApi || (CVarGetInteger("gRayTracing.SceneCapture", 0) != 0) || RtShadowsAvailable();
+    mRtCaptureActive = mRtCaptureApi || (CVarGetInteger("gRayTracing.SceneCapture", 0) != 0) ||
+                       RtShadowsAvailable() || RtAoAvailable();
     mRtTag = RT_TAG_NONE;
     if (mRtCaptureActive) {
         RtSceneCapture& cap = mRtCapture[mRtWrite];
@@ -5582,6 +5582,11 @@ bool Interpreter::RtShadowsAvailable() {
     return (mRapi != nullptr) && (CVarGetInteger("gRayTracing.Shadows", 0) != 0) && mRapi->SupportsRayTracing();
 }
 
+bool Interpreter::RtAoAvailable() {
+    return (mRapi != nullptr) && (CVarGetInteger("gRayTracing.AmbientOcclusion", 0) != 0) &&
+           mRapi->SupportsRayTracing();
+}
+
 namespace {
 // A 4x4 inverse (cofactors); false if singular.
 bool InvertMatrix4(const float m[4][4], float out[4][4]) {
@@ -5632,17 +5637,21 @@ bool InvertMatrix4(const float m[4][4], float out[4][4]) {
 } // namespace
 
 void Interpreter::RtShadowPass(const float lightDir[3], float strength) {
-    if (!mRtCaptureActive || !RtShadowsAvailable()) {
+    const bool shadows = RtShadowsAvailable() && (strength > 0.0f);
+    const bool ao = RtAoAvailable();
+    if (!mRtCaptureActive || (!shadows && !ao)) {
         return;
     }
     // The opaque scene so far: this frame's capture, still being written (the translucent list comes next).
     const RtSceneCapture& cap = mRtCapture[mRtWrite];
-    if (!cap.hasViewProj || cap.triangles.empty() || strength <= 0.0f) {
+    if (!cap.hasViewProj || cap.triangles.empty()) {
         return;
     }
-    const float len = sqrtf(lightDir[0] * lightDir[0] + lightDir[1] * lightDir[1] + lightDir[2] * lightDir[2]);
+    float len = sqrtf(lightDir[0] * lightDir[0] + lightDir[1] * lightDir[1] + lightDir[2] * lightDir[2]);
+    const float up[3] = { 0.0f, 1.0f, 0.0f };
     if (len < 1e-3f) {
-        return;
+        lightDir = up; // no light (AO only)
+        len = 1.0f;
     }
     RtShadowPassInfo info;
     if (!InvertMatrix4(cap.viewProj, info.invViewProj)) {
@@ -5657,7 +5666,10 @@ void Interpreter::RtShadowPass(const float lightDir[3], float strength) {
         info.lightDir[i] = lightDir[i] / len;
     }
     const int setting = CVarGetInteger("gRayTracing.ShadowDarkness", 45);
-    info.darkness = std::clamp(strength * (float)setting / 100.0f, 0.0f, 1.0f);
+    info.darkness = shadows ? std::clamp(strength * (float)setting / 100.0f, 0.0f, 1.0f) : 0.0f;
+    info.aoStrength = ao ? std::clamp((float)CVarGetInteger("gRayTracing.AoStrength", 60) / 100.0f, 0.0f, 1.0f) : 0.0f;
+    info.aoRadius = (float)std::clamp(CVarGetInteger("gRayTracing.AoRadius", 40), 5, 200);
+    info.aoRays = std::clamp(CVarGetInteger("gRayTracing.AoRays", 8), 1, 32);
     info.viewport[0] = mRenderingState.viewport.x;
     info.viewport[1] = mRenderingState.viewport.y;
     info.viewport[2] = (int)mRenderingState.viewport.width;

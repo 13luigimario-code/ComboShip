@@ -419,21 +419,22 @@ void main() {
 }
 )";
 
-std::string RtShadowFs(bool msDepth) {
-    std::string s = R"(#version 460
-#extension GL_EXT_ray_query : require
-layout(set = 0, binding = 0) uniform accelerationStructureEXT uScene;
-)";
-    s += msDepth ? "layout(set = 0, binding = 1) uniform sampler2DMS uDepth;\n#define DEPTH_AT(p) texelFetch(uDepth, p, 0).r\n"
-                 : "layout(set = 0, binding = 1) uniform sampler2D uDepth;\n#define DEPTH_AT(p) texelFetch(uDepth, p, 0).r\n";
+// The two lighting passes share their depth reading and reconstruction.
+std::string RtCommonGlsl(bool msDepth) {
+    std::string s = msDepth ? "layout(set = 0, binding = 1) uniform sampler2DMS uDepth;\n#define DEPTH_SIZE textureSize(uDepth)\n"
+                            : "layout(set = 0, binding = 1) uniform sampler2D uDepth;\n#define DEPTH_SIZE textureSize(uDepth, 0)\n";
     s += R"(
 layout(push_constant) uniform Push {
     mat4 invViewProj; // uploaded row-major from row-vector math: invViewProj * v here is v * M there
-    vec4 light;       // xyz towards the light, w darkness
+    vec4 light;       // xyz towards the light, w shadow darkness (0: no shadows)
     vec4 viewport;    // the 3D viewport in framebuffer pixels: x, y (top), width, height
-    vec4 params;      // x: widescreen factor on clip x
+    vec4 params;      // x: widescreen factor on clip x, y: AO strength (0: no AO), z: AO radius, w: AO rays
 } pc;
-layout(location = 0) out vec4 outColor;
+
+float DepthAt(ivec2 p) {
+    p = clamp(p, ivec2(0), DEPTH_SIZE - 1);
+    return texelFetch(uDepth, p, 0).r;
+}
 
 vec3 Unproject(vec2 frag, float ndcZ) {
     float x = ((frag.x - pc.viewport.x) / pc.viewport.z) * 2.0 - 1.0;
@@ -442,32 +443,138 @@ vec3 Unproject(vec2 frag, float ndcZ) {
     return w.xyz / w.w;
 }
 
+vec3 PosAt(ivec2 p) {
+    return Unproject(vec2(p) + 0.5, DepthAt(p) * 2.0 - 1.0);
+}
+
+// Distance along the view (for comparing depths): 1/w of the unprojected point.
+float LinearDepth(float d) {
+    return 1.0 / (pc.invViewProj * vec4(0.0, 0.0, d * 2.0 - 1.0, 1.0)).w;
+}
+)";
+    return s;
+}
+
+// Pass 1: per pixel, the AO (red: how open the surface is) and the shadow (green: 1 lit, 0 in shadow), traced
+// through the frame's captured triangles, into a small single-sampled target.
+std::string RtTraceFs(bool msDepth) {
+    std::string s = R"(#version 460
+#extension GL_EXT_ray_query : require
+layout(set = 0, binding = 0) uniform accelerationStructureEXT uScene;
+)";
+    s += RtCommonGlsl(msDepth);
+    s += R"(
+layout(location = 0) out vec2 outRt;
+
+bool Hit(vec3 origin, vec3 dir, float tMax, uint flags, out float t) {
+    rayQueryEXT q;
+    rayQueryInitializeEXT(q, uScene, flags | gl_RayFlagsOpaqueEXT, 0xFF, origin, 0.0, dir, tMax);
+    while (rayQueryProceedEXT(q)) {
+    }
+    if (rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT) {
+        t = tMax;
+        return false;
+    }
+    t = rayQueryGetIntersectionTEXT(q, true);
+    return true;
+}
+
 void main() {
-    outColor = vec4(1.0);
-    float d = DEPTH_AT(ivec2(gl_FragCoord.xy));
+    outRt = vec2(1.0);
+    ivec2 p = ivec2(gl_FragCoord.xy);
+    float d = DepthAt(p);
     if (d >= 0.99999) {
         return; // nothing opaque here (the sky)
     }
-    vec3 pos = Unproject(gl_FragCoord.xy, d * 2.0 - 1.0);
+    vec3 pos = PosAt(p);
     vec3 eye = Unproject(gl_FragCoord.xy, -1.0);
-    vec3 n = cross(dFdx(pos), dFdy(pos));
-    float nl = length(n);
     vec3 toEye = eye - pos;
     float dist = length(toEye);
-    n = (nl > 1e-6) ? n / nl : normalize(toEye);
+
+    // The normal from the neighbours on the same surface: of each pair, the one nearer in depth (so an edge doesn't
+    // bend it).
+    float dl = DepthAt(p - ivec2(1, 0)), dr = DepthAt(p + ivec2(1, 0));
+    float du = DepthAt(p - ivec2(0, 1)), dd = DepthAt(p + ivec2(0, 1));
+    vec3 ddx = (abs(dl - d) < abs(dr - d)) ? pos - PosAt(p - ivec2(1, 0)) : PosAt(p + ivec2(1, 0)) - pos;
+    vec3 ddy = (abs(du - d) < abs(dd - d)) ? pos - PosAt(p - ivec2(0, 1)) : PosAt(p + ivec2(0, 1)) - pos;
+    vec3 n = cross(ddx, ddy);
+    float nl = length(n);
+    n = (nl > 1e-8) ? n / nl : normalize(toEye);
     if (dot(n, toEye) < 0.0) {
         n = -n;
     }
-    // Off the surface, towards the camera's side, so the ray doesn't hit the surface it starts on.
-    vec3 origin = pos + n * (0.6 + dist * 0.004) + pc.light.xyz * (0.2 + dist * 0.001);
-    rayQueryEXT q;
-    rayQueryInitializeEXT(q, uScene, gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsOpaqueEXT, 0xFF, origin, 0.0,
-                          pc.light.xyz, 30000.0);
-    while (rayQueryProceedEXT(q)) {
+    // Off the surface, towards the camera's side, so rays don't hit the surface they start on.
+    vec3 origin = pos + n * (0.6 + dist * 0.004);
+    float t;
+
+    if (pc.light.w > 0.0) {
+        vec3 o = origin + pc.light.xyz * (0.2 + dist * 0.001);
+        outRt.g = Hit(o, pc.light.xyz, 30000.0, gl_RayFlagsTerminateOnFirstHitEXT, t) ? 0.0 : 1.0;
     }
-    if (rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionNoneEXT) {
-        outColor = vec4(vec3(1.0 - pc.light.w), 1.0);
+
+    if (pc.params.y > 0.0) {
+        // Cosine-weighted directions over the hemisphere, the pattern turned per pixel (interleaved gradient noise);
+        // the composite pass blurs the pattern away.
+        int rays = int(pc.params.w);
+        float radius = pc.params.z;
+        float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        vec3 tx = normalize(abs(n.y) < 0.99 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
+        vec3 ty = cross(n, tx);
+        float occlusion = 0.0;
+        for (int i = 0; i < rays; i++) {
+            float u = (float(i) + 0.5) / float(rays);
+            float phi = 6.2831853 * fract(float(i) * 0.618034 + noise);
+            float r = sqrt(u);
+            vec3 dir = normalize(tx * (r * cos(phi)) + ty * (r * sin(phi)) + n * sqrt(max(0.0, 1.0 - u)));
+            if (Hit(origin, dir, radius, 0u, t)) {
+                float k = t / radius;
+                occlusion += 1.0 - k * k;
+            }
+        }
+        outRt.r = 1.0 - occlusion / float(rays);
     }
+}
+)";
+    return s;
+}
+
+// Pass 2: the traced AO, blurred (5x5, only across similar depths), and the shadow, multiplied into the colour.
+std::string RtCompositeFs(bool msDepth) {
+    std::string s = R"(#version 450
+layout(set = 0, binding = 0) uniform sampler2D uRt;
+)";
+    s += RtCommonGlsl(msDepth);
+    s += R"(
+layout(location = 0) out vec4 outColor;
+
+void main() {
+    outColor = vec4(1.0);
+    ivec2 p = ivec2(gl_FragCoord.xy);
+    float d = DepthAt(p);
+    if (d >= 0.99999) {
+        return;
+    }
+    vec2 rt = texelFetch(uRt, p, 0).rg;
+    float shade = 1.0;
+    if (pc.params.y > 0.0) {
+        float z = LinearDepth(d);
+        float sum = 0.0, wsum = 0.0;
+        for (int y = -2; y <= 2; y++) {
+            for (int x = -2; x <= 2; x++) {
+                ivec2 q = clamp(p + ivec2(x, y), ivec2(0), textureSize(uRt, 0) - 1);
+                float zq = LinearDepth(DepthAt(q));
+                float w = exp(-abs(zq - z) / (0.03 * z + 1e-4));
+                sum += texelFetch(uRt, q, 0).r * w;
+                wsum += w;
+            }
+        }
+        float ao = (wsum > 0.0) ? sum / wsum : rt.r;
+        shade *= mix(1.0, ao, pc.params.y);
+    }
+    if (pc.light.w > 0.0) {
+        shade *= 1.0 - pc.light.w * (1.0 - rt.g);
+    }
+    outColor = vec4(vec3(shade), 1.0);
 }
 )";
     return s;
@@ -557,11 +664,14 @@ struct VulkanState {
     // ComboShip (ray tracing): ray queries and acceleration structures, when the GPU has them.
     bool rayQuery = false;
     VkDeviceSize asScratchAlign = 256;
-    VkDescriptorSetLayout rtSetLayout[2] = {};       // [msDepth]
+    // The two lighting passes: [0] trace (scene + depth), [1] composite (traced target + depth).
+    VkDescriptorSetLayout rtSetLayout[2] = {};
     VkPipelineLayout rtPipelineLayout[2] = {};
     VkShaderModule rtVs = VK_NULL_HANDLE;
-    VkShaderModule rtFs[2] = {};
-    std::map<std::tuple<VkFormat, VkSampleCountFlagBits, bool>, VkPipeline> rtPipelines;
+    VkShaderModule rtFs[4] = {}; // [pass * 2 + multisampled depth]
+    std::map<std::tuple<VkFormat, VkSampleCountFlagBits, int>, VkPipeline> rtPipelines;
+    ImageVk rtTarget; // the traced AO (red) and shadow (green), framebuffer-sized
+    static constexpr VkFormat kRtTargetFormat = VK_FORMAT_R8G8_UNORM;
     VkSampler rtDepthSampler = VK_NULL_HANDLE;
     bool rtFailed = false; // shaders didn't compile: no more tries
 
@@ -829,8 +939,10 @@ struct VulkanState {
     }
 
     // The shadow pass's pipeline for this colour target (format, samples) and depth kind.
-    VkPipeline GetRtPipeline(VkFormat color, VkSampleCountFlagBits samples, bool msDepth) {
-        auto key = std::make_tuple(color, samples, msDepth);
+    // pass 0: trace (into rtTarget, no blending); pass 1: composite (multiplied into the colour).
+    VkPipeline GetRtPipeline(int pass, VkFormat color, VkSampleCountFlagBits samples, bool msDepth) {
+        const int shader = pass * 2 + (msDepth ? 1 : 0);
+        auto key = std::make_tuple(color, samples, shader);
         auto it = rtPipelines.find(key);
         if (it != rtPipelines.end()) {
             return it->second;
@@ -841,7 +953,7 @@ struct VulkanState {
         stages[0].module = rtVs;
         stages[0].pName = "main";
         stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-        stages[1].module = rtFs[msDepth ? 1 : 0];
+        stages[1].module = rtFs[shader];
         stages[1].pName = "main";
         VkPipelineVertexInputStateCreateInfo vi{ VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO };
         VkPipelineInputAssemblyStateCreateInfo ia{ VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO };
@@ -858,14 +970,15 @@ struct VulkanState {
         VkPipelineDepthStencilStateCreateInfo ds{ VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO };
         // The colour already there, times the shadow (alpha untouched).
         VkPipelineColorBlendAttachmentState att{};
-        att.blendEnable = VK_TRUE;
+        att.blendEnable = (pass == 1) ? VK_TRUE : VK_FALSE;
         att.srcColorBlendFactor = VK_BLEND_FACTOR_DST_COLOR;
         att.dstColorBlendFactor = VK_BLEND_FACTOR_ZERO;
         att.colorBlendOp = VK_BLEND_OP_ADD;
         att.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
         att.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
         att.alphaBlendOp = VK_BLEND_OP_ADD;
-        att.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT;
+        att.colorWriteMask = (pass == 1) ? (VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT)
+                                         : (VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT);
         VkPipelineColorBlendStateCreateInfo cb{ VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO };
         cb.attachmentCount = 1;
         cb.pAttachments = &att;
@@ -888,7 +1001,7 @@ struct VulkanState {
         pci.pDepthStencilState = &ds;
         pci.pColorBlendState = &cb;
         pci.pDynamicState = &dy;
-        pci.layout = rtPipelineLayout[msDepth ? 1 : 0];
+        pci.layout = rtPipelineLayout[pass];
         VkPipeline p = VK_NULL_HANDLE;
         VK_CHECK(vkCreateGraphicsPipelines(device, pipelineCache, 1, &pci, nullptr, &p));
         rtPipelines[key] = p;
@@ -915,24 +1028,32 @@ struct VulkanState {
             return m;
         };
         VkShaderModule vs = makeModule(CompileGlsl(kRtShadowVs, true));
-        VkShaderModule fs0 = makeModule(CompileGlsl(RtShadowFs(false), false));
-        VkShaderModule fs1 = makeModule(CompileGlsl(RtShadowFs(true), false));
-        if (vs == VK_NULL_HANDLE || fs0 == VK_NULL_HANDLE || fs1 == VK_NULL_HANDLE) {
-            for (VkShaderModule m : { vs, fs0, fs1 }) {
+        VkShaderModule fs[4] = { makeModule(CompileGlsl(RtTraceFs(false), false)),
+                                 makeModule(CompileGlsl(RtTraceFs(true), false)),
+                                 makeModule(CompileGlsl(RtCompositeFs(false), false)),
+                                 makeModule(CompileGlsl(RtCompositeFs(true), false)) };
+        bool ok = vs != VK_NULL_HANDLE;
+        for (VkShaderModule m : fs) {
+            ok = ok && (m != VK_NULL_HANDLE);
+        }
+        if (!ok) {
+            for (VkShaderModule m : { vs, fs[0], fs[1], fs[2], fs[3] }) {
                 if (m != VK_NULL_HANDLE) {
                     vkDestroyShaderModule(device, m, nullptr);
                 }
             }
-            SPDLOG_ERROR("Vulkan: the ray-traced shadow shaders didn't compile; shadows are off");
+            SPDLOG_ERROR("Vulkan: the ray-traced lighting shaders didn't compile; ray-traced lighting is off");
             rtFailed = true;
             return false;
         }
         rtVs = vs;
-        rtFs[0] = fs0;
-        rtFs[1] = fs1;
+        for (int i = 0; i < 4; i++) {
+            rtFs[i] = fs[i];
+        }
         for (int i = 0; i < 2; i++) {
             VkDescriptorSetLayoutBinding b[2] = {
-                { 0, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr },
+                { 0, (i == 0) ? VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                  1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr },
                 { 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr },
             };
             VkDescriptorSetLayoutCreateInfo dsl{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
@@ -1820,7 +1941,8 @@ GfxRenderingAPIVulkan::~GfxRenderingAPIVulkan() {
     for (auto& [key, p] : v.rtPipelines) {
         vkDestroyPipeline(v.device, p, nullptr);
     }
-    for (VkShaderModule m : { v.rtVs, v.rtFs[0], v.rtFs[1] }) {
+    v.DestroyImageNow(v.rtTarget);
+    for (VkShaderModule m : { v.rtVs, v.rtFs[0], v.rtFs[1], v.rtFs[2], v.rtFs[3] }) {
         if (m != VK_NULL_HANDLE) {
             vkDestroyShaderModule(v.device, m, nullptr);
         }
@@ -2522,11 +2644,13 @@ bool GfxRenderingAPIVulkan::SupportsRayTracing() {
     return mVk->rayQuery && !mVk->rtFailed;
 }
 
-// ComboShip (ray tracing, step 3): the shadow pass. Builds the scene's acceleration structures, then multiplies a
-// full-screen shadow term into the current framebuffer's colour, reading its depth.
+// ComboShip (ray tracing, steps 3-4): the lighting passes. Builds the scene's acceleration structures, traces the AO
+// and the shadow per pixel into rtTarget (reading the current framebuffer's depth), then blurs the AO and multiplies
+// both into the framebuffer's colour.
 void GfxRenderingAPIVulkan::RtShadowPass(const RtShadowPassInfo& info) {
     VulkanState& v = *mVk;
-    if (!v.rayQuery || info.triangleCount == 0 || !v.EnsureRtPipelineObjects()) {
+    if (!v.rayQuery || info.triangleCount == 0 || (info.darkness <= 0.0f && info.aoStrength <= 0.0f) ||
+        !v.EnsureRtPipelineObjects()) {
         return;
     }
     if (!v.EnsureRendering()) { // the target (and its swapchain image) exists
@@ -2548,51 +2672,24 @@ void GfxRenderingAPIVulkan::RtShadowPass(const RtShadowPassInfo& info) {
         return;
     }
 
-    VkCommandBuffer cmd = v.Cmd();
-    v.Transition(*depth, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-    v.Transition(color, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-    VkRenderingAttachmentInfo colorAtt{ VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
-    colorAtt.imageView = color.view;
-    colorAtt.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    colorAtt.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-    colorAtt.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-    VkRenderingInfo ri{ VK_STRUCTURE_TYPE_RENDERING_INFO };
-    ri.renderArea = { { 0, 0 }, { color.width, color.height } };
-    ri.layerCount = 1;
-    ri.colorAttachmentCount = 1;
-    ri.pColorAttachments = &colorAtt;
-    vkCmdBeginRendering(cmd, &ri);
+    // The traced target, the framebuffer's size.
+    if (v.rtTarget.image == VK_NULL_HANDLE || v.rtTarget.width != color.width || v.rtTarget.height != color.height) {
+        v.DeferDestroyImage(v.rtTarget);
+        v.rtTarget = v.CreateImage(color.width, color.height, VulkanState::kRtTargetFormat,
+                                   VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                                   VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
+    }
 
+    VkCommandBuffer cmd = v.Cmd();
     const bool msDepth = depth->samples != VK_SAMPLE_COUNT_1_BIT;
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, v.GetRtPipeline(color.format, color.samples, msDepth));
-    VkViewport vp{ 0.0f, 0.0f, (float)color.width, (float)color.height, 0.0f, 1.0f };
-    vkCmdSetViewport(cmd, 0, 1, &vp);
     // Only the 3D viewport (Fast3D's rectangle has its origin at the bottom left).
     const int32_t top = (int32_t)color.height - info.viewport[1] - info.viewport[3];
     const int32_t x0 = std::clamp(info.viewport[0], 0, (int32_t)color.width);
     const int32_t y0 = std::clamp(top, 0, (int32_t)color.height);
     const int32_t x1 = std::clamp(info.viewport[0] + info.viewport[2], 0, (int32_t)color.width);
     const int32_t y1 = std::clamp(top + info.viewport[3], 0, (int32_t)color.height);
-    VkRect2D sc{ { x0, y0 }, { (uint32_t)std::max(0, x1 - x0), (uint32_t)std::max(0, y1 - y0) } };
-    vkCmdSetScissor(cmd, 0, 1, &sc);
-
-    VkWriteDescriptorSetAccelerationStructureKHR asWrite{
-        VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR
-    };
-    asWrite.accelerationStructureCount = 1;
-    asWrite.pAccelerationStructures = &slot.tlas;
-    VkDescriptorImageInfo depthInfo{ v.rtDepthSampler, depth->view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
-    VkWriteDescriptorSet writes[2] = { { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET },
-                                       { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET } };
-    writes[0].pNext = &asWrite;
-    writes[0].dstBinding = 0;
-    writes[0].descriptorCount = 1;
-    writes[0].descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR;
-    writes[1].dstBinding = 1;
-    writes[1].descriptorCount = 1;
-    writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    writes[1].pImageInfo = &depthInfo;
-    vkCmdPushDescriptorSetKHR(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, v.rtPipelineLayout[msDepth ? 1 : 0], 0, 2, writes);
+    const VkRect2D sc{ { x0, y0 }, { (uint32_t)std::max(0, x1 - x0), (uint32_t)std::max(0, y1 - y0) } };
+    const VkViewport vp{ 0.0f, 0.0f, (float)color.width, (float)color.height, 0.0f, 1.0f };
 
     RtShadowPush push{};
     memcpy(push.invViewProj, info.invViewProj, sizeof(push.invViewProj));
@@ -2605,8 +2702,76 @@ void GfxRenderingAPIVulkan::RtShadowPass(const RtShadowPassInfo& info) {
     push.viewport[2] = (float)std::max(1, info.viewport[2]);
     push.viewport[3] = (float)std::max(1, info.viewport[3]);
     push.params[0] = info.aspectAdjust;
-    vkCmdPushConstants(cmd, v.rtPipelineLayout[msDepth ? 1 : 0], VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push),
-                       &push);
+    push.params[1] = info.aoStrength;
+    push.params[2] = std::max(1.0f, info.aoRadius);
+    push.params[3] = (float)std::clamp(info.aoRays, 1, 32);
+    VkDescriptorImageInfo depthInfo{ v.rtDepthSampler, depth->view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+
+    auto begin = [&](ImageVk& target) {
+        v.FullBarrier(); // what came before (the game's draws, the trace) is written
+        VkRenderingAttachmentInfo att{ VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
+        att.imageView = target.view;
+        att.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        att.loadOp = (&target == &v.rtTarget) ? VK_ATTACHMENT_LOAD_OP_DONT_CARE : VK_ATTACHMENT_LOAD_OP_LOAD;
+        att.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingInfo ri{ VK_STRUCTURE_TYPE_RENDERING_INFO };
+        ri.renderArea = { { 0, 0 }, { target.width, target.height } };
+        ri.layerCount = 1;
+        ri.colorAttachmentCount = 1;
+        ri.pColorAttachments = &att;
+        vkCmdBeginRendering(cmd, &ri);
+        vkCmdSetViewport(cmd, 0, 1, &vp);
+        vkCmdSetScissor(cmd, 0, 1, &sc);
+    };
+
+    // Pass 1: trace.
+    v.Transition(*depth, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    v.Transition(v.rtTarget, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    begin(v.rtTarget);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                      v.GetRtPipeline(0, VulkanState::kRtTargetFormat, VK_SAMPLE_COUNT_1_BIT, msDepth));
+    {
+        VkWriteDescriptorSetAccelerationStructureKHR asWrite{
+            VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR
+        };
+        asWrite.accelerationStructureCount = 1;
+        asWrite.pAccelerationStructures = &slot.tlas;
+        VkWriteDescriptorSet writes[2] = { { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET },
+                                           { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET } };
+        writes[0].pNext = &asWrite;
+        writes[0].dstBinding = 0;
+        writes[0].descriptorCount = 1;
+        writes[0].descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR;
+        writes[1].dstBinding = 1;
+        writes[1].descriptorCount = 1;
+        writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        writes[1].pImageInfo = &depthInfo;
+        vkCmdPushDescriptorSetKHR(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, v.rtPipelineLayout[0], 0, 2, writes);
+    }
+    vkCmdPushConstants(cmd, v.rtPipelineLayout[0], VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
+    vkCmdDraw(cmd, 3, 1, 0, 0);
+    vkCmdEndRendering(cmd);
+
+    // Pass 2: blur the AO and multiply it and the shadow into the colour.
+    v.Transition(v.rtTarget, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    v.Transition(color, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    begin(color);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, v.GetRtPipeline(1, color.format, color.samples, msDepth));
+    {
+        VkDescriptorImageInfo rtInfo{ v.rtDepthSampler, v.rtTarget.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+        VkWriteDescriptorSet writes[2] = { { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET },
+                                           { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET } };
+        writes[0].dstBinding = 0;
+        writes[0].descriptorCount = 1;
+        writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        writes[0].pImageInfo = &rtInfo;
+        writes[1].dstBinding = 1;
+        writes[1].descriptorCount = 1;
+        writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        writes[1].pImageInfo = &depthInfo;
+        vkCmdPushDescriptorSetKHR(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, v.rtPipelineLayout[1], 0, 2, writes);
+    }
+    vkCmdPushConstants(cmd, v.rtPipelineLayout[1], VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
     vkCmdDraw(cmd, 3, 1, 0, 0);
     vkCmdEndRendering(cmd);
     // The next game draw starts rendering again (depth back as an attachment) with its own pipeline and state.

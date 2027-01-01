@@ -421,6 +421,34 @@ void SohMenu::AddMenuSettings() {
                      .Max(90)
                      .DefaultValue(45)
                      .Format("%d%%"));
+    // ComboShip (ray tracing, step 4).
+    AddWidget(path, "Ray-Traced Ambient Occlusion", WIDGET_CVAR_CHECKBOX)
+        .CVar("gRayTracing.AmbientOcclusion")
+        .RaceDisable(false)
+        .Options(CheckboxOptions().Tooltip(
+            "Soft shading where light has a hard time reaching: in corners, where walls meet the floor, under and "
+            "around characters and objects. Works indoors and outdoors. Needs the Vulkan renderer and a graphics card "
+            "with ray tracing; otherwise it does nothing."));
+    AddWidget(path, "Ambient Occlusion Strength", WIDGET_CVAR_SLIDER_INT)
+        .CVar("gRayTracing.AoStrength")
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger("gRayTracing.AmbientOcclusion", 0) == 0; })
+        .Options(IntSliderOptions()
+                     .Tooltip("How dark the most enclosed spots get.")
+                     .Min(10)
+                     .Max(100)
+                     .DefaultValue(60)
+                     .Format("%d%%"));
+    AddWidget(path, "Ambient Occlusion Radius", WIDGET_CVAR_SLIDER_INT)
+        .CVar("gRayTracing.AoRadius")
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger("gRayTracing.AmbientOcclusion", 0) == 0; })
+        .Options(IntSliderOptions()
+                     .Tooltip("How far away geometry still shades a spot, in game units (child Link is about 50 "
+                              "tall). Larger spreads the shading wider.")
+                     .Min(10)
+                     .Max(120)
+                     .DefaultValue(40));
 #endif
     AddWidget(path, "Enable Vsync", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_VSYNC_ENABLED)

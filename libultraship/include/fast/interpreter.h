@@ -461,6 +461,7 @@ class Interpreter {
     // Ray-traced shadows (step 3): whether they'll be drawn (backend can trace rays, gRayTracing.Shadows on), and the
     // pass itself (G_RT_SHADOW), over the opaque scene drawn so far this frame.
     bool RtShadowsAvailable();
+    bool RtAoAvailable(); // ambient occlusion (step 4): backend can trace rays, gRayTracing.AmbientOcclusion on
     void RtShadowPass(const float lightDir[3], float strength);
     void RtCaptureTriangle(const LoadedVertex* v1, const LoadedVertex* v2, const LoadedVertex* v3);
 

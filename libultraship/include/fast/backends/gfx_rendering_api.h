@@ -14,7 +14,8 @@ struct GfxClipParameters {
     bool invertY;
 };
 
-// ComboShip (ray tracing, step 3): one shadow pass, over the opaque 3D scene drawn so far in the current framebuffer.
+// ComboShip (ray tracing, steps 3-4): one lighting pass (shadows from one light and/or ambient occlusion), over the
+// opaque 3D scene drawn so far in the current framebuffer.
 struct RtShadowPassInfo {
     const float* positions = nullptr; // triangleCount triangles, 3 vertices of 3 floats each, vertexStride apart
     size_t vertexStride = 0;          // bytes between two vertices of a triangle
@@ -22,7 +23,10 @@ struct RtShadowPassInfo {
     size_t triangleCount = 0;
     float invViewProj[4][4] = {}; // clip -> world, row vectors (the interpreter's convention)
     float lightDir[3] = {};       // towards the light, normalized
-    float darkness = 0.0f;        // 0..1: how much a shadowed pixel darkens
+    float darkness = 0.0f;        // 0..1: how much a shadowed pixel darkens (0: no shadows)
+    float aoStrength = 0.0f;      // 0..1: how much a fully occluded pixel darkens (0: no ambient occlusion)
+    float aoRadius = 40.0f;       // how far (world units) nearby geometry occludes
+    int aoRays = 8;               // rays per pixel
     int viewport[4] = {};         // the 3D viewport, Fast3D style (x, y from the bottom left, width, height)
     float aspectAdjust = 1.0f;    // the interpreter's widescreen factor applied to clip x
 };

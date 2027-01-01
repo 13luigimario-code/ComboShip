@@ -45,6 +45,13 @@ API_EXPORT uint16_t GfxGetPixelDepth(float x, float y);
  */
 API_EXPORT bool GfxRtShadowsAvailable(void);
 
+/**
+ * @brief ComboShip (ray tracing): whether ray-traced ambient occlusion will be drawn: the renderer can trace rays and
+ * the player turned it on (gRayTracing.AmbientOcclusion). It comes from the same gSPRtShadow command, drawn with
+ * strength 0 where there's no light for shadows (indoors).
+ */
+API_EXPORT bool GfxRtAoAvailable(void);
+
 #ifdef __cplusplus
 }
 #endif
