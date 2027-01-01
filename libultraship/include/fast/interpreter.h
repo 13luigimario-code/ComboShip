@@ -235,11 +235,14 @@ enum RtTag : uint8_t {
 
 // One captured triangle, in world space, with the culling it was drawn with (rays may hit back faces of geometry
 // the game only ever shows one side of).
+#define RT_TRI_TRANSLUCENT 1 // drawn blended (water surfaces, effects): not in the reflected scene
+
 struct RtTriangle {
     float pos[3][3];
     uint8_t tag;  // RtTag
     uint8_t cull; // 0 none, 1 front faces culled, 2 back faces culled
-    uint8_t pad[2];
+    uint8_t flags; // RT_TRI_*
+    uint8_t pad;
 };
 
 // Every tagged triangle of one rendered frame, before clipping and culling (off-screen geometry casts shadows too),
@@ -463,6 +466,8 @@ class Interpreter {
     bool RtShadowsAvailable();
     bool RtAoAvailable(); // ambient occlusion (step 4): backend can trace rays, gRayTracing.AmbientOcclusion on
     void RtShadowPass(const float lightDir[3], float strength);
+    bool RtReflectionsAvailable(); // step 5: backend can trace rays, gRayTracing.Reflections on
+    void RtReflectPass(const void* reflectorList); // a GfxRtReflectorList (gbi.h)
     void RtCaptureTriangle(const LoadedVertex* v1, const LoadedVertex* v2, const LoadedVertex* v3);
 
     void SetNativeDimensions(float width, float height);
@@ -624,6 +629,7 @@ class Interpreter {
     RtSceneCapture mRtCapture[2];
     int mRtWrite = 0;
     uint64_t mRtFrame = 0;
+    std::vector<float> mRtReflectScene; // the opaque captured triangles, packed, for the reflection pass
 };
 
 void gfx_set_target_ucode(UcodeHandlers ucode);

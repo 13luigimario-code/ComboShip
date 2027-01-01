@@ -449,6 +449,24 @@ void SohMenu::AddMenuSettings() {
                      .Min(10)
                      .Max(120)
                      .DefaultValue(40));
+    // ComboShip (ray tracing, step 5).
+    AddWidget(path, "Ray-Traced Reflections", WIDGET_CVAR_CHECKBOX)
+        .CVar("gRayTracing.Reflections")
+        .RaceDisable(false)
+        .Options(CheckboxOptions().Tooltip(
+            "Reflections on water, ice and polished floors (the Temple of Time's), in both games. What's on screen "
+            "shows in them as it is; what's off screen fades into the fog colour. Needs the Vulkan renderer and a "
+            "graphics card with ray tracing; otherwise it does nothing."));
+    AddWidget(path, "Reflection Strength", WIDGET_CVAR_SLIDER_INT)
+        .CVar("gRayTracing.ReflectionStrength")
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger("gRayTracing.Reflections", 0) == 0; })
+        .Options(IntSliderOptions()
+                     .Tooltip("How strongly surfaces reflect.")
+                     .Min(10)
+                     .Max(100)
+                     .DefaultValue(100)
+                     .Format("%d%%"));
 #endif
     AddWidget(path, "Enable Vsync", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_VSYNC_ENABLED)
