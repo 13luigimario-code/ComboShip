@@ -148,6 +148,16 @@ struct ShaderProgramVulkan {
     std::vector<uint8_t> attribSizes;
 };
 
+struct RtSlot {
+    BufferVk vertices;  // the triangles, packed (host-visible)
+    BufferVk instances; // the one instance of the scene in the TLAS (host-visible)
+    BufferVk scratch;   // build scratch (device)
+    BufferVk blasBuf;
+    BufferVk tlasBuf;
+    VkAccelerationStructureKHR blas = VK_NULL_HANDLE;
+    VkAccelerationStructureKHR tlas = VK_NULL_HANDLE;
+};
+
 struct FrameVk {
     VkCommandPool pool = VK_NULL_HANDLE;
     VkCommandBuffer cmd = VK_NULL_HANDLE;
@@ -157,6 +167,8 @@ struct FrameVk {
     std::vector<BufferVk> vertexChunks;
     size_t vertexChunk = 0;
     VkDeviceSize vertexOffset = 0;
+    std::vector<RtSlot> rtSlots; // ComboShip (ray tracing): one per shadow pass recorded this frame
+    size_t rtSlot = 0;
 };
 
 struct PipelineKey {
@@ -368,6 +380,7 @@ std::vector<uint32_t> CompileGlsl(const std::string& source, bool vertex) {
         sGlslangReady = true;
     }
     const EShLanguage stage = vertex ? EShLangVertex : EShLangFragment;
+    const bool rayQuery = source.find("GL_EXT_ray_query") != std::string::npos;
     glslang::TShader shader(stage);
     const char* text = source.c_str();
     shader.setStrings(&text, 1);
@@ -375,7 +388,7 @@ std::vector<uint32_t> CompileGlsl(const std::string& source, bool vertex) {
     shader.setEnvClient(glslang::EShClientVulkan, glslang::EShTargetVulkan_1_3);
     shader.setEnvTarget(glslang::EShTargetSpv, glslang::EShTargetSpv_1_6);
     const EShMessages messages = static_cast<EShMessages>(EShMsgSpvRules | EShMsgVulkanRules);
-    if (!shader.parse(GetDefaultResources(), 450, false, messages)) {
+    if (!shader.parse(GetDefaultResources(), rayQuery ? 460 : 450, false, messages)) {
         SPDLOG_ERROR("Vulkan: {} shader failed to compile:\n{}\n{}", vertex ? "vertex" : "fragment",
                      shader.getInfoLog(), source);
         return {};
@@ -390,6 +403,79 @@ std::vector<uint32_t> CompileGlsl(const std::string& source, bool vertex) {
     glslang::GlslangToSpv(*program.getIntermediate(stage), spirv);
     return spirv;
 }
+
+// ComboShip (ray tracing, step 3): the shadow pass. A full-screen triangle; for each pixel of the opaque scene, its
+// world position from the depth buffer (the inverse of the frame's view-projection), then one ray towards the light
+// through the frame's captured triangles. A hit darkens the pixel (multiplied in by the blend state).
+const char* kRtShadowVs = R"(#version 450
+void main() {
+    vec2 p = vec2((gl_VertexIndex << 1) & 2, gl_VertexIndex & 2);
+    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}
+)";
+
+std::string RtShadowFs(bool msDepth) {
+    std::string s = R"(#version 460
+#extension GL_EXT_ray_query : require
+layout(set = 0, binding = 0) uniform accelerationStructureEXT uScene;
+)";
+    s += msDepth ? "layout(set = 0, binding = 1) uniform sampler2DMS uDepth;\n#define DEPTH_AT(p) texelFetch(uDepth, p, 0).r\n"
+                 : "layout(set = 0, binding = 1) uniform sampler2D uDepth;\n#define DEPTH_AT(p) texelFetch(uDepth, p, 0).r\n";
+    s += R"(
+layout(push_constant) uniform Push {
+    mat4 invViewProj; // uploaded row-major from row-vector math: invViewProj * v here is v * M there
+    vec4 light;       // xyz towards the light, w darkness
+    vec4 viewport;    // the 3D viewport in framebuffer pixels: x, y (top), width, height
+    vec4 params;      // x: widescreen factor on clip x
+} pc;
+layout(location = 0) out vec4 outColor;
+
+vec3 Unproject(vec2 frag, float ndcZ) {
+    float x = ((frag.x - pc.viewport.x) / pc.viewport.z) * 2.0 - 1.0;
+    float y = 1.0 - ((frag.y - pc.viewport.y) / pc.viewport.w) * 2.0;
+    vec4 w = pc.invViewProj * vec4(x / pc.params.x, y, ndcZ, 1.0);
+    return w.xyz / w.w;
+}
+
+void main() {
+    outColor = vec4(1.0);
+    float d = DEPTH_AT(ivec2(gl_FragCoord.xy));
+    if (d >= 0.99999) {
+        return; // nothing opaque here (the sky)
+    }
+    vec3 pos = Unproject(gl_FragCoord.xy, d * 2.0 - 1.0);
+    vec3 eye = Unproject(gl_FragCoord.xy, -1.0);
+    vec3 n = cross(dFdx(pos), dFdy(pos));
+    float nl = length(n);
+    vec3 toEye = eye - pos;
+    float dist = length(toEye);
+    n = (nl > 1e-6) ? n / nl : normalize(toEye);
+    if (dot(n, toEye) < 0.0) {
+        n = -n;
+    }
+    // Off the surface, towards the camera's side, so the ray doesn't hit the surface it starts on.
+    vec3 origin = pos + n * (0.6 + dist * 0.004) + pc.light.xyz * (0.2 + dist * 0.001);
+    rayQueryEXT q;
+    rayQueryInitializeEXT(q, uScene, gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsOpaqueEXT, 0xFF, origin, 0.0,
+                          pc.light.xyz, 30000.0);
+    while (rayQueryProceedEXT(q)) {
+    }
+    if (rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionNoneEXT) {
+        outColor = vec4(vec3(1.0 - pc.light.w), 1.0);
+    }
+}
+)";
+    return s;
+}
+
+struct RtShadowPush {
+    float invViewProj[16];
+    float light[4];
+    float viewport[4];
+    float params[4];
+};
+static_assert(sizeof(RtShadowPush) == 112, "must match the shadow shader's push block");
+
 
 } // namespace
 
@@ -462,6 +548,17 @@ struct VulkanState {
     uint32_t frameCount = 0;
     FilteringMode filterMode = FILTER_THREE_POINT;
     bool imguiReady = false;
+
+    // ComboShip (ray tracing): ray queries and acceleration structures, when the GPU has them.
+    bool rayQuery = false;
+    VkDeviceSize asScratchAlign = 256;
+    VkDescriptorSetLayout rtSetLayout[2] = {};       // [msDepth]
+    VkPipelineLayout rtPipelineLayout[2] = {};
+    VkShaderModule rtVs = VK_NULL_HANDLE;
+    VkShaderModule rtFs[2] = {};
+    std::map<std::tuple<VkFormat, VkSampleCountFlagBits, bool>, VkPipeline> rtPipelines;
+    VkSampler rtDepthSampler = VK_NULL_HANDLE;
+    bool rtFailed = false; // shaders didn't compile: no more tries
 
     // What the command buffer has bound or set (reset at each command buffer start and after ImGui draws)
     VkPipeline boundPipeline = VK_NULL_HANDLE;
@@ -557,6 +654,301 @@ struct VulkanState {
         b.mapped = info.pMappedData;
         b.size = size;
         return b;
+    }
+
+    // A device-local buffer (no mapping), for acceleration structures and their build scratch.
+    BufferVk CreateDeviceBuffer(VkDeviceSize size, VkBufferUsageFlags usage) {
+        BufferVk b;
+        VkBufferCreateInfo bi{ VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO };
+        bi.size = size;
+        bi.usage = usage;
+        VmaAllocationCreateInfo ai{};
+        ai.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+        VK_CHECK(vmaCreateBuffer(allocator, &bi, &ai, &b.buffer, &b.alloc, nullptr));
+        b.size = size;
+        return b;
+    }
+
+    VkDeviceAddress BufferAddress(const BufferVk& b) {
+        VkBufferDeviceAddressInfo ai{ VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO };
+        ai.buffer = b.buffer;
+        return vkGetBufferDeviceAddress(device, &ai);
+    }
+
+    void DeferDestroyBuffer(BufferVk& b) {
+        if (b.buffer == VK_NULL_HANDLE) {
+            return;
+        }
+        BufferVk copy = b;
+        Defer([this, copy]() mutable { DestroyBufferNow(copy); });
+        b = BufferVk{};
+    }
+
+    void DeferDestroyAs(VkAccelerationStructureKHR& as) {
+        if (as == VK_NULL_HANDLE) {
+            return;
+        }
+        VkAccelerationStructureKHR copy = as;
+        Defer([this, copy]() { vkDestroyAccelerationStructureKHR(device, copy, nullptr); });
+        as = VK_NULL_HANDLE;
+    }
+
+    // An acceleration structure of the given type with room for `size` bytes, reusing the old one if it fits.
+    void EnsureAs(VkAccelerationStructureKHR& as, BufferVk& buf, VkDeviceSize size, VkAccelerationStructureTypeKHR type) {
+        if (as != VK_NULL_HANDLE && buf.size >= size) {
+            return;
+        }
+        DeferDestroyAs(as);
+        DeferDestroyBuffer(buf);
+        const VkDeviceSize cap = std::max<VkDeviceSize>(size + size / 2, 64 * 1024);
+        buf = CreateDeviceBuffer(cap, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR |
+                                          VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT);
+        VkAccelerationStructureCreateInfoKHR ci{ VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_CREATE_INFO_KHR };
+        ci.buffer = buf.buffer;
+        ci.size = cap;
+        ci.type = type;
+        VK_CHECK(vkCreateAccelerationStructureKHR(device, &ci, nullptr, &as));
+    }
+
+    // A host-visible buffer of at least `size` bytes (grown by half again when it isn't).
+    void EnsureHostBuffer(BufferVk& b, VkDeviceSize size, VkBufferUsageFlags usage) {
+        if (b.buffer != VK_NULL_HANDLE && b.size >= size) {
+            return;
+        }
+        DeferDestroyBuffer(b);
+        b = CreateBuffer(std::max<VkDeviceSize>(size + size / 2, 4096), usage, false);
+    }
+
+    // Builds the slot's scene (one BLAS of every triangle, one TLAS instance of it) into the command buffer. Outside
+    // rendering. False if there's nothing to build.
+    bool BuildRtScene(RtSlot& s, const RtShadowPassInfo& info) {
+        const uint32_t n = (uint32_t)info.triangleCount;
+        if (n == 0) {
+            return false;
+        }
+        EnsureHostBuffer(s.vertices, (VkDeviceSize)n * 9 * sizeof(float),
+                         VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
+                             VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT);
+        float* dst = static_cast<float*>(s.vertices.mapped);
+        const uint8_t* src = reinterpret_cast<const uint8_t*>(info.positions);
+        for (uint32_t t = 0; t < n; t++) {
+            const uint8_t* tri = src + (size_t)t * info.triangleStride;
+            for (int k = 0; k < 3; k++) {
+                memcpy(dst, tri + (size_t)k * info.vertexStride, 3 * sizeof(float));
+                dst += 3;
+            }
+        }
+        vmaFlushAllocation(allocator, s.vertices.alloc, 0, VK_WHOLE_SIZE);
+
+        // Bottom level: every triangle, opaque, both faces.
+        VkAccelerationStructureGeometryKHR geom{ VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR };
+        geom.geometryType = VK_GEOMETRY_TYPE_TRIANGLES_KHR;
+        geom.flags = VK_GEOMETRY_OPAQUE_BIT_KHR;
+        geom.geometry.triangles = { VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_TRIANGLES_DATA_KHR };
+        geom.geometry.triangles.vertexFormat = VK_FORMAT_R32G32B32_SFLOAT;
+        geom.geometry.triangles.vertexData.deviceAddress = BufferAddress(s.vertices);
+        geom.geometry.triangles.vertexStride = 3 * sizeof(float);
+        geom.geometry.triangles.maxVertex = n * 3 - 1;
+        geom.geometry.triangles.indexType = VK_INDEX_TYPE_NONE_KHR;
+        VkAccelerationStructureBuildGeometryInfoKHR blasInfo{
+            VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR
+        };
+        blasInfo.type = VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR;
+        blasInfo.flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_BUILD_BIT_KHR;
+        blasInfo.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
+        blasInfo.geometryCount = 1;
+        blasInfo.pGeometries = &geom;
+        VkAccelerationStructureBuildSizesInfoKHR blasSizes{ VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR };
+        vkGetAccelerationStructureBuildSizesKHR(device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &blasInfo, &n,
+                                                &blasSizes);
+        EnsureAs(s.blas, s.blasBuf, blasSizes.accelerationStructureSize, VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR);
+
+        // Top level: the scene once, untransformed (the triangles are already in world space).
+        EnsureHostBuffer(s.instances, sizeof(VkAccelerationStructureInstanceKHR),
+                         VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
+                             VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT);
+        VkAccelerationStructureInstanceKHR inst{};
+        inst.transform.matrix[0][0] = 1.0f;
+        inst.transform.matrix[1][1] = 1.0f;
+        inst.transform.matrix[2][2] = 1.0f;
+        inst.mask = 0xFF;
+        inst.flags = VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR;
+        VkAccelerationStructureDeviceAddressInfoKHR adi{ VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_DEVICE_ADDRESS_INFO_KHR };
+        adi.accelerationStructure = s.blas;
+        inst.accelerationStructureReference = vkGetAccelerationStructureDeviceAddressKHR(device, &adi);
+        memcpy(s.instances.mapped, &inst, sizeof(inst));
+        vmaFlushAllocation(allocator, s.instances.alloc, 0, VK_WHOLE_SIZE);
+
+        VkAccelerationStructureGeometryKHR instGeom{ VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR };
+        instGeom.geometryType = VK_GEOMETRY_TYPE_INSTANCES_KHR;
+        instGeom.geometry.instances = { VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_INSTANCES_DATA_KHR };
+        instGeom.geometry.instances.data.deviceAddress = BufferAddress(s.instances);
+        VkAccelerationStructureBuildGeometryInfoKHR tlasInfo{
+            VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR
+        };
+        tlasInfo.type = VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR;
+        tlasInfo.flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR;
+        tlasInfo.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
+        tlasInfo.geometryCount = 1;
+        tlasInfo.pGeometries = &instGeom;
+        const uint32_t one = 1;
+        VkAccelerationStructureBuildSizesInfoKHR tlasSizes{ VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR };
+        vkGetAccelerationStructureBuildSizesKHR(device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &tlasInfo, &one,
+                                                &tlasSizes);
+        EnsureAs(s.tlas, s.tlasBuf, tlasSizes.accelerationStructureSize, VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR);
+
+        // One scratch buffer, for both builds (one after the other).
+        const VkDeviceSize scratchNeed =
+            std::max(blasSizes.buildScratchSize, tlasSizes.buildScratchSize) + asScratchAlign;
+        if (s.scratch.buffer == VK_NULL_HANDLE || s.scratch.size < scratchNeed) {
+            DeferDestroyBuffer(s.scratch);
+            s.scratch = CreateDeviceBuffer(std::max<VkDeviceSize>(scratchNeed + scratchNeed / 2, 64 * 1024),
+                                           VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT);
+        }
+        const VkDeviceAddress scratch = (BufferAddress(s.scratch) + asScratchAlign - 1) & ~(asScratchAlign - 1);
+
+        VkCommandBuffer cmd = Cmd();
+        blasInfo.dstAccelerationStructure = s.blas;
+        blasInfo.scratchData.deviceAddress = scratch;
+        VkAccelerationStructureBuildRangeInfoKHR blasRange{ n, 0, 0, 0 };
+        const VkAccelerationStructureBuildRangeInfoKHR* blasRanges = &blasRange;
+        vkCmdBuildAccelerationStructuresKHR(cmd, 1, &blasInfo, &blasRanges);
+        FullBarrier(); // the BLAS is built (and the scratch free) before the TLAS build reads it
+        tlasInfo.dstAccelerationStructure = s.tlas;
+        tlasInfo.scratchData.deviceAddress = scratch;
+        VkAccelerationStructureBuildRangeInfoKHR tlasRange{ 1, 0, 0, 0 };
+        const VkAccelerationStructureBuildRangeInfoKHR* tlasRanges = &tlasRange;
+        vkCmdBuildAccelerationStructuresKHR(cmd, 1, &tlasInfo, &tlasRanges);
+        FullBarrier(); // ... and the TLAS before the shadow pass traces it
+        return true;
+    }
+
+    // The shadow pass's pipeline for this colour target (format, samples) and depth kind.
+    VkPipeline GetRtPipeline(VkFormat color, VkSampleCountFlagBits samples, bool msDepth) {
+        auto key = std::make_tuple(color, samples, msDepth);
+        auto it = rtPipelines.find(key);
+        if (it != rtPipelines.end()) {
+            return it->second;
+        }
+        VkPipelineShaderStageCreateInfo stages[2] = { { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO },
+                                                      { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO } };
+        stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+        stages[0].module = rtVs;
+        stages[0].pName = "main";
+        stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+        stages[1].module = rtFs[msDepth ? 1 : 0];
+        stages[1].pName = "main";
+        VkPipelineVertexInputStateCreateInfo vi{ VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO };
+        VkPipelineInputAssemblyStateCreateInfo ia{ VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO };
+        ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+        VkPipelineViewportStateCreateInfo vps{ VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO };
+        vps.viewportCount = 1;
+        vps.scissorCount = 1;
+        VkPipelineRasterizationStateCreateInfo rs{ VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO };
+        rs.polygonMode = VK_POLYGON_MODE_FILL;
+        rs.cullMode = VK_CULL_MODE_NONE;
+        rs.lineWidth = 1.0f;
+        VkPipelineMultisampleStateCreateInfo ms{ VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO };
+        ms.rasterizationSamples = samples;
+        VkPipelineDepthStencilStateCreateInfo ds{ VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO };
+        // The colour already there, times the shadow (alpha untouched).
+        VkPipelineColorBlendAttachmentState att{};
+        att.blendEnable = VK_TRUE;
+        att.srcColorBlendFactor = VK_BLEND_FACTOR_DST_COLOR;
+        att.dstColorBlendFactor = VK_BLEND_FACTOR_ZERO;
+        att.colorBlendOp = VK_BLEND_OP_ADD;
+        att.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+        att.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        att.alphaBlendOp = VK_BLEND_OP_ADD;
+        att.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT;
+        VkPipelineColorBlendStateCreateInfo cb{ VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO };
+        cb.attachmentCount = 1;
+        cb.pAttachments = &att;
+        VkDynamicState dyn[] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
+        VkPipelineDynamicStateCreateInfo dy{ VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO };
+        dy.dynamicStateCount = 2;
+        dy.pDynamicStates = dyn;
+        VkPipelineRenderingCreateInfo pr{ VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO };
+        pr.colorAttachmentCount = 1;
+        pr.pColorAttachmentFormats = &color;
+        VkGraphicsPipelineCreateInfo pci{ VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO };
+        pci.pNext = &pr;
+        pci.stageCount = 2;
+        pci.pStages = stages;
+        pci.pVertexInputState = &vi;
+        pci.pInputAssemblyState = &ia;
+        pci.pViewportState = &vps;
+        pci.pRasterizationState = &rs;
+        pci.pMultisampleState = &ms;
+        pci.pDepthStencilState = &ds;
+        pci.pColorBlendState = &cb;
+        pci.pDynamicState = &dy;
+        pci.layout = rtPipelineLayout[msDepth ? 1 : 0];
+        VkPipeline p = VK_NULL_HANDLE;
+        VK_CHECK(vkCreateGraphicsPipelines(device, pipelineCache, 1, &pci, nullptr, &p));
+        rtPipelines[key] = p;
+        return p;
+    }
+
+    // The shadow pass's shaders and layouts, the first time it runs. False if they can't be made.
+    bool EnsureRtPipelineObjects() {
+        if (rtVs != VK_NULL_HANDLE) {
+            return true;
+        }
+        if (rtFailed) {
+            return false;
+        }
+        auto makeModule = [this](const std::vector<uint32_t>& spirv) {
+            VkShaderModule m = VK_NULL_HANDLE;
+            if (spirv.empty()) {
+                return m;
+            }
+            VkShaderModuleCreateInfo ci{ VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
+            ci.codeSize = spirv.size() * sizeof(uint32_t);
+            ci.pCode = spirv.data();
+            VK_CHECK(vkCreateShaderModule(device, &ci, nullptr, &m));
+            return m;
+        };
+        VkShaderModule vs = makeModule(CompileGlsl(kRtShadowVs, true));
+        VkShaderModule fs0 = makeModule(CompileGlsl(RtShadowFs(false), false));
+        VkShaderModule fs1 = makeModule(CompileGlsl(RtShadowFs(true), false));
+        if (vs == VK_NULL_HANDLE || fs0 == VK_NULL_HANDLE || fs1 == VK_NULL_HANDLE) {
+            for (VkShaderModule m : { vs, fs0, fs1 }) {
+                if (m != VK_NULL_HANDLE) {
+                    vkDestroyShaderModule(device, m, nullptr);
+                }
+            }
+            SPDLOG_ERROR("Vulkan: the ray-traced shadow shaders didn't compile; shadows are off");
+            rtFailed = true;
+            return false;
+        }
+        rtVs = vs;
+        rtFs[0] = fs0;
+        rtFs[1] = fs1;
+        for (int i = 0; i < 2; i++) {
+            VkDescriptorSetLayoutBinding b[2] = {
+                { 0, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr },
+                { 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr },
+            };
+            VkDescriptorSetLayoutCreateInfo dsl{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
+            dsl.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
+            dsl.bindingCount = 2;
+            dsl.pBindings = b;
+            vkCreateDescriptorSetLayout(device, &dsl, nullptr, &rtSetLayout[i]);
+            VkPushConstantRange pcr{ VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(RtShadowPush) };
+            VkPipelineLayoutCreateInfo pli{ VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
+            pli.setLayoutCount = 1;
+            pli.pSetLayouts = &rtSetLayout[i];
+            pli.pushConstantRangeCount = 1;
+            pli.pPushConstantRanges = &pcr;
+            vkCreatePipelineLayout(device, &pli, nullptr, &rtPipelineLayout[i]);
+        }
+        VkSamplerCreateInfo si{ VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO };
+        si.magFilter = VK_FILTER_NEAREST;
+        si.minFilter = VK_FILTER_NEAREST;
+        si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        vkCreateSampler(device, &si, nullptr, &rtDepthSampler);
+        return true;
     }
 
     void DestroyBufferNow(BufferVk& b) {
@@ -655,6 +1047,7 @@ struct VulkanState {
         vkBeginCommandBuffer(f.cmd, &bi);
         f.vertexChunk = 0;
         f.vertexOffset = 0;
+        f.rtSlot = 0;
         recording = true;
         ResetBoundState();
     }
@@ -803,7 +1196,8 @@ struct VulkanState {
             renderDone.push_back(sem);
         }
         swapchainDepth = CreateImage(extent.width, extent.height, depthFormat,
-                                     VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+                                     VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                                         VK_IMAGE_USAGE_SAMPLED_BIT, // the shadow pass reads it
                                      VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
         FramebufferVk& fb0 = framebuffers[0];
         fb0.width = extent.width;
@@ -1330,6 +1724,17 @@ GfxRenderingAPIVulkan::~GfxRenderingAPIVulkan() {
         for (auto& b : f.vertexChunks) {
             v.DestroyBufferNow(b);
         }
+        for (auto& s : f.rtSlots) {
+            if (s.blas != VK_NULL_HANDLE) {
+                vkDestroyAccelerationStructureKHR(v.device, s.blas, nullptr);
+            }
+            if (s.tlas != VK_NULL_HANDLE) {
+                vkDestroyAccelerationStructureKHR(v.device, s.tlas, nullptr);
+            }
+            for (BufferVk* b : { &s.vertices, &s.instances, &s.scratch, &s.blasBuf, &s.tlasBuf }) {
+                v.DestroyBufferNow(*b);
+            }
+        }
         vkDestroyCommandPool(v.device, f.pool, nullptr);
         vkDestroyFence(v.device, f.fence, nullptr);
         vkDestroySemaphore(v.device, f.acquired, nullptr);
@@ -1337,6 +1742,23 @@ GfxRenderingAPIVulkan::~GfxRenderingAPIVulkan() {
     v.DestroySwapchainImages();
     if (v.swapchain != VK_NULL_HANDLE) {
         vkDestroySwapchainKHR(v.device, v.swapchain, nullptr);
+    }
+    for (auto& [key, p] : v.rtPipelines) {
+        vkDestroyPipeline(v.device, p, nullptr);
+    }
+    for (VkShaderModule m : { v.rtVs, v.rtFs[0], v.rtFs[1] }) {
+        if (m != VK_NULL_HANDLE) {
+            vkDestroyShaderModule(v.device, m, nullptr);
+        }
+    }
+    for (int i = 0; i < 2; i++) {
+        if (v.rtPipelineLayout[i] != VK_NULL_HANDLE) {
+            vkDestroyPipelineLayout(v.device, v.rtPipelineLayout[i], nullptr);
+            vkDestroyDescriptorSetLayout(v.device, v.rtSetLayout[i], nullptr);
+        }
+    }
+    if (v.rtDepthSampler != VK_NULL_HANDLE) {
+        vkDestroySampler(v.device, v.rtDepthSampler, nullptr);
     }
     vkDestroyPipelineCache(v.device, v.pipelineCache, nullptr);
     vkDestroyPipelineLayout(v.device, v.pipelineLayout, nullptr);
@@ -1447,6 +1869,39 @@ bool GfxRenderingAPIVulkan::InitForWindow(SDL_Window* window) {
     VkPhysicalDeviceFeatures2 sf2{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
     sf2.pNext = &s12;
     vkGetPhysicalDeviceFeatures2(v.gpu, &sf2);
+    // ComboShip (ray tracing): ray queries over acceleration structures, for the ray-traced shadows.
+    VkPhysicalDeviceAccelerationStructureFeaturesKHR sAs{
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR
+    };
+    VkPhysicalDeviceRayQueryFeaturesKHR sRq{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR };
+    {
+        uint32_t extN = 0;
+        vkEnumerateDeviceExtensionProperties(v.gpu, nullptr, &extN, nullptr);
+        std::vector<VkExtensionProperties> devExts(extN);
+        vkEnumerateDeviceExtensionProperties(v.gpu, nullptr, &extN, devExts.data());
+        const char* noRt = std::getenv("LUS_VULKAN_NO_RT");
+        const bool hasExts = HasExtension(devExts, VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME) &&
+                             HasExtension(devExts, VK_KHR_RAY_QUERY_EXTENSION_NAME) &&
+                             HasExtension(devExts, VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME);
+        if (hasExts && !(noRt != nullptr && noRt[0] == '1')) {
+            sAs.pNext = &sRq;
+            VkPhysicalDeviceFeatures2 rf2{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
+            rf2.pNext = &sAs;
+            vkGetPhysicalDeviceFeatures2(v.gpu, &rf2);
+            v.rayQuery = sAs.accelerationStructure && sRq.rayQuery && s12.bufferDeviceAddress;
+        }
+        if (v.rayQuery) {
+            VkPhysicalDeviceAccelerationStructurePropertiesKHR asp{
+                VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR
+            };
+            VkPhysicalDeviceProperties2 p2{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2 };
+            p2.pNext = &asp;
+            vkGetPhysicalDeviceProperties2(v.gpu, &p2);
+            v.asScratchAlign = std::max<VkDeviceSize>(asp.minAccelerationStructureScratchOffsetAlignment, 1);
+        }
+        SPDLOG_INFO("Vulkan: ray queries {}", v.rayQuery ? "available (ray-traced shadows can be turned on)"
+                                                         : "unavailable (no ray-traced shadows)");
+    }
     v.depthClamp = supported.depthClamp;
     v.mirrorClamp = s12.samplerMirrorClampToEdge;
     v.msaaCounts = v.gpuProps.limits.framebufferColorSampleCounts & v.gpuProps.limits.framebufferDepthSampleCounts;
@@ -1469,16 +1924,33 @@ bool GfxRenderingAPIVulkan::InitForWindow(SDL_Window* window) {
     VkPhysicalDeviceVulkan12Features f12{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES };
     f12.pNext = &f13;
     f12.samplerMirrorClampToEdge = v.mirrorClamp;
+    f12.separateDepthStencilLayouts = s12.separateDepthStencilLayouts; // the depth-only attachment layouts
+    VkPhysicalDeviceAccelerationStructureFeaturesKHR fAs{
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR
+    };
+    VkPhysicalDeviceRayQueryFeaturesKHR fRq{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR };
+    if (v.rayQuery) {
+        f13.pNext = &fAs;
+        fAs.pNext = &fRq;
+        fAs.accelerationStructure = VK_TRUE;
+        fRq.rayQuery = VK_TRUE;
+        f12.bufferDeviceAddress = VK_TRUE;
+    }
     VkPhysicalDeviceFeatures2 f2{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
     f2.pNext = &f12;
     f2.features.depthClamp = v.depthClamp;
-    const char* deviceExts[] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME };
+    std::vector<const char*> deviceExts = { VK_KHR_SWAPCHAIN_EXTENSION_NAME, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME };
+    if (v.rayQuery) {
+        deviceExts.push_back(VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME);
+        deviceExts.push_back(VK_KHR_RAY_QUERY_EXTENSION_NAME);
+        deviceExts.push_back(VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME);
+    }
     VkDeviceCreateInfo dci{ VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
     dci.pNext = &f2;
     dci.queueCreateInfoCount = 1;
     dci.pQueueCreateInfos = &qci;
-    dci.enabledExtensionCount = 2;
-    dci.ppEnabledExtensionNames = deviceExts;
+    dci.enabledExtensionCount = (uint32_t)deviceExts.size();
+    dci.ppEnabledExtensionNames = deviceExts.data();
     r = vkCreateDevice(v.gpu, &dci, nullptr, &v.device);
     if (r != VK_SUCCESS) {
         SPDLOG_ERROR("Vulkan: vkCreateDevice failed ({})", static_cast<int>(r));
@@ -1496,6 +1968,9 @@ bool GfxRenderingAPIVulkan::InitForWindow(SDL_Window* window) {
     aci.device = v.device;
     aci.instance = v.instance;
     aci.pVulkanFunctions = &vf;
+    if (v.rayQuery) {
+        aci.flags |= VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT;
+    }
     VK_CHECK(vmaCreateAllocator(&aci, &v.allocator));
 
     // Frames
@@ -1963,6 +2438,101 @@ void GfxRenderingAPIVulkan::DrawTriangles(float buf_vbo[], size_t buf_vbo_len, s
     (void)fb;
 }
 
+bool GfxRenderingAPIVulkan::SupportsRayTracing() {
+    return mVk->rayQuery && !mVk->rtFailed;
+}
+
+// ComboShip (ray tracing, step 3): the shadow pass. Builds the scene's acceleration structures, then multiplies a
+// full-screen shadow term into the current framebuffer's colour, reading its depth.
+void GfxRenderingAPIVulkan::RtShadowPass(const RtShadowPassInfo& info) {
+    VulkanState& v = *mVk;
+    if (!v.rayQuery || info.triangleCount == 0 || !v.EnsureRtPipelineObjects()) {
+        return;
+    }
+    if (!v.EnsureRendering()) { // the target (and its swapchain image) exists
+        return;
+    }
+    ImageVk* depth = v.DepthTarget(v.currentFb);
+    ImageVk& color = v.ColorTarget(v.currentFb);
+    if (depth == nullptr || color.image == VK_NULL_HANDLE) {
+        return;
+    }
+    v.EndRendering();
+
+    FrameVk& f = v.Frame();
+    if (f.rtSlot >= f.rtSlots.size()) {
+        f.rtSlots.emplace_back();
+    }
+    RtSlot& slot = f.rtSlots[f.rtSlot++];
+    if (!v.BuildRtScene(slot, info)) {
+        return;
+    }
+
+    VkCommandBuffer cmd = v.Cmd();
+    v.Transition(*depth, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    v.Transition(color, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    VkRenderingAttachmentInfo colorAtt{ VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
+    colorAtt.imageView = color.view;
+    colorAtt.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    colorAtt.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+    colorAtt.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    VkRenderingInfo ri{ VK_STRUCTURE_TYPE_RENDERING_INFO };
+    ri.renderArea = { { 0, 0 }, { color.width, color.height } };
+    ri.layerCount = 1;
+    ri.colorAttachmentCount = 1;
+    ri.pColorAttachments = &colorAtt;
+    vkCmdBeginRendering(cmd, &ri);
+
+    const bool msDepth = depth->samples != VK_SAMPLE_COUNT_1_BIT;
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, v.GetRtPipeline(color.format, color.samples, msDepth));
+    VkViewport vp{ 0.0f, 0.0f, (float)color.width, (float)color.height, 0.0f, 1.0f };
+    vkCmdSetViewport(cmd, 0, 1, &vp);
+    // Only the 3D viewport (Fast3D's rectangle has its origin at the bottom left).
+    const int32_t top = (int32_t)color.height - info.viewport[1] - info.viewport[3];
+    const int32_t x0 = std::clamp(info.viewport[0], 0, (int32_t)color.width);
+    const int32_t y0 = std::clamp(top, 0, (int32_t)color.height);
+    const int32_t x1 = std::clamp(info.viewport[0] + info.viewport[2], 0, (int32_t)color.width);
+    const int32_t y1 = std::clamp(top + info.viewport[3], 0, (int32_t)color.height);
+    VkRect2D sc{ { x0, y0 }, { (uint32_t)std::max(0, x1 - x0), (uint32_t)std::max(0, y1 - y0) } };
+    vkCmdSetScissor(cmd, 0, 1, &sc);
+
+    VkWriteDescriptorSetAccelerationStructureKHR asWrite{
+        VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR
+    };
+    asWrite.accelerationStructureCount = 1;
+    asWrite.pAccelerationStructures = &slot.tlas;
+    VkDescriptorImageInfo depthInfo{ v.rtDepthSampler, depth->view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+    VkWriteDescriptorSet writes[2] = { { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET },
+                                       { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET } };
+    writes[0].pNext = &asWrite;
+    writes[0].dstBinding = 0;
+    writes[0].descriptorCount = 1;
+    writes[0].descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR;
+    writes[1].dstBinding = 1;
+    writes[1].descriptorCount = 1;
+    writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    writes[1].pImageInfo = &depthInfo;
+    vkCmdPushDescriptorSetKHR(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, v.rtPipelineLayout[msDepth ? 1 : 0], 0, 2, writes);
+
+    RtShadowPush push{};
+    memcpy(push.invViewProj, info.invViewProj, sizeof(push.invViewProj));
+    push.light[0] = info.lightDir[0];
+    push.light[1] = info.lightDir[1];
+    push.light[2] = info.lightDir[2];
+    push.light[3] = info.darkness;
+    push.viewport[0] = (float)info.viewport[0];
+    push.viewport[1] = (float)top;
+    push.viewport[2] = (float)std::max(1, info.viewport[2]);
+    push.viewport[3] = (float)std::max(1, info.viewport[3]);
+    push.params[0] = info.aspectAdjust;
+    vkCmdPushConstants(cmd, v.rtPipelineLayout[msDepth ? 1 : 0], VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push),
+                       &push);
+    vkCmdDraw(cmd, 3, 1, 0, 0);
+    vkCmdEndRendering(cmd);
+    // The next game draw starts rendering again (depth back as an attachment) with its own pipeline and state.
+    v.ResetBoundState();
+}
+
 void GfxRenderingAPIVulkan::Init() {
     // The device was made in InitForWindow (from Fast3dGui, before this).
 }
@@ -2083,7 +2653,8 @@ void GfxRenderingAPIVulkan::UpdateFramebufferParameters(int fb_id, uint32_t widt
         v.DeferDestroyImage(fb.depth);
         v.DeferDestroyImage(fb.depthResolve);
         fb.depth = v.CreateImage(width, height, v.depthFormat,
-                                 VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+                                 VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                                     VK_IMAGE_USAGE_SAMPLED_BIT, // the shadow pass reads it
                                  (VkSampleCountFlagBits)msaa_level, VK_IMAGE_ASPECT_DEPTH_BIT);
         if (msaa_level > 1) {
             fb.depthResolve =

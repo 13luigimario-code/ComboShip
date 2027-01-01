@@ -29,3 +29,12 @@ extern "C" uint16_t GfxGetPixelDepth(float x, float y) {
     }
     return wnd->GetPixelDepth(x, y);
 }
+
+extern "C" bool GfxRtShadowsAvailable(void) {
+    auto wnd = std::dynamic_pointer_cast<Fast::Fast3dWindow>(Ship::Context::GetRawInstance()->GetWindow());
+    if (wnd == nullptr) {
+        return false;
+    }
+    auto gfx = wnd->GetInterpreterWeak().lock();
+    return gfx != nullptr && gfx->RtShadowsAvailable();
+}

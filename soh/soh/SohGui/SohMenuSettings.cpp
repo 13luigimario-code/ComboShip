@@ -402,6 +402,26 @@ void SohMenu::AddMenuSettings() {
         .RaceDisable(false)
         .Options(CheckboxOptions().Tooltip("Matches interpolation value to the refresh rate of your display."));
     AddWidget(path, "Renderer API (Needs reload)", WIDGET_VIDEO_BACKEND).RaceDisable(false);
+#ifdef COMBO_BUILD
+    // ComboShip (ray tracing, step 3).
+    AddWidget(path, "Ray-Traced Shadows", WIDGET_CVAR_CHECKBOX)
+        .CVar("gRayTracing.Shadows")
+        .RaceDisable(false)
+        .Options(CheckboxOptions().Tooltip(
+            "Real shadows from the sun and the moon outdoors, traced by your graphics card. Needs the Vulkan renderer "
+            "and a graphics card with ray tracing (NVIDIA RTX 20-series or newer, AMD RX 6000 or newer, Intel Arc); "
+            "otherwise it does nothing. While they're on, characters' round blob shadows are hidden."));
+    AddWidget(path, "Shadow Darkness", WIDGET_CVAR_SLIDER_INT)
+        .CVar("gRayTracing.ShadowDarkness")
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger("gRayTracing.Shadows", 0) == 0; })
+        .Options(IntSliderOptions()
+                     .Tooltip("How much a ray-traced shadow darkens what's in it, in full sunlight.")
+                     .Min(10)
+                     .Max(90)
+                     .DefaultValue(45)
+                     .Format("%d%%"));
+#endif
     AddWidget(path, "Enable Vsync", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_VSYNC_ENABLED)
         .RaceDisable(false)

@@ -51,6 +51,8 @@ constexpr int8_t OTR_G_COMBO_RM_PUSH = OPCODE(0x2a);
 constexpr int8_t OTR_G_COMBO_RM_POP = OPCODE(0x2b);
 // ComboShip (ray tracing, scene capture): G_RT_TAG.
 constexpr int8_t OTR_G_RT_TAG = OPCODE(0x2c);
+// ComboShip (ray tracing, step 3): G_RT_SHADOW.
+constexpr int8_t OTR_G_RT_SHADOW = OPCODE(0x2d);
 constexpr int8_t OTR_G_DL_OTR_HASH = OPCODE(0x31);
 constexpr int8_t OTR_G_VTX_OTR_HASH = OPCODE(0x32);
 constexpr int8_t OTR_G_MARKER = OPCODE(0x33);

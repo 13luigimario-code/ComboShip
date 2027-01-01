@@ -36,6 +36,10 @@
 #include <libultraship/bridge/consolevariablebridge.h>
 #include "2s2h/BenGui/CosmeticEditor.h"
 
+#ifdef COMBO_BUILD
+extern s32 gMmComboRtShadowFrame; // z_play.c: ray-traced shadows this frame
+#endif
+
 // bss
 // FaultClient sActorFaultClient; // 2 funcs
 
@@ -3019,7 +3023,12 @@ void Actor_Draw(PlayState* play, Actor* actor) {
         }
     }
 
+#ifdef COMBO_BUILD
+    // ComboShip (ray tracing, step 3): no blob shadow while ray-traced shadows are drawn (z_play.c).
+    if ((actor->shape.shadowDraw != NULL) && !gMmComboRtShadowFrame) {
+#else
     if (actor->shape.shadowDraw != NULL) {
+#endif
         actor->shape.shadowDraw(actor, light, play);
     }
     actor->isDrawn = true;

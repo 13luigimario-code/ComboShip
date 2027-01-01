@@ -4587,3 +4587,36 @@ rays against. Nothing changes on screen: capture is off by default, and the cons
 aren't captured. A shadow from something just off screen will need its caster drawn anyway. OoT's pre-rendered rooms
 (Market, Kakariko's houses) have no 3D geometry to capture; the plan is to use their collision meshes. Textures and
 alpha aren't recorded yet, so cut-out leaves and fences will be solid to rays until a later step adds them.
+
+## Ray tracing, step 3: ray-traced shadows (2026-12-31)
+
+**Settings → Graphics → Ray-Traced Shadows** casts real shadows from the sun and the moon outdoors, traced by the
+graphics card. It needs the Vulkan renderer and a card with ray tracing (NVIDIA RTX 20-series or newer, AMD RX 6000 or
+newer, Intel Arc). On anything else it does nothing, and the game looks as before. **Shadow Darkness** (10–90%,
+default 45%) sets how dark a shadow is in full sunlight.
+
+- **What casts and receives.** Every room mesh and every actor (Link, NPCs, enemies, objects) casts shadows onto
+  everything opaque: the ground, walls, other actors, and Link himself. Shadows come from the frame's captured scene
+  (step 2), so they move with everything that moves.
+- **Where.** Outdoors only: OOT's scenes that aren't `indoors`, MM's scenes lit by the time of day. Not in
+  pre-rendered rooms (OOT's Market and Kakariko houses), which have no 3D geometry.
+- **The light.** The sun by day. At night it's the moon, opposite the sun as the games draw it. The shadows are as
+  strong as that light is bright (its colour from the scene's lighting), and fade out as it nears the horizon, so dusk
+  and dawn soften them.
+- **Blob shadows.** While ray-traced shadows are drawn, actors don't draw their round blob shadows (or Link's foot
+  shadows), so there aren't two shadows under everyone.
+- **How it's drawn.** Each game puts a new command, `G_RT_SHADOW` (opcode `0x2d`, `gSPRtShadow`), first in the
+  translucent display list, after everything opaque. There the Vulkan renderer builds an acceleration structure of the
+  frame's captured triangles, works out each opaque pixel's world position from the depth buffer, and traces one ray
+  towards the light; a hit darkens the pixel. Translucent surfaces, effects and the HUD are drawn after it and are
+  unaffected.
+
+**Limits:**
+
+- **Hard edges:** one ray per pixel, so shadow edges are sharp.
+- **Cut-outs:** leaves, fences and other alpha-tested textures cast solid shadows, because textures aren't captured
+  yet.
+- **Off-screen casters:** the games don't draw some rooms and actors when the camera can't see them, so those can't
+  cast a shadow into view.
+- **Testing:** tested on Linux with Mesa's software ray tracing (lavapipe) in OOT's Hyrule Field and MM's South
+  Clock Town, with the Vulkan validation layer reporting nothing. Not yet tested on a real GPU.
