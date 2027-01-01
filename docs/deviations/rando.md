@@ -4645,7 +4645,8 @@ still shades a spot.
   2. The AO is blurred (5×5, only across similar depths, so it doesn't bleed over edges), then multiplied into the
      picture along with the shadow.
 - **Indoors:** the games now put the pass in the translucent list indoors too, with no light, so there it's AO only.
-  It's still left out in pre-rendered rooms.
+  It's still left out in pre-rendered rooms (fixed-camera rooms with a painted background, such as Link's house and
+  the shops): what shows there is a picture, with no 3D geometry to shade.
 - **Blob shadows:** actors drop theirs only while ray-traced shadows are drawn; with AO alone, they keep them.
 - **Better surface normals.** The normal at each pixel now comes from its neighbours on the same surface (of each pair,
   the nearer in depth) instead of screen-space derivatives. That also removes most of the speckles the shadows had on
