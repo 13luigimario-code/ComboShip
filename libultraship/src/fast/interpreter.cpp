@@ -5683,7 +5683,7 @@ void Interpreter::RtShadowPass(const float lightDir[3], float strength) {
     info.darkness = shadows ? std::clamp(strength * (float)setting / 100.0f, 0.0f, 1.0f) : 0.0f;
     info.aoStrength = ao ? std::clamp((float)CVarGetInteger("gRayTracing.AoStrength", 60) / 100.0f, 0.0f, 1.0f) : 0.0f;
     info.aoRadius = (float)std::clamp(CVarGetInteger("gRayTracing.AoRadius", 40), 5, 200);
-    info.aoRays = std::clamp(CVarGetInteger("gRayTracing.AoRays", 8), 1, 32);
+    info.aoRays = std::clamp(CVarGetInteger("gRayTracing.AoRays", 4), 1, 32);
     info.viewport[0] = mRenderingState.viewport.x;
     info.viewport[1] = mRenderingState.viewport.y;
     info.viewport[2] = (int)mRenderingState.viewport.width;
