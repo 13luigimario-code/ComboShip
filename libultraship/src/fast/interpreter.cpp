@@ -37,6 +37,9 @@
 #include "ship/resource/ResourceManager.h"
 #include "ship/resource/CrossRMRegistry.h"
 #include "ship/utils/Utils.h"
+#include "ship/utils/glob.h"
+#include "ship/resource/archive/ArchiveManager.h"
+#include "ship/resource/File.h"
 #include "ship/Context.h"
 #include "ship/config/ConsoleVariable.h"
 #include "libultraship/bridge/consolevariablebridge.h"
@@ -44,6 +47,8 @@
 #include "libultraship/libultra/os.h"
 
 #include <spdlog/fmt/fmt.h>
+#include <nlohmann/json.hpp>
+#include <stb_image.h>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -1685,6 +1690,19 @@ void Interpreter::GfxSpVertex(size_t n_vertices, size_t dest_index, const F3DVtx
             d->rt_pos[0] = v->ob[0] * mtx[0][0] + v->ob[1] * mtx[1][0] + v->ob[2] * mtx[2][0] + mtx[3][0];
             d->rt_pos[1] = v->ob[0] * mtx[0][1] + v->ob[1] * mtx[1][1] + v->ob[2] * mtx[2][1] + mtx[3][1];
             d->rt_pos[2] = v->ob[0] * mtx[0][2] + v->ob[1] * mtx[1][2] + v->ob[2] * mtx[2][2] + mtx[3][2];
+            if (mRtMaterialsActive) {
+                float n[3] = { 0.0f, 0.0f, 0.0f };
+                if (mRsp->geometry_mode & G_LIGHTING) { // else the bytes are a colour
+                    for (int k = 0; k < 3; k++) {
+                        n[k] = vn->n[0] * mtx[0][k] + vn->n[1] * mtx[1][k] + vn->n[2] * mtx[2][k];
+                    }
+                    const float len = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+                    for (int k = 0; k < 3; k++) {
+                        n[k] = (len > 1e-6f) ? n[k] / len : 0.0f;
+                    }
+                }
+                memcpy(d->rt_normal, n, sizeof(n));
+            }
         }
 
         x = AdjXForAspectRatio(x);
@@ -2187,6 +2205,9 @@ void Interpreter::GfxSpTri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx
     mRapi->ShaderGetInfo(prg, &numInputs, usedTextures);
 
     struct GfxClipParameters clip_parameters = mRapi->GetClipParameters();
+    // ComboShip (material packs): a tagged draw's texture coordinates, in case its texture has a material.
+    const bool rtMaterial = mRtMaterialsActive && !is_rect && (v1->rt_tag != RT_TAG_NONE);
+    float rtUv[3][2][2] = {};
 
     for (int i = 0; i < 3; i++) {
         float z = v_arr[i]->z, w = v_arr[i]->w;
@@ -2237,6 +2258,8 @@ void Interpreter::GfxSpTri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx
 
             mBufVbo[mBufVboLen++] = u / tex_width[t];
             mBufVbo[mBufVboLen++] = v / tex_height[t];
+            rtUv[i][t][0] = u / tex_width[t];
+            rtUv[i][t][1] = v / tex_height[t];
 
             bool clampS = tm & (1 << 2 * t);
             bool clampT = tm & (1 << 2 * t + 1);
@@ -2366,6 +2389,10 @@ void Interpreter::GfxSpTri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx
         // mBufVbo[mBufVboLen++] = color->g / 255.0f;
         // mBufVbo[mBufVboLen++] = color->b / 255.0f;
         // mBufVbo[mBufVboLen++] = color->a / 255.0f;
+    }
+
+    if (rtMaterial && !invisible) {
+        RtMaterialTriangle(v_arr, rtUv, effective_tile, usedTextures, !depth_mask);
     }
 
     if (++mBufVboNumTris == MAX_TRI_BUFFER) {
@@ -2725,6 +2752,8 @@ void Interpreter::GfxDpLoadBlock(uint8_t tile, uint32_t uls, uint32_t ult, uint3
         mRdp->texture_to_load.raw_tex_metadata.resource != nullptr
             ? GetBaseTexturePath(mRdp->texture_to_load.raw_tex_metadata.resource->GetInitData()->Path)
             : std::string_view{};
+    mRdp->loaded_texture[mRdp->texture_tile[tile].tmem_index].rt_material =
+        mRtMaterialsActive ? RtMaterialFor(mRdp->texture_to_load.raw_tex_metadata) : 0;
     auto maskedTextureIter = mMaskedTextures.find(texPath);
     if (maskedTextureIter != mMaskedTextures.end()) {
         mRdp->loaded_texture[mRdp->texture_tile[tile].tmem_index].masked = true;
@@ -2795,6 +2824,8 @@ void Interpreter::GfxDpLoadTile(uint8_t tile, uint32_t uls, uint32_t ult, uint32
         mRdp->texture_to_load.raw_tex_metadata.resource != nullptr
             ? GetBaseTexturePath(mRdp->texture_to_load.raw_tex_metadata.resource->GetInitData()->Path)
             : std::string_view{};
+    mRdp->loaded_texture[mRdp->texture_tile[tile].tmem_index].rt_material =
+        mRtMaterialsActive ? RtMaterialFor(mRdp->texture_to_load.raw_tex_metadata) : 0;
     auto maskedTextureIter = mMaskedTextures.find(texPath);
     if (maskedTextureIter != mMaskedTextures.end()) {
         mRdp->loaded_texture[mRdp->texture_tile[tile].tmem_index].masked = true;
@@ -3084,6 +3115,7 @@ void Interpreter::GfxDpImageRectangle(int32_t tile, int32_t w, int32_t h, int32_
 
     auto& loadtex = mRdp->loaded_texture[mRdp->texture_tile[tile].tmem_index];
     loadtex.raw_tex_metadata = {};
+    loadtex.rt_material = 0;
     loadtex.full_image_line_size_bytes = loadtex.line_size_bytes = mRdp->texture_tile[tile].line_size_bytes;
     loadtex.size_bytes = loadtex.orig_size_bytes = loadtex.line_size_bytes * h;
 
@@ -5434,7 +5466,13 @@ void Interpreter::Run(Gfx* commands, const std::unordered_map<Mtx*, MtxF>& mtx_r
 
     // ComboShip (ray tracing, scene capture): a new frame's capture starts empty and untagged.
     mRtCaptureActive = mRtCaptureApi || (CVarGetInteger("gRayTracing.SceneCapture", 0) != 0) ||
-                       RtShadowsAvailable() || RtAoAvailable() || RtReflectionsAvailable();
+                       RtShadowsAvailable() || RtAoAvailable() || RtReflectionsAvailable() || RtMaterialsAvailable();
+    mRtMaterialsActive = RtMaterialsAvailable();
+    mRtMaterialVertices.clear();
+    mRtMaterialBatches.clear();
+    mRtMaterialsDrawn = false;
+    mRtLight[3] = 0.0f;
+    mRtListTextures = mRtMaterialsActive && (CVarGetInteger("gRayTracing.ListTextures", 0) != 0);
     mRtTag = RT_TAG_NONE;
     if (mRtCaptureActive) {
         RtSceneCapture& cap = mRtCapture[mRtWrite];
@@ -5489,6 +5527,19 @@ void Interpreter::Run(Gfx* commands, const std::unordered_map<Mtx*, MtxF>& mtx_r
     if (mRtCaptureActive) {
         mRtWrite ^= 1;
         mRtTag = RT_TAG_NONE;
+        if (mRtListTextures && !mRtTextureNames.empty()) {
+            CVarSetInteger("gRayTracing.ListTextures", 0);
+            mRtListTextures = false;
+            const std::string path = Ship::Context::GetPathRelativeToAppDirectory("rt_textures.txt");
+            if (FILE* fp = fopen(path.c_str(), "w")) {
+                for (const std::string& name : mRtTextureNames) {
+                    fprintf(fp, "%s\n", name.c_str());
+                }
+                fclose(fp);
+                SPDLOG_INFO("Material packs: wrote the {} textures in view to {}", mRtTextureNames.size(), path);
+            }
+            mRtTextureNames.clear();
+        }
         if (CVarGetInteger("gRayTracing.DumpScene", 0) != 0) {
             CVarSetInteger("gRayTracing.DumpScene", 0);
             const std::string path = Ship::Context::GetPathRelativeToAppDirectory("rt_scene.obj");
@@ -5653,7 +5704,18 @@ bool InvertMatrix4(const float m[4][4], float out[4][4]) {
 void Interpreter::RtShadowPass(const float lightDir[3], float strength) {
     const bool shadows = RtShadowsAvailable() && (strength > 0.0f);
     const bool ao = RtAoAvailable();
-    if (!mRtCaptureActive || (!shadows && !ao)) {
+    if (!mRtCaptureActive) {
+        return;
+    }
+    const float lightLen = sqrtf(lightDir[0] * lightDir[0] + lightDir[1] * lightDir[1] + lightDir[2] * lightDir[2]);
+    if (lightLen > 1e-3f) {
+        for (int i = 0; i < 3; i++) {
+            mRtLight[i] = lightDir[i] / lightLen;
+        }
+        mRtLight[3] = strength;
+    }
+    const bool materials = RtMaterialPass(true);
+    if (!shadows && !ao) {
         return;
     }
     // The opaque scene so far: this frame's capture, still being written (the translucent list comes next).
@@ -5689,6 +5751,7 @@ void Interpreter::RtShadowPass(const float lightDir[3], float strength) {
     info.viewport[2] = (int)mRenderingState.viewport.width;
     info.viewport[3] = (int)mRenderingState.viewport.height;
     info.aspectAdjust = AdjXForAspectRatio(1.0f);
+    info.materials = materials;
     mRapi->RtShadowPass(info);
 }
 
@@ -5716,8 +5779,12 @@ struct RtReflectorListC {
 
 void Interpreter::RtReflectPass(const void* reflectorList) {
     const RtReflectorListC* list = static_cast<const RtReflectorListC*>(reflectorList);
-    if (!mRtCaptureActive || (list == nullptr) || (list->items == nullptr) || (list->count == 0) ||
-        !RtReflectionsAvailable()) {
+    if (!mRtCaptureActive || (list == nullptr)) {
+        return;
+    }
+    const bool materials = RtMaterialPass(false);
+    const bool surfaces = RtReflectionsAvailable() && (list->items != nullptr) && (list->count > 0);
+    if (!materials && !surfaces) {
         return;
     }
     const RtSceneCapture& cap = mRtCapture[mRtWrite];
@@ -5742,9 +5809,16 @@ void Interpreter::RtReflectPass(const void* reflectorList) {
     Flush();
     info.positions = mRtReflectScene.data();
     info.triangleCount = mRtReflectScene.size() / 9;
-    info.reflectors = &list->items[0].v[0][0];
+    // Materials alone: one reflector far below everything, as the pass wants at least one.
+    static const RtReflectorC none = { { { 0.0f, -1e6f, 0.0f }, { 1.0f, -1e6f, 0.0f }, { 0.0f, -1e6f, 1.0f } } };
+    info.reflectors = surfaces ? &list->items[0].v[0][0] : &none.v[0][0];
     info.reflectorStride = sizeof(RtReflectorC);
-    info.reflectorCount = std::min<size_t>(list->count, 16384);
+    info.reflectorCount = surfaces ? std::min<size_t>(list->count, 16384) : 1;
+    info.materials = materials;
+    info.glowStrength =
+        materials ? std::clamp((float)CVarGetInteger("gRayTracing.GlowStrength", 100) / 100.0f, 0.0f, 3.0f) : 0.0f;
+    memcpy(info.lightDir, mRtLight, sizeof(info.lightDir));
+    info.lightStrength = mRtLight[3];
     info.strength = std::clamp((float)CVarGetInteger("gRayTracing.ReflectionStrength", 100) / 100.0f, 0.0f, 1.0f);
     for (int i = 0; i < 3; i++) {
         info.fog[i] = (float)list->fog[i] / 255.0f;
@@ -5756,6 +5830,257 @@ void Interpreter::RtReflectPass(const void* reflectorList) {
     info.viewport[3] = (int)mRenderingState.viewport.height;
     info.aspectAdjust = AdjXForAspectRatio(1.0f);
     mRapi->RtReflectPass(info);
+}
+
+// ComboShip (ray tracing, step 6): material packs. A pack is a JSON file in a mod, materials/<name>.json:
+//   { "textures": { "objects/gameplay_keep/gRupee*Tex": { "shine": 0.6 }, ... } }
+// by texture path (* and ? match; an exact name wins over a pattern, a later file over an earlier one), each with
+// "glow" and "shine" (0-1, glow up to 4), "glowFrom" and "shineFrom" ([start, full] brightness of the texture) and
+// "map" (a PNG in the mod: red is the glow, green the shine). See docs/material-packs.md.
+struct Interpreter::RtMaterialSet {
+    struct Material {
+        float glow = 0.0f, shine = 0.0f;
+        float glowFrom[2] = { 0.0f, 0.0f }, shineFrom[2] = { 0.0f, 0.0f };
+        std::string map;
+        uint32_t mapTexture = 0; // uploaded the first time it's drawn
+        bool mapTried = false;
+    };
+    std::shared_ptr<Ship::ResourceManager> Manager() const {
+        return manager.lock();
+    }
+    std::weak_ptr<Ship::ResourceManager> manager;
+    std::vector<Material> materials;
+    std::unordered_map<std::string, uint16_t> exact; // index + 1
+    std::vector<std::pair<std::string, uint16_t>> patterns;
+    std::unordered_map<std::string, uint16_t> found; // texture path -> index + 1 (0: none), as they come up
+};
+
+bool Interpreter::RtMaterialsAvailable() {
+    return (mRapi != nullptr) && (CVarGetInteger("gRayTracing.Materials", 0) != 0) && mRapi->SupportsRayTracing();
+}
+
+static void RtReadRange(const nlohmann::json& j, const char* key, float out[2]) {
+    auto it = j.find(key);
+    if (it != j.end() && it->is_array() && it->size() == 2 && (*it)[0].is_number() && (*it)[1].is_number()) {
+        out[0] = (*it)[0].get<float>();
+        out[1] = (*it)[1].get<float>();
+    }
+}
+
+static float RtReadNumber(const nlohmann::json& j, const char* key, float max) {
+    auto it = j.find(key);
+    return (it != j.end() && it->is_number()) ? std::clamp(it->get<float>(), 0.0f, max) : 0.0f;
+}
+
+Interpreter::RtMaterialSet* Interpreter::RtMaterials() {
+    std::shared_ptr<Ship::ResourceManager> rm = ActiveResMgr();
+    if (rm == nullptr) {
+        return nullptr;
+    }
+    auto known = mRtMaterialSets.find(rm);
+    if (known != mRtMaterialSets.end()) {
+        return known->second.get();
+    }
+    auto set = std::make_shared<RtMaterialSet>();
+    set->manager = rm;
+    mRtMaterialSets[rm] = set;
+    std::shared_ptr<Ship::ArchiveManager> archives = rm->GetArchiveManager();
+    if (archives == nullptr) {
+        return set.get();
+    }
+    auto files = archives->ListFiles("materials/*.json");
+    std::sort(files->begin(), files->end());
+    for (const std::string& path : *files) {
+        std::shared_ptr<Ship::File> file = archives->LoadFile(path);
+        if (file == nullptr || file->Buffer == nullptr) {
+            continue;
+        }
+        const nlohmann::json pack =
+            nlohmann::json::parse(file->Buffer->begin(), file->Buffer->end(), nullptr, false, true);
+        auto textures = pack.is_object() ? pack.find("textures") : pack.end();
+        if (pack.is_discarded() || !pack.is_object() || textures == pack.end() || !textures->is_object()) {
+            SPDLOG_ERROR("Material packs: {} isn't valid (JSON with a \"textures\" object); skipped", path);
+            continue;
+        }
+        size_t count = 0;
+        for (const auto& [name, entry] : textures->items()) {
+            if (!entry.is_object() || set->materials.size() >= 0xFFFE) {
+                continue;
+            }
+            RtMaterialSet::Material m;
+            m.glow = RtReadNumber(entry, "glow", 4.0f);
+            m.shine = RtReadNumber(entry, "shine", 1.0f);
+            RtReadRange(entry, "glowFrom", m.glowFrom);
+            RtReadRange(entry, "shineFrom", m.shineFrom);
+            auto map = entry.find("map");
+            if (map != entry.end() && map->is_string()) {
+                m.map = map->get<std::string>();
+            }
+            set->materials.push_back(m);
+            const uint16_t id = (uint16_t)set->materials.size();
+            if (name.find_first_of("*?") != std::string::npos) {
+                set->patterns.emplace_back(name, id);
+            } else {
+                set->exact[name] = id;
+            }
+            count++;
+        }
+        SPDLOG_INFO("Material packs: {} ({} entries)", path, count);
+    }
+    return set.get();
+}
+
+uint16_t Interpreter::RtMaterialFor(const RawTexMetadata& metadata) {
+    if (metadata.resource == nullptr) {
+        return 0;
+    }
+    RtMaterialSet* set = RtMaterials();
+    if (set == nullptr) {
+        return 0;
+    }
+    const std::string path(GetBaseTexturePath(metadata.resource->GetInitData()->Path));
+    auto it = set->found.find(path);
+    if (it != set->found.end()) {
+        return it->second;
+    }
+    uint16_t id = 0;
+    auto exact = set->exact.find(path);
+    if (exact != set->exact.end()) {
+        id = exact->second;
+    } else {
+        for (const auto& [pattern, patternId] : set->patterns) {
+            if (glob_match(pattern.c_str(), path.c_str())) {
+                id = patternId; // the last that matches
+            }
+        }
+    }
+    // Zero glow and shine: a pack turning another's entry off.
+    if (id != 0 && set->materials[id - 1].glow <= 0.0f && set->materials[id - 1].shine <= 0.0f) {
+        id = 0;
+    }
+    set->found[path] = id;
+    return id;
+}
+
+void Interpreter::RtMaterialTriangle(const LoadedVertex* const verts[3], const float uv[3][2][2],
+                                     const uint32_t tiles[2], const bool used[2], bool translucent) {
+    if (mRtListTextures) {
+        for (int t = 0; t < 2; t++) {
+            const auto& loaded = mRdp->loaded_texture[mRdp->texture_tile[tiles[t]].tmem_index];
+            if (used[t] && loaded.raw_tex_metadata.resource != nullptr) {
+                mRtTextureNames.emplace(GetBaseTexturePath(loaded.raw_tex_metadata.resource->GetInitData()->Path));
+            }
+        }
+    }
+    int which = -1;
+    uint16_t id = 0;
+    for (int t = 0; t < 2 && id == 0; t++) {
+        if (used[t] && mRenderingState.mTextures[t] != nullptr) {
+            id = mRdp->loaded_texture[mRdp->texture_tile[tiles[t]].tmem_index].rt_material;
+            which = t;
+        }
+    }
+    RtMaterialSet* set = (id != 0) ? RtMaterials() : nullptr;
+    if (set == nullptr || id > set->materials.size()) {
+        return;
+    }
+    RtMaterialSet::Material& m = set->materials[id - 1];
+    if (translucent && m.glow <= 0.0f) {
+        return;
+    }
+    if (!m.map.empty() && !m.mapTried) {
+        m.mapTried = true;
+        std::shared_ptr<Ship::ResourceManager> rm = set->Manager();
+        std::shared_ptr<Ship::File> file = (rm != nullptr) ? rm->GetArchiveManager()->LoadFile(m.map) : nullptr;
+        int w = 0, h = 0;
+        stbi_uc* pixels = (file != nullptr && file->Buffer != nullptr)
+                              ? stbi_load_from_memory(reinterpret_cast<const stbi_uc*>(file->Buffer->data()),
+                                                      (int)file->Buffer->size(), &w, &h, nullptr, 4)
+                              : nullptr;
+        if (pixels != nullptr && w <= mRapi->GetMaxTextureSize() && h <= mRapi->GetMaxTextureSize()) {
+            Flush();
+            m.mapTexture = mRapi->NewTexture();
+            mRapi->SelectTexture(0, m.mapTexture);
+            mRapi->UploadTexture(pixels, (uint32_t)w, (uint32_t)h);
+            if (mRenderingState.mTextures[0] != nullptr) {
+                mRapi->SelectTexture(0, mRenderingState.mTextures[0]->second.texture_id);
+            }
+        } else {
+            SPDLOG_ERROR("Material packs: can't load the map {}", m.map);
+        }
+        stbi_image_free(pixels);
+    }
+
+    RtMaterialBatch b;
+    const TextureCacheValue& tex = mRenderingState.mTextures[which]->second;
+    b.texture = tex.texture_id;
+    b.cms = tex.cms;
+    b.cmt = tex.cmt;
+    const int other = which ^ 1;
+    if (translucent && used[other] && mRenderingState.mTextures[other] != nullptr) {
+        const TextureCacheValue& tex2 = mRenderingState.mTextures[other]->second;
+        b.texture2 = tex2.texture_id;
+        b.cms2 = tex2.cms;
+        b.cmt2 = tex2.cmt;
+    }
+    b.map = m.mapTexture;
+    b.translucent = translucent;
+    b.glow = m.glow;
+    b.shine = translucent ? 0.0f : m.shine;
+    memcpy(b.glowFrom, m.glowFrom, sizeof(b.glowFrom));
+    memcpy(b.shineFrom, m.shineFrom, sizeof(b.shineFrom));
+    b.first = (uint32_t)mRtMaterialVertices.size();
+    b.count = 3;
+
+    const GfxClipParameters clip = mRapi->GetClipParameters();
+    for (int i = 0; i < 3; i++) {
+        RtMaterialVertex out;
+        out.pos[0] = verts[i]->x;
+        out.pos[1] = clip.invertY ? -verts[i]->y : verts[i]->y;
+        out.pos[2] = clip.z_is_from_0_to_1 ? (verts[i]->z + verts[i]->w) / 2.0f : verts[i]->z;
+        out.pos[3] = verts[i]->w;
+        memcpy(out.uv, uv[i][which], sizeof(out.uv));
+        memcpy(out.uv2, uv[i][other], sizeof(out.uv2));
+        memcpy(out.normal, verts[i]->rt_normal, sizeof(out.normal));
+        mRtMaterialVertices.push_back(out);
+    }
+    if (!mRtMaterialBatches.empty()) {
+        RtMaterialBatch& last = mRtMaterialBatches.back();
+        if (last.texture == b.texture && last.texture2 == b.texture2 && last.map == b.map && last.cms == b.cms &&
+            last.cmt == b.cmt && last.cms2 == b.cms2 && last.cmt2 == b.cmt2 && last.translucent == b.translucent &&
+            last.glow == b.glow && last.shine == b.shine &&
+            memcmp(last.glowFrom, b.glowFrom, sizeof(b.glowFrom)) == 0 &&
+            memcmp(last.shineFrom, b.shineFrom, sizeof(b.shineFrom)) == 0) {
+            last.count += 3;
+            return;
+        }
+    }
+    mRtMaterialBatches.push_back(b);
+}
+
+bool Interpreter::RtMaterialPass(bool clear) {
+    if (!mRtMaterialsActive) {
+        return false;
+    }
+    if (mRtMaterialBatches.empty()) {
+        return mRtMaterialsDrawn;
+    }
+    Flush();
+    RtMaterialPassInfo info;
+    info.vertices = mRtMaterialVertices.data();
+    info.vertexCount = mRtMaterialVertices.size();
+    info.batches = mRtMaterialBatches.data();
+    info.batchCount = mRtMaterialBatches.size();
+    info.viewport[0] = mRenderingState.viewport.x;
+    info.viewport[1] = mRenderingState.viewport.y;
+    info.viewport[2] = (int)mRenderingState.viewport.width;
+    info.viewport[3] = (int)mRenderingState.viewport.height;
+    info.clear = clear || !mRtMaterialsDrawn;
+    mRapi->RtMaterialPass(info);
+    mRtMaterialVertices.clear();
+    mRtMaterialBatches.clear();
+    mRtMaterialsDrawn = true;
+    return true;
 }
 
 bool Interpreter::DumpRtSceneObj(const std::string& path) const {

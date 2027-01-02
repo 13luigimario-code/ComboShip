@@ -1,0 +1,74 @@
+{
+  // ComboShip starter pack: see docs/material-packs.md
+  "textures": {
+    // Lava: the Fire Temple, Volvagia, Death Mountain Crater, Goron City, Dodongo's Cavern
+    "scenes/nonmq/HIDAN_scene/HIDAN_room_1Tex_00C130": {"glow": 0.9, "glowFrom": [0.3, 0.9]},
+    "scenes/nonmq/HIDAN_scene/HIDAN_room_10Tex_017018": {"glow": 0.9, "glowFrom": [0.3, 0.9]},
+    "scenes/nonmq/HIDAN_scene/HIDAN_room_16Tex_009DE0": {"glow": 0.9, "glowFrom": [0.3, 0.9]},
+    "scenes/nonmq/HIDAN_scene/HIDAN_room_2Tex_00E428": {"glow": 0.9, "glowFrom": [0.3, 0.9]},
+    "scenes/nonmq/HIDAN_scene/HIDAN_room_21Tex_007C78": {"glow": 0.9, "glowFrom": [0.3, 0.9]},
+    "scenes/nonmq/HIDAN_scene/HIDAN_room_24Tex_004D38": {"glow": 0.9, "glowFrom": [0.3, 0.9]},
+    "scenes/nonmq/HIDAN_scene/HIDAN_room_26Tex_006098": {"glow": 0.9, "glowFrom": [0.3, 0.9]},
+    "scenes/nonmq/HIDAN_scene/HIDAN_room_6Tex_006790": {"glow": 0.9, "glowFrom": [0.3, 0.9]},
+    "scenes/nonmq/HIDAN_scene/HIDAN_room_8Tex_0092D8": {"glow": 0.9, "glowFrom": [0.3, 0.9]},
+    "scenes/shared/FIRE_bs_scene/FIRE_bs_sceneTex_003C00": {"glow": 0.9, "glowFrom": [0.3, 0.9]},
+    "scenes/shared/spot17_scene/spot17_room_1Tex_00CBD8": {"glow": 0.9, "glowFrom": [0.3, 0.9]},
+    "scenes/shared/spot18_scene/spot18_room_3Tex_012648": {"glow": 0.9, "glowFrom": [0.3, 0.9]},
+    // (greyscale, coloured by the game)
+    "scenes/*/ddan_scene/gDCLavaFloor*Tex": {"glow": 0.9},
+    "scenes/shared/ddan_boss_scene/gDodongosCavernBossLavaFloorTex": {"glow": 0.9},
+    "overlays/ovl_Boss_Dodongo/sLavaFloorLavaTex": {"glow": 0.9},
+    // Fire
+    "objects/gameplay_keep/gDecorativeFlameTex": {"glow": 1.5},
+    "objects/gameplay_keep/gTorchFlameTex": {"glow": 1.5},
+    "objects/gameplay_keep/gFlameWall*Tex": {"glow": 1.5},
+    "objects/gameplay_keep/gEffFireFootprint*Tex": {"glow": 1.5},
+    "objects/gameplay_keep/gEffMagmaBubble*Tex": {"glow": 1.5},
+    "objects/gameplay_keep/gEffEnemyDeathFlame*Tex": {"glow": 1.5},
+    "objects/object_fire/gFire*Tex": {"glow": 1.5},
+    "objects/object_hidan_objects/gFireTempleBigVerticalFlame*Tex": {"glow": 1.5},
+    "objects/object_hidan_objects/gFireTempleFireball*Tex": {"glow": 1.5},
+    "objects/object_dodongo/gDodongoFire*Tex": {"glow": 1.5},
+    "objects/object_fw/gFlareDancer*Fire*Tex": {"glow": 1.5},
+    "objects/object_fw/gFlareDancerBlueFlameTex": {"glow": 1.5},
+    "overlays/ovl_Magic_Fire/sTex": {"glow": 1.5},
+    // Lightning and light
+    "objects/gameplay_keep/gEffLightning*Tex": {"glow": 0.7},
+    "overlays/ovl_Boss_Ganon/gGanondorfLightning*Tex": {"glow": 0.7},
+    "overlays/ovl_Arrow_Light/s*Tex": {"glow": 0.7},
+    "objects/object_efc_crystal_light/gCrystalLightTex": {"glow": 0.7},
+    "objects/object_warp1/gWarpPortalTex": {"glow": 0.7},
+    // Windows lit at night
+    "scenes/shared/spot01_scene/gKakarikoVillageNightWindowTex": {"glow": 0.9, "glowFrom": [0.4, 0.8]},
+    "scenes/shared/spot20_scene/gLonLonRangeNightWindowsTex": {"glow": 0.9, "glowFrom": [0.4, 0.8]},
+    // Crystals
+    "objects/gameplay_dangeon_keep/gCrstalSwitch*Tex": {"glow": 0.45, "shine": 0.5},
+    "objects/object_warp1/gWarpCrystalTex": {"glow": 0.35, "shine": 0.5},
+    // Rupees
+    "objects/gameplay_keep/gRupee*Tex": {"shine": 0.6, "glow": 0.15, "glowFrom": [0.6, 1.0]},
+    // Ice
+    "scenes/*/ice_doukutu_scene/ice_doukutu_room_*Tex_009110": {"shine": 0.5},
+    "scenes/nonmq/ice_doukutu_scene/ice_doukutu_room_1Tex_00AB30": {"shine": 0.5},
+    "scenes/nonmq/ice_doukutu_scene/ice_doukutu_room_1Tex_00BD30": {"shine": 0.5},
+    "scenes/nonmq/ice_doukutu_scene/ice_doukutu_room_10Tex_003BD8": {"shine": 0.5},
+    "scenes/nonmq/ice_doukutu_scene/ice_doukutu_room_2Tex_004AF8": {"shine": 0.5},
+    "scenes/nonmq/ice_doukutu_scene/ice_doukutu_room_3Tex_003208": {"shine": 0.5},
+    "scenes/nonmq/ice_doukutu_scene/ice_doukutu_room_3Tex_006090": {"shine": 0.5},
+    "objects/object_ice_objects/gRedIce*Tex": {"shine": 0.5},
+    // Metal
+    "objects/object_link_boy/gLinkAdultGauntletPlate*Tex": {"shine": 0.5},
+    "objects/object_link_boy/gLinkAdultHookshotMetalTex": {"shine": 0.5},
+    "objects/object_link_boy/gLinkAdultIronBootTex": {"shine": 0.5},
+    "objects/object_link_boy/gLinkAdultSword*Tex": {"shine": 0.5},
+    "objects/object_link_child/gLinkChildMasterSword*Tex": {"shine": 0.5},
+    "objects/object_ik/gIronKnuckleMetal*Tex": {"shine": 0.5},
+    "objects/object_ik/gIronKnuckleBigRivetTex": {"shine": 0.5},
+    "objects/object_ny/gEnNyMetalBodyTex": {"shine": 0.5},
+    "objects/object_syokudai/gGoldenTorch*Tex": {"shine": 0.5},
+    "objects/object_ganon2/gGanonSwordBladeTex": {"shine": 0.5},
+    "objects/object_sk2/gStalfosSwordBladeTex": {"shine": 0.5},
+    // Mirrors
+    "objects/object_link_boy/gLinkAdultMirrorShield*Tex": {"shine": 0.9},
+    "objects/object_jya_obj/gCobraMirrorMirrorTex": {"shine": 0.9}
+  }
+}

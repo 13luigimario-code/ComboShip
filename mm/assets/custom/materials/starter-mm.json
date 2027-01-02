@@ -1,0 +1,40 @@
+{
+  // ComboShip starter pack: see docs/material-packs.md
+  "textures": {
+    // Lava: Snowhead Temple and Stone Tower Temple
+    "scenes/nonmq/Z2_HAKUGIN/Z2_HAKUGIN_room_02Tex_005230": {"glow": 0.9, "glowFrom": [0.4, 1.0]},
+    "scenes/nonmq/Z2_HAKUGIN/Z2_HAKUGIN_room_04Tex_011790": {"glow": 0.9, "glowFrom": [0.4, 1.0]},
+    "scenes/nonmq/Z2_INISIE_N/Z2_INISIE_N_room_04Tex_005110": {"glow": 0.9, "glowFrom": [0.4, 1.0]},
+    "scenes/nonmq/Z2_INISIE_N/Z2_INISIE_N_room_09Tex_005638": {"glow": 0.9, "glowFrom": [0.4, 1.0]},
+    "scenes/nonmq/Z2_INISIE_R/Z2_INISIE_R_room_04Tex_004E80": {"glow": 0.9, "glowFrom": [0.4, 1.0]},
+    "scenes/nonmq/Z2_INISIE_R/Z2_INISIE_R_room_10Tex_0047D0": {"glow": 0.9, "glowFrom": [0.4, 1.0]},
+    // Fire
+    "objects/gameplay_keep/gEffFireTex": {"glow": 1.5},
+    "objects/gameplay_keep/gEffFireFootprint*Tex": {"glow": 1.5},
+    "objects/gameplay_keep/gEffEnemyDeathFlame*Tex": {"glow": 1.5},
+    "objects/object_fwall/gF*Tex": {"glow": 1.5},
+    "objects/object_big_fwall/gRingOfFireTex": {"glow": 1.5},
+    "objects/object_dodongo/gDodongoFire*Tex": {"glow": 1.5},
+    "objects/object_fall/gMoonFire*Tex": {"glow": 1.5},
+    "objects/object_boss07/gMajorasMaskFireTex": {"glow": 1.5},
+    // Lightning and light
+    "objects/gameplay_keep/gEffLightning*Tex": {"glow": 0.7},
+    "objects/gameplay_keep/gSwordBeam*Tex": {"glow": 0.7},
+    "objects/gameplay_keep/gElectricSpark*Tex": {"glow": 0.7},
+    "objects/gameplay_keep/gStrayFairyGlowTex": {"glow": 0.7},
+    "objects/object_boss_hakugin/gGohtLight*Tex": {"glow": 0.7},
+    // Rupees
+    "objects/gameplay_keep/gRupee*Tex": {"shine": 0.6, "glow": 0.15, "glowFrom": [0.6, 1.0]},
+    // Metal
+    "objects/gameplay_keep/gSwordMetalTex": {"shine": 0.5},
+    "objects/object_ik/gIronKnuckle*Rivet*Tex": {"shine": 0.5},
+    "objects/object_ik/gIronKnuckleArmorEmblemTex": {"shine": 0.5},
+    "objects/object_boss_hakugin/gGohtMetalPlate*Tex": {"shine": 0.5},
+    "objects/object_dblue_object/gGreatBayTempleObject*MetalTex": {"shine": 0.5},
+    "objects/object_ctower_rot/gClockTowerOrganMetalPiece*Tex": {"shine": 0.5},
+    "objects/object_link_child/gLinkHumanHerosShieldFront*Tex": {"shine": 0.3},
+    // The Moon's Tear, and shields when you get them
+    "objects/object_gi_reserve00/gGiMoonsTearItem*Tex": {"glow": 0.5, "shine": 0.6},
+    "objects/object_gi_shield_3/gGiMirrorShield*Tex": {"shine": 0.9}
+  }
+}

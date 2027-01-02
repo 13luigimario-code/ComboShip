@@ -58,6 +58,12 @@ API_EXPORT bool GfxRtAoAvailable(void);
  */
 API_EXPORT bool GfxRtReflectionsAvailable(void);
 
+/**
+ * @brief ComboShip (ray tracing): whether material packs (glow and shine) will be drawn: the renderer can trace rays and
+ * the player turned them on (gRayTracing.Materials). They come with gSPRtShadow and gSPRtReflect.
+ */
+API_EXPORT bool GfxRtMaterialsAvailable(void);
+
 #ifdef __cplusplus
 }
 #endif

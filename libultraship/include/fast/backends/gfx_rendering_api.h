@@ -27,6 +27,7 @@ struct RtShadowPassInfo {
     float aoStrength = 0.0f;      // 0..1: how much a fully occluded pixel darkens (0: no ambient occlusion)
     float aoRadius = 40.0f;       // how far (world units) nearby geometry occludes
     int aoRays = 8;               // rays per pixel
+    bool materials = false;       // the material target holds this frame's: glowing pixels aren't darkened
     int viewport[4] = {};         // the 3D viewport, Fast3D style (x, y from the bottom left, width, height)
     float aspectAdjust = 1.0f;    // the interpreter's widescreen factor applied to clip x
 };
@@ -43,8 +44,44 @@ struct RtReflectPassInfo {
     float strength = 1.0f;        // 0..1, the player's setting
     float fog[3] = {};            // 0..1: the colour of reflected things off screen
     float time = 0.0f;            // seconds (water ripples)
+    bool materials = false;       // the material target holds this frame's: shining pixels reflect, glowing ones bloom
+    float glowStrength = 0.0f;    // the glow's halo, the player's setting (1: as the pack says)
+    float lightDir[3] = { 0.0f, 1.0f, 0.0f }; // towards the light, normalized: shining pixels' highlight
+    float lightStrength = 0.0f;               // 0..1 (0: no light, no highlight)
     int viewport[4] = {};         // the 3D viewport, Fast3D style
     float aspectAdjust = 1.0f;
+};
+
+// ComboShip (ray tracing, step 6): material packs. The visible triangles whose texture has a material, drawn again into
+// a target of their own (the picture's size): how much each pixel glows and shines, and its normal. The lighting and
+// reflection passes read it.
+struct RtMaterialVertex {
+    float pos[4];    // clip space, as the game's draw had it
+    float uv[2];     // the material's texture
+    float uv2[2];    // the draw's other texture, if any
+    float normal[3]; // world space; zero if the draw had none (unlit)
+};
+
+struct RtMaterialBatch {
+    uint32_t first = 0; // vertex
+    uint32_t count = 0;
+    uint32_t texture = 0;  // the game's texture (NewTexture's ids)
+    uint32_t texture2 = 0; // the other one, 0: none
+    uint32_t map = 0;      // the pack's map (red: glow, green: shine), 0: none
+    uint8_t cms = 0, cmt = 0, cms2 = 0, cmt2 = 0;
+    bool translucent = false; // doesn't write depth (flames): only glows, where its textures aren't transparent
+    float glow = 0.0f, shine = 0.0f;
+    float glowFrom[2] = { 0.0f, 0.0f }; // texture brightness where it starts and is full (equal: everywhere)
+    float shineFrom[2] = { 0.0f, 0.0f };
+};
+
+struct RtMaterialPassInfo {
+    const RtMaterialVertex* vertices = nullptr;
+    size_t vertexCount = 0;
+    const RtMaterialBatch* batches = nullptr;
+    size_t batchCount = 0;
+    int viewport[4] = {}; // the 3D viewport, Fast3D style
+    bool clear = true;    // the frame's first: start from nothing
 };
 
 enum FilteringMode { FILTER_THREE_POINT, FILTER_LINEAR, FILTER_NONE };
@@ -119,6 +156,8 @@ class GfxRenderingAPI {
     virtual void RtShadowPass(const RtShadowPassInfo& info) {
     }
     virtual void RtReflectPass(const RtReflectPassInfo& info) {
+    }
+    virtual void RtMaterialPass(const RtMaterialPassInfo& info) {
     }
 
   protected:
