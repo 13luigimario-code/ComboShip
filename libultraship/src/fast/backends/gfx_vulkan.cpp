@@ -166,6 +166,7 @@ struct RtSlot {
     BufferVk reflVertices;
     BufferVk reflParams;
     BufferVk materialVertices; // the material pass's triangles (step 6)
+    BufferVk glowLights;       // the lights of glowing things
     BufferVk reflBlasBuf;
     VkAccelerationStructureKHR reflBlas = VK_NULL_HANDLE;
 };
@@ -575,6 +576,138 @@ void main() {
         }
     }
     outAo.r = 1.0 - fade * occlusion / float(rays);
+}
+)";
+}
+
+// ComboShip (ray tracing): the light from glowing things. Every light's share at a pixel is worked out without shadows;
+// then a few rays go to lights picked by their share, which says how much of it arrives. Smaller target, as the AO.
+// Push: light.x the number of lights, params.w rays, extra.x pixels per pixel of the target.
+std::string RtGlowLightFs(bool msDepth) {
+    return RtTraceCommonGlsl(msDepth) + R"(
+struct Light {
+    vec4 posArea;
+    vec4 colorRadius;
+    vec4 normalFacing;
+};
+layout(std430, set = 0, binding = 2) readonly buffer Lights {
+    Light lights[];
+};
+layout(location = 0) out vec4 outLight; // what arrives, and the distance along the view (0: nothing there)
+
+vec3 Share(Light l, vec3 pos, vec3 n) {
+    vec3 to = l.posArea.xyz - pos;
+    float d2 = dot(to, to);
+    vec3 dir = to / max(sqrt(d2), 1e-3);
+    // Wraps a little past the edge: these aren't points.
+    float here = max(0.0, (dot(n, dir) + 0.15) / 1.15);
+    float there = mix(1.0, max(0.0, dot(l.normalFacing.xyz, -dir)), l.normalFacing.w);
+    float area = l.posArea.w;
+    return l.colorRadius.rgb * (area / (3.14159 * d2 + area) * here * there);
+}
+
+void main() {
+    outLight = vec4(0.0);
+    ivec2 small = ivec2(gl_FragCoord.xy);
+    int scale = int(pc.extra.x);
+    ivec2 p = small * scale + scale / 2;
+    float d = DepthAt(p);
+    if (d >= 0.99999) {
+        return;
+    }
+    outLight.a = LinearDepth(d);
+    vec3 n;
+    float dist, t;
+    vec3 origin = Surface(p, d, n, dist);
+    int count = int(pc.light.x);
+    float total = 0.0;
+    for (int i = 0; i < count; i++) {
+        vec3 s = Share(lights[i], origin, n);
+        total += s.r + s.g + s.b;
+    }
+    if (total < 0.004) {
+        return;
+    }
+    int rays = int(pc.params.w);
+    float noise = fract(52.9829189 * fract(dot(vec2(small), vec2(0.06711056, 0.00583715))));
+    float noise2 = fract(52.9829189 * fract(dot(vec2(small) + 47.0, vec2(0.00583715, 0.06711056))));
+    // One pass over the lights, a ray at each of `rays` evenly spaced points of the running total.
+    float running = 0.0;
+    int next = 0;
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < count && next < rays; i++) {
+        vec3 s = Share(lights[i], origin, n);
+        float w = s.r + s.g + s.b;
+        running += w;
+        while (next < rays && (float(next) + noise) / float(rays) * total < running) {
+            float a = 6.2831853 * fract(float(next) * 0.618034 + noise2);
+            float z = 2.0 * fract(float(next) * 0.754877 + noise2 * 7.0) - 1.0;
+            vec3 off = vec3(sqrt(1.0 - z * z) * vec2(cos(a), sin(a)), z) * lights[i].colorRadius.w * 0.6;
+            off -= lights[i].normalFacing.xyz * (dot(off, lights[i].normalFacing.xyz) * lights[i].normalFacing.w);
+            vec3 to = lights[i].posArea.xyz + off - origin;
+            float len = length(to);
+            vec3 dir = to / max(len, 1e-3);
+            // Not all the way: what glows, and what holds it, isn't in its own way.
+            float reach = len - min(len * 0.3, lights[i].colorRadius.w * 0.3 + 6.0);
+            if (w > 0.0 && (dot(dir, n) <= 0.0 || !Hit(origin, dir, reach, gl_RayFlagsTerminateOnFirstHitEXT, t))) {
+                sum += s / w;
+            }
+            next++;
+        }
+    }
+    outLight.rgb = sum * (total / float(rays));
+}
+)";
+}
+
+// That light, brought up to size and smoothed along surfaces, on the surface's own colour (guessed from the picture,
+// which has the game's light in it), added to the picture.
+std::string RtGlowLightAddFs(bool msDepth) {
+    return std::string(R"(#version 450
+layout(set = 0, binding = 0) uniform sampler2D uLight;
+layout(set = 0, binding = 2) uniform sampler2D uColor;
+layout(set = 0, binding = 3) uniform sampler2D uMaterial;
+)") + RtCommonGlsl(msDepth) +
+           R"(
+layout(location = 0) out vec4 outColor;
+
+void main() {
+    outColor = vec4(0.0);
+    ivec2 p = ivec2(gl_FragCoord.xy);
+    float d = DepthAt(p);
+    if (d >= 0.99999) {
+        return;
+    }
+    float z = LinearDepth(d);
+    float scale = pc.extra.x;
+    vec2 at = (vec2(p) - floor(scale * 0.5)) / scale;
+    ivec2 base = ivec2(floor(at));
+    ivec2 last = textureSize(uLight, 0) - 1;
+    vec3 sum = vec3(0.0);
+    float wsum = 0.0;
+    for (int y = -3; y <= 4; y++) {
+        for (int x = -3; x <= 4; x++) {
+            ivec2 q = base + ivec2(x, y);
+            vec2 away = abs(vec2(q) - at) / 4.0;
+            vec4 s = texelFetch(uLight, clamp(q, ivec2(0), last), 0);
+            float w = max(0.0, 1.0 - away.x) * max(0.0, 1.0 - away.y);
+            w *= (s.a > 0.0) ? exp(-abs(s.a - z) / (0.03 * z + 1e-4)) : 0.0;
+            sum += s.rgb * w;
+            wsum += w;
+        }
+    }
+    if (wsum < 1e-5) {
+        return;
+    }
+    vec3 light = sum / wsum * pc.params.y;
+    if (pc.extra.y > 0.5) { // what glows doesn't show others' light
+        light *= 1.0 - clamp(texelFetch(uMaterial, p, 0).r, 0.0, 1.0);
+    }
+    vec3 c = texelFetch(uColor, p, 0).rgb;
+    vec3 own = c / (max(c.r, max(c.g, c.b)) + 0.25);
+    light *= own;
+    // Bright light levels off rather than burning out.
+    outColor = vec4(light / (1.0 + max(light.r, max(light.g, light.b))), 0.0);
 }
 )";
 }
@@ -1061,8 +1194,9 @@ struct VulkanState {
     VkDeviceSize asScratchAlign = 256;
     // The passes: [0] shadow trace (scene + depth), [1] composite (shadow + depth + AO), [2] reflections (scene + depth +
     // colour copy + reflector parameters + materials), [3] AO trace (scene + depth), and the glow's halo: [4] extract
-    // (colour copy + materials), [5] blur, [6] add.
-    static constexpr int kRtPasses = 7;
+    // (colour copy + materials), [5] blur, [6] add; the light of glowing things: [7] trace (scene + depth + lights), [8]
+    // add (light + depth + colour copy + materials).
+    static constexpr int kRtPasses = 9;
     VkDescriptorSetLayout rtSetLayout[kRtPasses] = {};
     VkPipelineLayout rtPipelineLayout[kRtPasses] = {};
     VkShaderModule rtVs = VK_NULL_HANDLE;
@@ -1075,6 +1209,7 @@ struct VulkanState {
     // Material packs (step 6): each pixel's glow, shine and normal, framebuffer-sized; and the glow's halo, small.
     ImageVk rtMaterial;
     ImageVk rtGlow[2];
+    ImageVk rtGlowLight; // what glowing things light up, and its depth; the AO's size
     static constexpr VkFormat kRtMaterialFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
     VkShaderModule rtMaterialVs = VK_NULL_HANDLE;
     VkShaderModule rtMaterialFs[2] = {};
@@ -1451,7 +1586,7 @@ struct VulkanState {
         VkPipelineDepthStencilStateCreateInfo ds{ VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO };
         // The colour already there, times the shadow (alpha untouched).
         VkPipelineColorBlendAttachmentState att{};
-        const bool toPicture = pass == 1 || pass == 2 || pass == 6;
+        const bool toPicture = pass == 1 || pass == 2 || pass == 6 || pass == 8;
         att.blendEnable = toPicture ? VK_TRUE : VK_FALSE;
         att.srcColorBlendFactor = (pass == 1) ? VK_BLEND_FACTOR_DST_COLOR : VK_BLEND_FACTOR_ONE;
         att.dstColorBlendFactor = (pass == 1)   ? VK_BLEND_FACTOR_ZERO
@@ -1464,6 +1599,9 @@ struct VulkanState {
         att.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT;
         if (toPicture || pass >= 4) {
             att.colorWriteMask |= VK_COLOR_COMPONENT_B_BIT;
+        }
+        if (pass == 7) {
+            att.colorWriteMask |= VK_COLOR_COMPONENT_A_BIT;
         }
         VkPipelineColorBlendStateCreateInfo cb{ VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO };
         cb.attachmentCount = 1;
@@ -1568,6 +1706,31 @@ struct VulkanState {
         return p;
     }
 
+    // The picture so far, single-sampled, into rtColorCopy, ready to read. Outside rendering.
+    void CopyColor(ImageVk& color) {
+        if (rtColorCopy.image == VK_NULL_HANDLE || rtColorCopy.width != color.width ||
+            rtColorCopy.height != color.height || rtColorCopy.format != color.format) {
+            DeferDestroyImage(rtColorCopy);
+            rtColorCopy = CreateImage(color.width, color.height, color.format,
+                                          VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                                          VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
+        }
+        VkCommandBuffer cmd = Cmd();
+        Transition(color, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        Transition(rtColorCopy, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        const VkImageSubresourceLayers layers{ VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+        if (color.samples != VK_SAMPLE_COUNT_1_BIT) {
+            VkImageResolve r{ layers, { 0, 0, 0 }, layers, { 0, 0, 0 }, { color.width, color.height, 1 } };
+            vkCmdResolveImage(cmd, color.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, rtColorCopy.image,
+                              VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
+        } else {
+            VkImageCopy c{ layers, { 0, 0, 0 }, layers, { 0, 0, 0 }, { color.width, color.height, 1 } };
+            vkCmdCopyImage(cmd, color.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, rtColorCopy.image,
+                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
+        }
+        Transition(rtColorCopy, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    }
+
     // One full-screen pass of the glow's halo (4-6) into `target`, reading one or two images.
     void RtGlowDraw(int pass, ImageVk& target, const VkRect2D& area, const float params[3], VkSampler sampler,
                     ImageVk& first, ImageVk* second) {
@@ -1646,13 +1809,17 @@ struct VulkanState {
                                              makeModule(CompileGlsl(RtGlowBlurFs(), false)),
                                              VK_NULL_HANDLE,
                                              makeModule(CompileGlsl(RtGlowAddFs(), false)),
-                                             VK_NULL_HANDLE };
+                                             VK_NULL_HANDLE,
+                                             makeModule(CompileGlsl(RtGlowLightFs(false), false)),
+                                             makeModule(CompileGlsl(RtGlowLightFs(true), false)),
+                                             makeModule(CompileGlsl(RtGlowLightAddFs(false), false)),
+                                             makeModule(CompileGlsl(RtGlowLightAddFs(true), false)) };
         VkShaderModule mat[3] = { makeModule(CompileGlsl(kRtMaterialVs, true)),
                                   makeModule(CompileGlsl(RtMaterialFs(false), false)),
                                   makeModule(CompileGlsl(RtMaterialFs(true), false)) };
         bool ok = vs != VK_NULL_HANDLE;
         for (int i = 0; i < kRtPasses * 2; i++) {
-            ok = ok && (fs[i] != VK_NULL_HANDLE || (i >= 8 && (i & 1)));
+            ok = ok && (fs[i] != VK_NULL_HANDLE || (i >= 8 && i < 14 && (i & 1)));
         }
         for (VkShaderModule m : mat) {
             ok = ok && (m != VK_NULL_HANDLE);
@@ -1701,19 +1868,20 @@ struct VulkanState {
             vkCreatePipelineLayout(device, &pli, nullptr, &rtMaterialLayout);
         }
         for (int i = 0; i < kRtPasses; i++) {
-            const bool traces = i == 0 || i == 2 || i == 3;
+            const bool traces = i == 0 || i == 2 || i == 3 || i == 7;
             VkDescriptorSetLayoutBinding b[5] = {
                 { 0, traces ? VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
                   1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr },
                 { 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr },
-                { 2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr },
+                { 2, (i == 7) ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1,
+                  VK_SHADER_STAGE_FRAGMENT_BIT, nullptr },
                 { 3, (i == 2) ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1,
                   VK_SHADER_STAGE_FRAGMENT_BIT, nullptr },
                 { 4, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr },
             };
             VkDescriptorSetLayoutCreateInfo dsl{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
             dsl.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
-            dsl.bindingCount = (i == 2) ? 5 : (i == 1) ? 4 : 2;
+            dsl.bindingCount = (i == 2) ? 5 : (i == 1 || i == 8) ? 4 : (i == 7) ? 3 : 2;
             dsl.pBindings = b;
             vkCreateDescriptorSetLayout(device, &dsl, nullptr, &rtSetLayout[i]);
             VkPushConstantRange pcr{ VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(RtShadowPush) };
@@ -2586,7 +2754,7 @@ GfxRenderingAPIVulkan::~GfxRenderingAPIVulkan() {
                 vkDestroyAccelerationStructureKHR(v.device, s.reflBlas, nullptr);
             }
             for (BufferVk* b : { &s.vertices, &s.instances, &s.scratch, &s.blasBuf, &s.tlasBuf, &s.reflVertices,
-                                 &s.reflParams, &s.reflBlasBuf, &s.materialVertices }) {
+                                 &s.reflParams, &s.reflBlasBuf, &s.materialVertices, &s.glowLights }) {
                 v.DestroyBufferNow(*b);
             }
         }
@@ -2606,6 +2774,7 @@ GfxRenderingAPIVulkan::~GfxRenderingAPIVulkan() {
     v.DestroyImageNow(v.rtMaterial);
     v.DestroyImageNow(v.rtGlow[0]);
     v.DestroyImageNow(v.rtGlow[1]);
+    v.DestroyImageNow(v.rtGlowLight);
     for (VkPipeline p : v.rtMaterialPipelines) {
         if (p != VK_NULL_HANDLE) {
             vkDestroyPipeline(v.device, p, nullptr);
@@ -3333,7 +3502,7 @@ bool GfxRenderingAPIVulkan::SupportsRayTracing() {
 // both into the framebuffer's colour.
 void GfxRenderingAPIVulkan::RtShadowPass(const RtShadowPassInfo& info) {
     VulkanState& v = *mVk;
-    if (!v.rayQuery || info.triangleCount == 0 || (info.darkness <= 0.0f && info.aoStrength <= 0.0f) ||
+    if (!v.rayQuery || info.triangleCount == 0 || (info.darkness <= 0.0f && info.aoStrength <= 0.0f && info.lightCount == 0) ||
         !v.EnsureRtPipelineObjects()) {
         return;
     }
@@ -3423,13 +3592,13 @@ void GfxRenderingAPIVulkan::RtShadowPass(const RtShadowPassInfo& info) {
         ri.colorAttachmentCount = 1;
         ri.pColorAttachments = &att;
         vkCmdBeginRendering(cmd, &ri);
-        vkCmdSetViewport(cmd, 0, 1, (&target == &v.rtAo) ? &aoVp : &vp);
-        vkCmdSetScissor(cmd, 0, 1, (&target == &v.rtAo) ? &aoSc : &sc);
+        vkCmdSetViewport(cmd, 0, 1, (&target == &v.rtAo || &target == &v.rtGlowLight) ? &aoVp : &vp);
+        vkCmdSetScissor(cmd, 0, 1, (&target == &v.rtAo || &target == &v.rtGlowLight) ? &aoSc : &sc);
     };
 
     // The traces: the shadow, and the AO into its smaller target. Each only if it's wanted.
     v.Transition(*depth, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-    auto trace = [&](int pass, ImageVk& target) {
+    auto trace = [&](int pass, ImageVk& target, const VkDescriptorBufferInfo* lights = nullptr) {
         v.Transition(target, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
         begin(target);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
@@ -3440,7 +3609,8 @@ void GfxRenderingAPIVulkan::RtShadowPass(const RtShadowPassInfo& info) {
             };
             asWrite.accelerationStructureCount = 1;
             asWrite.pAccelerationStructures = &slot.tlas;
-            VkWriteDescriptorSet writes[2] = { { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET },
+            VkWriteDescriptorSet writes[3] = { { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET },
+                                               { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET },
                                                { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET } };
             writes[0].pNext = &asWrite;
             writes[0].dstBinding = 0;
@@ -3450,7 +3620,12 @@ void GfxRenderingAPIVulkan::RtShadowPass(const RtShadowPassInfo& info) {
             writes[1].descriptorCount = 1;
             writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
             writes[1].pImageInfo = &depthInfo;
-            vkCmdPushDescriptorSetKHR(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, v.rtPipelineLayout[pass], 0, 2, writes);
+            writes[2].dstBinding = 2;
+            writes[2].descriptorCount = 1;
+            writes[2].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            writes[2].pBufferInfo = lights;
+            vkCmdPushDescriptorSetKHR(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, v.rtPipelineLayout[pass], 0,
+                                      (lights != nullptr) ? 3 : 2, writes);
         }
         vkCmdPushConstants(cmd, v.rtPipelineLayout[pass], VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
         vkCmdDraw(cmd, 3, 1, 0, 0);
@@ -3500,6 +3675,56 @@ void GfxRenderingAPIVulkan::RtShadowPass(const RtShadowPassInfo& info) {
     vkCmdPushConstants(cmd, v.rtPipelineLayout[1], VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
     vkCmdDraw(cmd, 3, 1, 0, 0);
     vkCmdEndRendering(cmd);
+
+    // The light from glowing things: traced small, then added.
+    if (info.lightCount > 0 && info.lightStrength > 0.0f && (v.currentFb != 0 || v.swapchainCopyable)) {
+        struct LightGlsl {
+            float v[12];
+        };
+        const VkDeviceSize bytes = info.lightCount * sizeof(LightGlsl);
+        v.EnsureHostBuffer(slot.glowLights, bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+        LightGlsl* out = static_cast<LightGlsl*>(slot.glowLights.mapped);
+        for (size_t i = 0; i < info.lightCount; i++) {
+            const RtGlowLight& l = info.lights[i];
+            out[i] = { { l.pos[0], l.pos[1], l.pos[2], l.area, l.color[0], l.color[1], l.color[2], l.radius, l.normal[0],
+                         l.normal[1], l.normal[2], l.facing } };
+        }
+        vmaFlushAllocation(v.allocator, slot.glowLights.alloc, 0, VK_WHOLE_SIZE);
+        if (v.rtGlowLight.image == VK_NULL_HANDLE || v.rtGlowLight.width != aoWidth || v.rtGlowLight.height != aoHeight) {
+            v.DeferDestroyImage(v.rtGlowLight);
+            v.rtGlowLight = v.CreateImage(aoWidth, aoHeight, VulkanState::kRtMaterialFormat,
+                                          VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                                          VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
+        }
+        push.light[0] = (float)info.lightCount;
+        push.params[1] = info.lightStrength;
+        const VkDescriptorBufferInfo lightsInfo{ slot.glowLights.buffer, 0, bytes };
+        trace(7, v.rtGlowLight, &lightsInfo);
+
+        v.CopyColor(color);
+        v.Transition(color, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        v.Transition(v.rtGlowLight, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        begin(color);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, v.GetRtPipeline(8, color.format, color.samples, msDepth));
+        const VkDescriptorImageInfo infos[4] = {
+            { v.rtDepthSampler, v.rtGlowLight.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
+            depthInfo,
+            { v.rtDepthSampler, v.rtColorCopy.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
+            { v.rtDepthSampler, materialImage.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
+        };
+        VkWriteDescriptorSet writes[4];
+        for (uint32_t k = 0; k < 4; k++) {
+            writes[k] = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
+            writes[k].dstBinding = k;
+            writes[k].descriptorCount = 1;
+            writes[k].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            writes[k].pImageInfo = &infos[k];
+        }
+        vkCmdPushDescriptorSetKHR(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, v.rtPipelineLayout[8], 0, 4, writes);
+        vkCmdPushConstants(cmd, v.rtPipelineLayout[8], VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
+        vkCmdDraw(cmd, 3, 1, 0, 0);
+        vkCmdEndRendering(cmd);
+    }
     // The next game draw starts rendering again (depth back as an attachment) with its own pipeline and state.
     v.ResetBoundState();
 }
@@ -3533,28 +3758,8 @@ void GfxRenderingAPIVulkan::RtReflectPass(const RtReflectPassInfo& info) {
         return;
     }
 
-    // The picture so far, single-sampled, to look reflected points up in.
-    if (v.rtColorCopy.image == VK_NULL_HANDLE || v.rtColorCopy.width != color.width ||
-        v.rtColorCopy.height != color.height || v.rtColorCopy.format != color.format) {
-        v.DeferDestroyImage(v.rtColorCopy);
-        v.rtColorCopy = v.CreateImage(color.width, color.height, color.format,
-                                      VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-                                      VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
-    }
+    v.CopyColor(color); // to look reflected points up in
     VkCommandBuffer cmd = v.Cmd();
-    v.Transition(color, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-    v.Transition(v.rtColorCopy, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-    const VkImageSubresourceLayers layers{ VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
-    if (color.samples != VK_SAMPLE_COUNT_1_BIT) {
-        VkImageResolve r{ layers, { 0, 0, 0 }, layers, { 0, 0, 0 }, { color.width, color.height, 1 } };
-        vkCmdResolveImage(cmd, color.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, v.rtColorCopy.image,
-                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
-    } else {
-        VkImageCopy c{ layers, { 0, 0, 0 }, layers, { 0, 0, 0 }, { color.width, color.height, 1 } };
-        vkCmdCopyImage(cmd, color.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, v.rtColorCopy.image,
-                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
-    }
-    v.Transition(v.rtColorCopy, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     v.Transition(*depth, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     v.Transition(color, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 

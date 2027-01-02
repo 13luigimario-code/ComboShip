@@ -488,6 +488,17 @@ void SohMenu::AddMenuSettings() {
                      .Max(300)
                      .DefaultValue(100)
                      .Format("%d%%"));
+    AddWidget(path, "Glow Light", WIDGET_CVAR_SLIDER_INT)
+        .CVar("gRayTracing.GlowLight")
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger("gRayTracing.Materials", 0) == 0; })
+        .Options(IntSliderOptions()
+                     .Tooltip("How strongly glowing things, such as lava and fire, light up what's around them, with "
+                              "ray-traced shadows. 0 turns it off.")
+                     .Min(0)
+                     .Max(300)
+                     .DefaultValue(100)
+                     .Format("%d%%"));
     AddWidget(path, "Write Texture List", WIDGET_BUTTON)
         .RaceDisable(false)
         .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger("gRayTracing.Materials", 0) == 0; })

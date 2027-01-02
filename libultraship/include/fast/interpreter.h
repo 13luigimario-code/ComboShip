@@ -652,6 +652,30 @@ class Interpreter {
     std::vector<RtMaterialBatch> mRtMaterialBatches;
     bool mRtMaterialsDrawn = false;             // this frame's material target holds something
     float mRtLight[4] = { 0.0f, 1.0f, 0.0f, 0.0f }; // this frame's light: direction, strength
+    // Glowing things as lights: this frame's glowing surfaces, gathered by where they are, and the lights made of them,
+    // which fade in and out as they come and go.
+    struct RtGlowCell {
+        float pos[3] = {}, normal[3] = {}, color[3] = {}; // sums, weighted by area (colour times strength)
+        float area = 0.0f, faceArea = 0.0f;
+        float spread = 0.0f; // the largest piece's size
+        bool world = false;
+    };
+    struct RtGlowSource {
+        RtGlowLight light;
+        float level = 0.0f; // 0..1, faded in and out
+        double seen = 0.0;
+        bool world = false;
+    };
+    void RtGlowTriangle(const LoadedVertex* const verts[3]);
+    void RtGlowEndFrame(); // this frame's cells into the lights
+    std::unordered_map<uint64_t, RtGlowCell> mRtGlowCells;
+    std::unordered_map<uint64_t, RtGlowSource> mRtGlowSources;
+    std::vector<RtGlowLight> mRtGlowLights; // the strongest, for the next frame's lighting pass
+    bool mRtGlowActive = false;
+    bool mRtEyeKnown = false;
+    float mRtEye[3] = {}; // the last frame's camera
+    int mRtScene = -1, mRtGlowScene = -1;
+    double mRtGlowTime = 0.0;
     std::set<std::string> mRtTextureNames;      // gRayTracing.ListTextures: the textures drawn this frame
     bool mRtListTextures = false;
     std::vector<float> mRtReflectScene; // the opaque captured triangles, packed, for the reflection pass
