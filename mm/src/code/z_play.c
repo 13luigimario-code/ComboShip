@@ -1255,14 +1255,12 @@ static void Play_ComboRtShadows(PlayState* play, GraphicsContext* gfxCtx) {
 
 // ComboShip (ray tracing, step 5): ray-traced reflections, when the renderer can trace rays and the player turned them
 // on. The surfaces that reflect come from the scene's collision: its water boxes (their surfaces), floors of ice, and
-// the polished floors of a few scenes (none yet in MM). They're listed once per scene and room change, and the pass
-// goes at the end of the translucent list (after the water is drawn, before the HUD).
+// the polished floors of a few scenes (none yet in MM). They're listed every frame, as actors move the water, and the
+// pass goes at the end of the translucent list (after the water is drawn, before the HUD).
 #define COMBO_RT_MAX_REFLECTORS 4096
 static GfxRtReflector sComboRtReflectors[COMBO_RT_MAX_REFLECTORS];
 static GfxRtReflectorList sComboRtReflectorLists[2];
 static u32 sComboRtReflectorCount = 0;
-static void* sComboRtReflectorsFor = NULL;
-static s32 sComboRtReflectorsRooms = -1;
 static u32 sComboRtReflectorsListIndex = 0;
 
 static void Play_ComboRtAddReflector(f32 ax, f32 ay, f32 az, f32 bx, f32 by, f32 bz, f32 cx, f32 cy, f32 cz,
@@ -1333,18 +1331,13 @@ static void Play_ComboRtListReflectors(PlayState* play) {
 
 static void Play_ComboRtReflections(PlayState* play, GraphicsContext* gfxCtx) {
     GfxRtReflectorList* list;
-    s32 rooms;
 
     if (!GfxRtReflectionsAvailable() || (play->colCtx.colHeader == NULL) || (play->roomCtx.curRoom.roomShape == NULL) ||
         (play->roomCtx.curRoom.roomShape->base.type == ROOM_SHAPE_TYPE_IMAGE)) {
         return;
     }
-    rooms = ((play->roomCtx.curRoom.num & 0xFF) << 8) | (play->roomCtx.prevRoom.num & 0xFF);
-    if ((sComboRtReflectorsFor != (void*)play->colCtx.colHeader) || (sComboRtReflectorsRooms != rooms)) {
-        sComboRtReflectorsFor = (void*)play->colCtx.colHeader;
-        sComboRtReflectorsRooms = rooms;
-        Play_ComboRtListReflectors(play);
-    }
+    // Every frame, not once per room: actors move the water (Lake Hylia's drained level, the Water Temple's, wells).
+    Play_ComboRtListReflectors(play);
     if (sComboRtReflectorCount == 0) {
         return;
     }
