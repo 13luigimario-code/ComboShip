@@ -4663,8 +4663,8 @@ through the blur on flat surfaces.
 **Reflection Strength** (10–100%, default 100%) scales them. Like the other ray-traced settings, this needs the Vulkan
 renderer and a ray tracing graphics card, and does nothing otherwise.
 
-- **What reflects.** The games list the reflecting surfaces from the scene's collision, once per scene and room
-  change:
+- **What reflects.** The games list the reflecting surfaces from the scene's collision, every game frame (actors move
+  the water: adult Lake Hylia's drained level, the Water Temple's, wells):
   - water: the top of every water box in the loaded rooms;
   - ice: collision polygons of the ice material;
   - polished floors: the upward-facing stone floor polygons of a short list of scenes (for now OoT's Temple of Time,
