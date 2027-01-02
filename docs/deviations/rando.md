@@ -4706,3 +4706,10 @@ with a raised internal resolution). Now:
 - The acceleration structures are built for fast tracing instead of fast building.
 
 This replaces the two-step description and the `AoRays` default in step 4's section.
+
+## Vulkan: paths drawn over Link (2027-01-02)
+
+With the Vulkan renderer, the dirt paths of Hyrule Field could cover Link, who looked transparent, seen from a high
+camera. Decals had a constant depth bias of -2 (from the OpenGL backend). With Vulkan's float depth buffer, that bias's
+unit depends on the largest depth in the triangle, which can be huge for one that reaches behind the camera. Decals now
+have only the slope-scaled bias, as with Direct3D 11, which has the same depth format.
