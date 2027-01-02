@@ -4010,6 +4010,13 @@ bool gfx_rt_shadow_handler_custom(F3DGfx** cmd0) {
     return false;
 }
 
+// ComboShip (ray tracing, step 5): G_RT_REFLECT — w1 points to the reflecting surfaces (gbi.h GfxRtReflectorList).
+bool gfx_rt_reflect_handler_custom(F3DGfx** cmd0) {
+    Interpreter* gfx = mInstance.lock().get();
+    gfx->RtReflectPass(reinterpret_cast<const void*>((uintptr_t)(*cmd0)->words.w1));
+    return false;
+}
+
 // ComboShip: G_COMBO_RM_POP — pops the top bracket entry. Tolerates a PUSH that was skipped
 // (unknown game) via g_skippedBracketPushes; logs once and ignores a truly unbalanced POP.
 bool gfx_combo_rm_pop_handler_custom(F3DGfx** cmd0) {
@@ -4990,6 +4997,7 @@ static constexpr UcodeHandler otrHandlers = {
     { OTR_G_COMBO_RM_POP, { "G_COMBO_RM_POP", gfx_combo_rm_pop_handler_custom } }, // G_COMBO_RM_POP (0x2b)
     { OTR_G_RT_TAG, { "G_RT_TAG", gfx_rt_tag_handler_custom } },                   // G_RT_TAG (0x2c)
     { OTR_G_RT_SHADOW, { "G_RT_SHADOW", gfx_rt_shadow_handler_custom } },          // G_RT_SHADOW (0x2d)
+    { OTR_G_RT_REFLECT, { "G_RT_REFLECT", gfx_rt_reflect_handler_custom } },       // G_RT_REFLECT (0x2e)
     { OTR_G_DL_OTR_HASH, { "G_DL_OTR_HASH", gfx_dl_otr_hash_handler_custom } }, // G_DL_OTR_HASH (0x31)
     { OTR_G_VTX_OTR_HASH, { "G_VTX_OTR_HASH", gfx_vtx_hash_handler_custom } },  // G_VTX_OTR_HASH (0x32)
     { OTR_G_MARKER, { "G_MARKER", gfx_marker_handler_otr } },                   // G_MARKER (0X33)
@@ -5426,7 +5434,7 @@ void Interpreter::Run(Gfx* commands, const std::unordered_map<Mtx*, MtxF>& mtx_r
 
     // ComboShip (ray tracing, scene capture): a new frame's capture starts empty and untagged.
     mRtCaptureActive = mRtCaptureApi || (CVarGetInteger("gRayTracing.SceneCapture", 0) != 0) ||
-                       RtShadowsAvailable() || RtAoAvailable();
+                       RtShadowsAvailable() || RtAoAvailable() || RtReflectionsAvailable();
     mRtTag = RT_TAG_NONE;
     if (mRtCaptureActive) {
         RtSceneCapture& cap = mRtCapture[mRtWrite];
@@ -5569,7 +5577,13 @@ void Interpreter::RtCaptureTriangle(const LoadedVertex* v1, const LoadedVertex* 
     } else {
         tri.cull = 0;
     }
-    tri.pad[0] = tri.pad[1] = 0;
+    // Blended (the same test as the draw's use_alpha): water surfaces, effects. The reflections leave them out.
+    const bool blended = ((mRdp->other_mode_l & (3 << 20)) == (G_BL_CLR_MEM << 20) &&
+                          (mRdp->other_mode_l & (3 << 16)) == (G_BL_1MA << 16)) ||
+                         ((mRdp->other_mode_l & (3 << 22)) == (G_BL_CLR_MEM << 22) &&
+                          (mRdp->other_mode_l & (3 << 18)) == (G_BL_1MA << 18));
+    tri.flags = blended ? RT_TRI_TRANSLUCENT : 0;
+    tri.pad = 0;
     cap.triangles.push_back(tri);
     if (tri.tag == RT_TAG_WORLD) {
         cap.worldCount++;
@@ -5676,6 +5690,72 @@ void Interpreter::RtShadowPass(const float lightDir[3], float strength) {
     info.viewport[3] = (int)mRenderingState.viewport.height;
     info.aspectAdjust = AdjXForAspectRatio(1.0f);
     mRapi->RtShadowPass(info);
+}
+
+bool Interpreter::RtReflectionsAvailable() {
+    return (mRapi != nullptr) && (CVarGetInteger("gRayTracing.Reflections", 0) != 0) && mRapi->SupportsRayTracing();
+}
+
+namespace {
+// gbi.h's GfxRtReflector and GfxRtReflectorList (C), as laid out by the games.
+struct RtReflectorC {
+    float v[3][3];
+    float reflectivity;
+    float kind;
+    float pad;
+};
+static_assert(sizeof(RtReflectorC) == 48, "must match gbi.h's GfxRtReflector");
+struct RtReflectorListC {
+    const RtReflectorC* items;
+    unsigned int count;
+    unsigned char fog[4];
+    float time;
+    float pad;
+};
+} // namespace
+
+void Interpreter::RtReflectPass(const void* reflectorList) {
+    const RtReflectorListC* list = static_cast<const RtReflectorListC*>(reflectorList);
+    if (!mRtCaptureActive || (list == nullptr) || (list->items == nullptr) || (list->count == 0) ||
+        !RtReflectionsAvailable()) {
+        return;
+    }
+    const RtSceneCapture& cap = mRtCapture[mRtWrite];
+    if (!cap.hasViewProj || cap.triangles.empty()) {
+        return;
+    }
+    RtReflectPassInfo info;
+    if (!InvertMatrix4(cap.viewProj, info.invViewProj)) {
+        return;
+    }
+    // What reflects: the opaque scene (not the water itself, nor effects).
+    mRtReflectScene.clear();
+    mRtReflectScene.reserve(cap.triangles.size() * 9);
+    for (const RtTriangle& t : cap.triangles) {
+        if ((t.flags & RT_TRI_TRANSLUCENT) == 0) {
+            mRtReflectScene.insert(mRtReflectScene.end(), &t.pos[0][0], &t.pos[0][0] + 9);
+        }
+    }
+    if (mRtReflectScene.empty()) {
+        return;
+    }
+    Flush();
+    info.positions = mRtReflectScene.data();
+    info.triangleCount = mRtReflectScene.size() / 9;
+    info.reflectors = &list->items[0].v[0][0];
+    info.reflectorStride = sizeof(RtReflectorC);
+    info.reflectorCount = std::min<size_t>(list->count, 16384);
+    info.strength = std::clamp((float)CVarGetInteger("gRayTracing.ReflectionStrength", 100) / 100.0f, 0.0f, 1.0f);
+    for (int i = 0; i < 3; i++) {
+        info.fog[i] = (float)list->fog[i] / 255.0f;
+    }
+    info.time = list->time;
+    info.viewport[0] = mRenderingState.viewport.x;
+    info.viewport[1] = mRenderingState.viewport.y;
+    info.viewport[2] = (int)mRenderingState.viewport.width;
+    info.viewport[3] = (int)mRenderingState.viewport.height;
+    info.aspectAdjust = AdjXForAspectRatio(1.0f);
+    mRapi->RtReflectPass(info);
 }
 
 bool Interpreter::DumpRtSceneObj(const std::string& path) const {

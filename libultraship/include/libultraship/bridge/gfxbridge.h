@@ -52,6 +52,12 @@ API_EXPORT bool GfxRtShadowsAvailable(void);
  */
 API_EXPORT bool GfxRtAoAvailable(void);
 
+/**
+ * @brief ComboShip (ray tracing): whether ray-traced reflections will be drawn: the renderer can trace rays and the
+ * player turned them on (gRayTracing.Reflections). Drawn by gSPRtReflect.
+ */
+API_EXPORT bool GfxRtReflectionsAvailable(void);
+
 #ifdef __cplusplus
 }
 #endif

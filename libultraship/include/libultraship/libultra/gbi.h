@@ -176,6 +176,8 @@
 #define G_RT_TAG 0x2c
 // ComboShip (ray tracing, step 3): shade the opaque 3D scene drawn so far with ray-traced shadows from one light.
 #define G_RT_SHADOW 0x2d
+// ComboShip (ray tracing, step 5): ray-traced reflections on the listed surfaces (water, ice, polished floors).
+#define G_RT_REFLECT 0x2e
 #define G_DL_OTR_HASH 0x31
 #define G_VTX_OTR_HASH 0x32
 #define G_MARKER 0x33
@@ -2922,6 +2924,38 @@ typedef union Gfx {
         _g0->words.w0 = _SHIFTL(G_RT_SHADOW, 24, 8) | _SHIFTL((u8)(x), 16, 8) | _SHIFTL((u8)(y), 8, 8) |       \
                         _SHIFTL((u8)(z), 0, 8);                                                                \
         _g0->words.w1 = (uintptr_t)(u8)(strength);                                                             \
+    }
+
+// ComboShip (ray tracing, step 5): ray-traced reflections. The game lists the surfaces that reflect, as triangles in
+// world space (from its water boxes and collision), and the pass draws, where the camera sees one of them, what it
+// reflects: from the picture itself where the reflected point is on screen, else the fog colour. Put it at the end of
+// the translucent list (after the water is drawn). The list must stay valid until the frame has been rendered. Does
+// nothing unless the renderer can trace rays and the player turned reflections on (GfxRtReflectionsAvailable).
+#define G_RT_REFLECT_WATER 0 // rippled, reflects more at grazing angles
+#define G_RT_REFLECT_ICE 1
+#define G_RT_REFLECT_FLOOR 2 // a polished floor
+
+typedef struct GfxRtReflector {
+    float v[3][3];      // the triangle's corners, world space
+    float reflectivity; // 0..1
+    float kind;         // G_RT_REFLECT_*
+    float pad;
+} GfxRtReflector; // 48 bytes
+
+typedef struct GfxRtReflectorList {
+    const GfxRtReflector* items;
+    unsigned int count;
+    unsigned char fog[4]; // RGB: the colour of whatever is reflected but not on screen
+    float time;           // seconds, for the water's ripples
+    float pad;
+} GfxRtReflectorList;
+
+#define gSPRtReflect(pkt, list)                         \
+    {                                                   \
+        Gfx* _g0 = (Gfx*)(pkt);                         \
+                                                        \
+        _g0->words.w0 = _SHIFTL(G_RT_REFLECT, 24, 8);   \
+        _g0->words.w1 = (uintptr_t)(list);              \
     }
 
 #define gSPExtraGeometryMode(pkt, c, s)                                                 \

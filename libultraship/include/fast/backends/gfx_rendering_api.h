@@ -31,6 +31,22 @@ struct RtShadowPassInfo {
     float aspectAdjust = 1.0f;    // the interpreter's widescreen factor applied to clip x
 };
 
+// ComboShip (ray tracing, step 5): reflections on the given surfaces (reflectors), of the opaque 3D scene, over what's
+// drawn so far in the current framebuffer (its colour is where on-screen reflections come from).
+struct RtReflectPassInfo {
+    const float* positions = nullptr; // the scene: triangleCount triangles, 9 packed floats each
+    size_t triangleCount = 0;
+    const float* reflectors = nullptr; // reflectorCount reflectors, reflectorStride bytes apart: 9 floats (corners),
+    size_t reflectorStride = 0;        // reflectivity, kind (G_RT_REFLECT_*)
+    size_t reflectorCount = 0;
+    float invViewProj[4][4] = {}; // clip -> world, row vectors
+    float strength = 1.0f;        // 0..1, the player's setting
+    float fog[3] = {};            // 0..1: the colour of reflected things off screen
+    float time = 0.0f;            // seconds (water ripples)
+    int viewport[4] = {};         // the 3D viewport, Fast3D style
+    float aspectAdjust = 1.0f;
+};
+
 enum FilteringMode { FILTER_THREE_POINT, FILTER_LINEAR, FILTER_NONE };
 
 // A hash function used to hash a: pair<float, float>
@@ -101,6 +117,8 @@ class GfxRenderingAPI {
         return false;
     }
     virtual void RtShadowPass(const RtShadowPassInfo& info) {
+    }
+    virtual void RtReflectPass(const RtReflectPassInfo& info) {
     }
 
   protected:

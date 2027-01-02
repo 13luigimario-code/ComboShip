@@ -4656,3 +4656,38 @@ still shades a spot.
 **Limits:** AO comes only from captured geometry, so the same holes as the shadows apply (cut-out textures block
 fully, casters off screen are missing). With 8 rays and no accumulation over frames, a faint pattern can show
 through the blur on flat surfaces.
+
+## Ray tracing, step 5: ray-traced reflections (2027-01-01)
+
+**Settings → Graphics → Ray-Traced Reflections** adds reflections on water, ice and polished floors, in both games.
+**Reflection Strength** (10–100%, default 100%) scales them. Like the other ray-traced settings, this needs the Vulkan
+renderer and a ray tracing graphics card, and does nothing otherwise.
+
+- **What reflects.** The games list the reflecting surfaces from the scene's collision, once per scene and room
+  change:
+  - water: the top of every water box in the loaded rooms;
+  - ice: collision polygons of the ice material;
+  - polished floors: the upward-facing stone floor polygons of a short list of scenes (for now OoT's Temple of Time,
+    where stone leaves out the carpet; none in MM yet).
+
+  The list goes to the renderer with a new display-list command, `G_RT_REFLECT` (0x2e), at the end of the translucent
+  list, after the water is drawn and before the HUD.
+- **How it's drawn.** The reflecting surfaces get their own instance in the acceleration structure (mask 2; the scene is
+  mask 1). For each pixel:
+  1. The camera's ray is traced against the reflecting surfaces, up to the opaque surface there. Water counts in front
+     of it; ice and floors count only where their collision matches what's drawn.
+  2. Where a reflecting surface is hit, the reflected ray is traced through the opaque scene (translucent triangles,
+     such as the water itself and effects, are left out).
+  3. The colour comes from a copy of the picture where the hit point is on screen and not hidden (checked against the
+     depth buffer). Off-screen hits fade toward the fog colour, and rays that reach the sky take the sky from the
+     picture when it's visible in that direction.
+  4. The result is blended over the picture, weighted by Fresnel (more at grazing angles) and by each surface's
+     reflectivity (water 0.65, ice 0.45, polished floors 0.3). Water gets small animated ripples.
+- **Scene capture** now marks blended triangles, the same test as the draw's `use_alpha`, so the reflections can
+  leave them out.
+
+**Limits:**
+- Reflections of off-screen things show as the fog colour, not as the things themselves: the ray tracing knows what
+  geometry is there, but not its colour.
+- Moving platforms' collision (dynapoly) isn't included, so their water and ice don't reflect.
+- There's no blur for rough surfaces; every surface reflects like a mirror.

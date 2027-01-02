@@ -86,6 +86,7 @@ class GfxRenderingAPIVulkan final : public GfxRenderingAPI {
     void SetCurrentPrimDepth(float depth) override;
     bool SupportsRayTracing() override;
     void RtShadowPass(const RtShadowPassInfo& info) override;
+    void RtReflectPass(const RtReflectPassInfo& info) override;
 
   private:
     std::unique_ptr<VulkanState> mVk;

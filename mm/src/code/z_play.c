@@ -1252,6 +1252,116 @@ static void Play_ComboRtShadows(PlayState* play, GraphicsContext* gfxCtx) {
     CLOSE_DISPS(gfxCtx);
     gMmComboRtShadowFrame = strength > 0.0f;
 }
+
+// ComboShip (ray tracing, step 5): ray-traced reflections, when the renderer can trace rays and the player turned them
+// on. The surfaces that reflect come from the scene's collision: its water boxes (their surfaces), floors of ice, and
+// the polished floors of a few scenes (none yet in MM). They're listed once per scene and room change, and the pass
+// goes at the end of the translucent list (after the water is drawn, before the HUD).
+#define COMBO_RT_MAX_REFLECTORS 4096
+static GfxRtReflector sComboRtReflectors[COMBO_RT_MAX_REFLECTORS];
+static GfxRtReflectorList sComboRtReflectorLists[2];
+static u32 sComboRtReflectorCount = 0;
+static void* sComboRtReflectorsFor = NULL;
+static s32 sComboRtReflectorsRooms = -1;
+static u32 sComboRtReflectorsListIndex = 0;
+
+static void Play_ComboRtAddReflector(f32 ax, f32 ay, f32 az, f32 bx, f32 by, f32 bz, f32 cx, f32 cy, f32 cz,
+                                     f32 reflectivity, s32 kind) {
+    GfxRtReflector* r;
+
+    if (sComboRtReflectorCount >= COMBO_RT_MAX_REFLECTORS) {
+        return;
+    }
+    r = &sComboRtReflectors[sComboRtReflectorCount++];
+    r->v[0][0] = ax;
+    r->v[0][1] = ay;
+    r->v[0][2] = az;
+    r->v[1][0] = bx;
+    r->v[1][1] = by;
+    r->v[1][2] = bz;
+    r->v[2][0] = cx;
+    r->v[2][1] = cy;
+    r->v[2][2] = cz;
+    r->reflectivity = reflectivity;
+    r->kind = (f32)kind;
+    r->pad = 0.0f;
+}
+
+static void Play_ComboRtListReflectors(PlayState* play) {
+    CollisionHeader* col = play->colCtx.colHeader;
+    const bool polished = false;
+    s32 i;
+
+    sComboRtReflectorCount = 0;
+    // Water: each box's surface (the boxes of the rooms that are loaded).
+    for (i = 0; i < col->numWaterBoxes; i++) {
+        WaterBox* wb = &col->waterBoxes[i];
+        s32 room = WATERBOX_ROOM(wb->properties);
+        f32 x0 = wb->minPos.x;
+        f32 z0 = wb->minPos.z;
+        f32 x1 = x0 + wb->xLength;
+        f32 z1 = z0 + wb->zLength;
+        f32 y = wb->minPos.y;
+
+        if ((room != 0x3F) && (room != play->roomCtx.curRoom.num) && (room != play->roomCtx.prevRoom.num)) {
+            continue;
+        }
+        Play_ComboRtAddReflector(x0, y, z0, x1, y, z0, x1, y, z1, 0.65f, G_RT_REFLECT_WATER);
+        Play_ComboRtAddReflector(x0, y, z0, x1, y, z1, x0, y, z1, 0.65f, G_RT_REFLECT_WATER);
+    }
+    // Ice, and polished floors.
+    for (i = 0; i < col->numPolygons; i++) {
+        CollisionPoly* poly = &col->polyList[i];
+        Vec3s* a = &col->vtxList[COLPOLY_VTX_INDEX(poly->flags_vIA)];
+        Vec3s* b = &col->vtxList[COLPOLY_VTX_INDEX(poly->flags_vIB)];
+        Vec3s* c = &col->vtxList[COLPOLY_VTX_INDEX(poly->vIC)];
+        f32 reflectivity;
+        s32 kind;
+
+        if ((SurfaceType_GetMaterial(&play->colCtx, poly, BGCHECK_SCENE) == SURFACE_MATERIAL_ICE)) {
+            reflectivity = 0.45f;
+            kind = G_RT_REFLECT_ICE;
+        } else if (polished && (COLPOLY_GET_NORMAL(poly->normal.y) > 0.9f)) {
+            reflectivity = 0.3f;
+            kind = G_RT_REFLECT_FLOOR;
+        } else {
+            continue;
+        }
+        Play_ComboRtAddReflector(a->x, a->y, a->z, b->x, b->y, b->z, c->x, c->y, c->z, reflectivity, kind);
+    }
+}
+
+static void Play_ComboRtReflections(PlayState* play, GraphicsContext* gfxCtx) {
+    GfxRtReflectorList* list;
+    s32 rooms;
+
+    if (!GfxRtReflectionsAvailable() || (play->colCtx.colHeader == NULL) || (play->roomCtx.curRoom.roomShape == NULL) ||
+        (play->roomCtx.curRoom.roomShape->base.type == ROOM_SHAPE_TYPE_IMAGE)) {
+        return;
+    }
+    rooms = ((play->roomCtx.curRoom.num & 0xFF) << 8) | (play->roomCtx.prevRoom.num & 0xFF);
+    if ((sComboRtReflectorsFor != (void*)play->colCtx.colHeader) || (sComboRtReflectorsRooms != rooms)) {
+        sComboRtReflectorsFor = (void*)play->colCtx.colHeader;
+        sComboRtReflectorsRooms = rooms;
+        Play_ComboRtListReflectors(play);
+    }
+    if (sComboRtReflectorCount == 0) {
+        return;
+    }
+    // The list stays as it is until the frame is drawn; two, as the next frame fills its own.
+    list = &sComboRtReflectorLists[sComboRtReflectorsListIndex++ & 1];
+    list->items = sComboRtReflectors;
+    list->count = sComboRtReflectorCount;
+    list->fog[0] = play->lightCtx.fogColor[0];
+    list->fog[1] = play->lightCtx.fogColor[1];
+    list->fog[2] = play->lightCtx.fogColor[2];
+    list->fog[3] = 255;
+    list->time = (f32)play->gameplayFrames / 20.0f;
+    list->pad = 0.0f;
+    OPEN_DISPS(gfxCtx);
+    gSPRtReflect(POLY_XLU_DISP++, list);
+    CLOSE_DISPS(gfxCtx);
+}
 #endif
 
 void Play_DrawMain(PlayState* this) {
@@ -1555,6 +1665,10 @@ void Play_DrawMain(PlayState* this) {
             if (1) {
                 DebugDisplay_DrawObjects(this);
             }
+
+#ifdef COMBO_BUILD
+            Play_ComboRtReflections(this, gfxCtx); // last in the translucent list
+#endif
 
             Play_DrawMotionBlur(this);
 
