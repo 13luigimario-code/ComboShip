@@ -1470,7 +1470,7 @@ static void Play_ComboRtReflections(PlayState* play, GraphicsContext* gfxCtx) {
     list->fog[2] = play->lightCtx.fogColor[2];
     list->fog[3] = 255;
     list->time = (f32)play->gameplayFrames / 20.0f;
-    list->pad = 0.0f;
+    list->pad = (f32)play->sceneNum; // what glows in one scene doesn't light the next
     OPEN_DISPS(gfxCtx);
     gSPRtReflect(POLY_XLU_DISP++, list);
     CLOSE_DISPS(gfxCtx);

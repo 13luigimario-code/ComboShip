@@ -4740,3 +4740,21 @@ don't shine.
 
 **Also fixed:** ray-traced reflections were skipped when the game draws straight to the window (no MSAA, internal
 resolution 100%). They now work there as long as the window's images can be copied, which drivers normally allow.
+
+## Ray tracing: glowing things light their surroundings (2027-01-02)
+
+With material packs on, a texture's material can also have a `light` colour and `lightStrength`; then what has it lights
+up what's around it, with ray-traced soft shadows. The starter packs give one to lava, fire, lightning, lit windows and a
+few crystals. **Settings → Graphics → Glow Light** (0–300%, default 100%) scales it; 0 turns it off.
+
+- **From surfaces to lights.** As triangles are captured (before culling, so also off screen), those with a `light` are cut
+  into pieces and gathered by where they are into cells; each cell is a light with a position, area, colour, and the way
+  it faces (flames, which don't write depth, shine all around). The 96 that matter most from the camera are used in the
+  next frame's lighting pass.
+- **No popping.** Lights fade in and out. A room's stay for 10 s after they're last drawn (behind the camera), an
+  actor's go with it. Another scene starts from none (the games send the scene number with the reflector list).
+- **Lighting a pixel.** In a target of about 720 lines, like the AO: every light's share without shadows, then 4 rays to
+  lights picked by their share. It's smoothed along surfaces, multiplied by the surface's colour (guessed from the
+  picture), and added.
+
+**Limits:** light doesn't bounce a second time, and translucent surfaces (water) aren't lit.

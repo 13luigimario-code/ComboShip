@@ -12,6 +12,7 @@
 #endif
 
 #include <any>
+#include <chrono>
 #include <map>
 #include <set>
 #include <unordered_map>
@@ -1888,6 +1889,9 @@ void Interpreter::GfxSpTri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx
     if (mRtCaptureActive && !is_rect && (v1->rt_tag != RT_TAG_NONE) && (v1->rt_tag == v2->rt_tag) &&
         (v1->rt_tag == v3->rt_tag)) {
         RtCaptureTriangle(v1, v2, v3);
+        if (mRtGlowActive) {
+            RtGlowTriangle(v_arr);
+        }
     }
 
     // if (rand()%2) return;
@@ -5468,6 +5472,12 @@ void Interpreter::Run(Gfx* commands, const std::unordered_map<Mtx*, MtxF>& mtx_r
     mRtCaptureActive = mRtCaptureApi || (CVarGetInteger("gRayTracing.SceneCapture", 0) != 0) ||
                        RtShadowsAvailable() || RtAoAvailable() || RtReflectionsAvailable() || RtMaterialsAvailable();
     mRtMaterialsActive = RtMaterialsAvailable();
+    mRtGlowActive = mRtMaterialsActive && (CVarGetInteger("gRayTracing.GlowLight", 100) > 0);
+    mRtGlowCells.clear();
+    if (!mRtGlowActive) {
+        mRtGlowSources.clear();
+        mRtGlowLights.clear();
+    }
     mRtMaterialVertices.clear();
     mRtMaterialBatches.clear();
     mRtMaterialsDrawn = false;
@@ -5525,6 +5535,9 @@ void Interpreter::Run(Gfx* commands, const std::unordered_map<Mtx*, MtxF>& mtx_r
 
     // ComboShip (ray tracing, scene capture): this frame's capture becomes the readable one.
     if (mRtCaptureActive) {
+        if (mRtGlowActive) {
+            RtGlowEndFrame();
+        }
         mRtWrite ^= 1;
         mRtTag = RT_TAG_NONE;
         if (mRtListTextures && !mRtTextureNames.empty()) {
@@ -5715,7 +5728,8 @@ void Interpreter::RtShadowPass(const float lightDir[3], float strength) {
         mRtLight[3] = strength;
     }
     const bool materials = RtMaterialPass(true);
-    if (!shadows && !ao) {
+    const bool lights = mRtGlowActive && !mRtGlowLights.empty();
+    if (!shadows && !ao && !lights) {
         return;
     }
     // The opaque scene so far: this frame's capture, still being written (the translucent list comes next).
@@ -5752,6 +5766,11 @@ void Interpreter::RtShadowPass(const float lightDir[3], float strength) {
     info.viewport[3] = (int)mRenderingState.viewport.height;
     info.aspectAdjust = AdjXForAspectRatio(1.0f);
     info.materials = materials;
+    if (lights) {
+        info.lights = mRtGlowLights.data();
+        info.lightCount = mRtGlowLights.size();
+        info.lightStrength = std::clamp((float)CVarGetInteger("gRayTracing.GlowLight", 100) / 100.0f, 0.0f, 3.0f);
+    }
     mRapi->RtShadowPass(info);
 }
 
@@ -5782,6 +5801,7 @@ void Interpreter::RtReflectPass(const void* reflectorList) {
     if (!mRtCaptureActive || (list == nullptr)) {
         return;
     }
+    mRtScene = (int)list->pad; // the games' scene number: another scene's lights don't carry over
     const bool materials = RtMaterialPass(false);
     const bool surfaces = RtReflectionsAvailable() && (list->items != nullptr) && (list->count > 0);
     if (!materials && !surfaces) {
@@ -5836,10 +5856,12 @@ void Interpreter::RtReflectPass(const void* reflectorList) {
 //   { "textures": { "objects/gameplay_keep/gRupee*Tex": { "shine": 0.6 }, ... } }
 // by texture path (* and ? match; an exact name wins over a pattern, a later file over an earlier one), each with
 // "glow" and "shine" (0-1, glow up to 4), "glowFrom" and "shineFrom" ([start, full] brightness of the texture) and
+// "light" ("#rrggbb", the colour it lights its surroundings with), "lightStrength" (0-50, 1 by default) and
 // "map" (a PNG in the mod: red is the glow, green the shine). See docs/material-packs.md.
 struct Interpreter::RtMaterialSet {
     struct Material {
         float glow = 0.0f, shine = 0.0f;
+        float light[3] = { 0.0f, 0.0f, 0.0f }; // times its strength; zero: lights nothing
         float glowFrom[2] = { 0.0f, 0.0f }, shineFrom[2] = { 0.0f, 0.0f };
         std::string map;
         uint32_t mapTexture = 0; // uploaded the first time it's drawn
@@ -5912,6 +5934,20 @@ Interpreter::RtMaterialSet* Interpreter::RtMaterials() {
             m.shine = RtReadNumber(entry, "shine", 1.0f);
             RtReadRange(entry, "glowFrom", m.glowFrom);
             RtReadRange(entry, "shineFrom", m.shineFrom);
+            auto light = entry.find("light");
+            if (light != entry.end() && light->is_string()) {
+                unsigned int rgb = 0;
+                const std::string hex = light->get<std::string>();
+                if (hex.size() == 7 && sscanf(hex.c_str(), "#%6x", &rgb) == 1) {
+                    const float strength =
+                        entry.contains("lightStrength") ? RtReadNumber(entry, "lightStrength", 50.0f) : 1.0f;
+                    for (int k = 0; k < 3; k++) {
+                        m.light[k] = (float)((rgb >> (16 - k * 8)) & 0xFF) / 255.0f * strength;
+                    }
+                } else {
+                    SPDLOG_ERROR("Material packs: {}: \"{}\" isn't a colour like \"#ff8020\"", path, hex);
+                }
+            }
             auto map = entry.find("map");
             if (map != entry.end() && map->is_string()) {
                 m.map = map->get<std::string>();
@@ -6056,6 +6092,184 @@ void Interpreter::RtMaterialTriangle(const LoadedVertex* const verts[3], const f
         }
     }
     mRtMaterialBatches.push_back(b);
+}
+
+// ComboShip (ray tracing): what glows lights its surroundings. Its triangles, on screen or not, are cut into pieces and
+// gathered by where they are (bigger pieces and places for bigger triangles); each place is a light.
+void Interpreter::RtGlowTriangle(const LoadedVertex* const verts[3]) {
+    uint16_t id = 0;
+    const bool twoTextures = (mRdp->other_mode_h & (3U << G_MDSFT_CYCLETYPE)) == G_CYC_2CYCLE;
+    for (int t = 0; t < (twoTextures ? 2 : 1) && id == 0; t++) {
+        const uint32_t tile = (mRdp->first_tile_index + t) & 7;
+        id = mRdp->loaded_texture[mRdp->texture_tile[tile].tmem_index].rt_material;
+    }
+    RtMaterialSet* set = (id != 0) ? RtMaterials() : nullptr;
+    if (set == nullptr || id > set->materials.size()) {
+        return;
+    }
+    const RtMaterialSet::Material& m = set->materials[id - 1];
+    if (m.light[0] + m.light[1] + m.light[2] <= 0.0f || !mRtEyeKnown) {
+        return;
+    }
+    const bool flame = (mRdp->other_mode_l & Z_UPD) != Z_UPD; // doesn't write depth: a flame, shining all around
+    struct Piece {
+        float p[3][3];
+    };
+    static std::vector<Piece> pieces;
+    pieces.clear();
+    Piece whole;
+    for (int i = 0; i < 3; i++) {
+        memcpy(whole.p[i], verts[i]->rt_pos, sizeof(whole.p[i]));
+    }
+    pieces.push_back(whole);
+    // How big the places are goes by the triangle, not the camera: a place stays the same light as the camera moves.
+    float size = 200.0f;
+    int level = 0;
+    for (int i = 0; i < 3; i++) {
+        float edge = 0.0f;
+        for (int k = 0; k < 3; k++) {
+            const float along = whole.p[i][k] - whole.p[(i + 1) % 3][k];
+            edge += along * along;
+        }
+        while (size < sqrtf(edge) / 6.0f && level < 15) {
+            size *= 2.0f;
+            level++;
+        }
+    }
+    int budget = 2048;
+    while (!pieces.empty()) {
+        const Piece piece = pieces.back();
+        pieces.pop_back();
+        float mid[3], e[3];
+        float toEye = 0.0f;
+        for (int k = 0; k < 3; k++) {
+            mid[k] = (piece.p[0][k] + piece.p[1][k] + piece.p[2][k]) / 3.0f;
+            toEye += (mid[k] - mRtEye[k]) * (mid[k] - mRtEye[k]);
+        }
+        toEye = sqrtf(toEye);
+        int longest = 0;
+        for (int i = 0; i < 3; i++) {
+            const float* a = piece.p[i];
+            const float* b = piece.p[(i + 1) % 3];
+            e[i] = sqrtf((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]));
+            longest = (e[i] > e[longest]) ? i : longest;
+        }
+        const float closest = std::max(0.0f, toEye - e[longest]);
+        if (closest > 4000.0f) {
+            continue; // too far to see what it lights
+        }
+        if (e[longest] > size && budget > 0) { // in two, across the longest edge
+            budget--;
+            Piece a = piece, b = piece;
+            const int from = longest, to = (longest + 1) % 3;
+            for (int k = 0; k < 3; k++) {
+                const float half = (piece.p[from][k] + piece.p[to][k]) * 0.5f;
+                a.p[to][k] = half;
+                b.p[from][k] = half;
+            }
+            pieces.push_back(a);
+            pieces.push_back(b);
+            continue;
+        }
+        float u[3], v[3];
+        for (int k = 0; k < 3; k++) {
+            u[k] = piece.p[1][k] - piece.p[0][k];
+            v[k] = piece.p[2][k] - piece.p[0][k];
+        }
+        const float n[3] = { u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0] };
+        const float area = 0.5f * sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]); // (n is twice the area long)
+        if (!(area > 0.01f)) {
+            continue;
+        }
+        const auto cell = [size](float x) { return (uint64_t)((int64_t)floorf(x / size) + 0x8000) & 0xFFFF; };
+        const uint64_t key = cell(mid[0]) | (cell(mid[1]) << 16) | (cell(mid[2]) << 32) | ((uint64_t)(level & 15) << 48) |
+                             ((uint64_t)(id & 0x7FF) << 52) | ((uint64_t)(flame ? 1 : 0) << 63);
+        RtGlowCell& c = mRtGlowCells[key];
+        for (int k = 0; k < 3; k++) {
+            c.pos[k] += mid[k] * area;
+            c.color[k] += m.light[k] * area;
+            c.normal[k] += flame ? 0.0f : n[k] * 0.5f;
+        }
+        c.area += area;
+        c.spread = std::max(c.spread, e[longest]);
+        c.world = mRtTag == RT_TAG_WORLD;
+    }
+}
+
+void Interpreter::RtGlowEndFrame() {
+    const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    const float dt = std::clamp((float)(now - mRtGlowTime), 0.0f, 0.1f);
+    mRtGlowTime = now;
+    if (mRtScene != mRtGlowScene) {
+        mRtGlowSources.clear();
+        mRtGlowScene = mRtScene;
+    }
+    const RtSceneCapture& cap = mRtCapture[mRtWrite];
+    float inv[4][4];
+    if (cap.hasViewProj && InvertMatrix4(cap.viewProj, inv)) {
+        const float w = inv[3][3] - inv[2][3]; // the middle of the near plane: (0, 0, -1, 1)
+        if (fabsf(w) > 1e-9f) {
+            for (int k = 0; k < 3; k++) {
+                mRtEye[k] = (inv[3][k] - inv[2][k]) / w;
+            }
+            mRtEyeKnown = true;
+        }
+    }
+    const float ease = 1.0f - expf(-dt * 8.0f);
+    for (const auto& [key, c] : mRtGlowCells) {
+        auto [it, fresh] = mRtGlowSources.try_emplace(key);
+        RtGlowSource& s = it->second;
+        const float follow = fresh ? 1.0f : ease;
+        const float normal =
+            sqrtf(c.normal[0] * c.normal[0] + c.normal[1] * c.normal[1] + c.normal[2] * c.normal[2]) + 1e-6f;
+        RtGlowLight& l = s.light;
+        if (fresh) {
+            l = {};
+        }
+        for (int k = 0; k < 3; k++) {
+            l.pos[k] += (c.pos[k] / c.area - l.pos[k]) * follow;
+            l.color[k] += (c.color[k] / c.area - l.color[k]) * follow;
+            l.normal[k] = c.normal[k] / normal;
+        }
+        l.area += (c.area - l.area) * follow;
+        l.facing = std::min(1.0f, normal / c.area);
+        l.radius = std::clamp(sqrtf(l.area / 3.14159f), 2.0f, std::max(4.0f, c.spread));
+        s.seen = now;
+        s.world = c.world;
+    }
+    // A room's glow stays a while when it's no longer drawn (behind the camera); an actor's goes with it.
+    for (auto it = mRtGlowSources.begin(); it != mRtGlowSources.end();) {
+        RtGlowSource& s = it->second;
+        const bool on = now - s.seen < (s.world ? 10.0 : 0.15);
+        s.level += ((on ? 1.0f : 0.0f) - s.level) * ease;
+        it = (!on && s.level < 0.01f) ? mRtGlowSources.erase(it) : std::next(it);
+    }
+    // The ones that matter most from here.
+    static std::vector<std::pair<float, const RtGlowSource*>> order;
+    order.clear();
+    for (const auto& [key, s] : mRtGlowSources) {
+        float d = 0.0f;
+        for (int k = 0; k < 3; k++) {
+            d += (s.light.pos[k] - mRtEye[k]) * (s.light.pos[k] - mRtEye[k]);
+        }
+        const float power = s.light.area * (s.light.color[0] + s.light.color[1] + s.light.color[2]) * s.level;
+        order.emplace_back(power / (d + 40000.0f), &s);
+    }
+    constexpr size_t kMaxLights = 96;
+    const size_t count = std::min(order.size(), kMaxLights);
+    std::partial_sort(order.begin(), order.begin() + count, order.end(),
+                      [](const auto& a, const auto& b) { return a.first > b.first; });
+    // With more than that, the weakest of them fade, so none pops in or out.
+    const float cut = (order.size() > kMaxLights) ? order[count - 1].first : 0.0f;
+    mRtGlowLights.clear();
+    for (size_t i = 0; i < count; i++) {
+        RtGlowLight l = order[i].second->light;
+        const float fade = (cut > 0.0f) ? std::clamp(order[i].first / cut - 1.0f, 0.0f, 1.0f) : 1.0f;
+        for (float& channel : l.color) {
+            channel *= order[i].second->level * fade;
+        }
+        mRtGlowLights.push_back(l);
+    }
 }
 
 bool Interpreter::RtMaterialPass(bool clear) {

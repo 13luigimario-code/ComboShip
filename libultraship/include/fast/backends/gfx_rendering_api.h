@@ -16,6 +16,16 @@ struct GfxClipParameters {
 
 // ComboShip (ray tracing, steps 3-4): one lighting pass (shadows from one light and/or ambient occlusion), over the
 // opaque 3D scene drawn so far in the current framebuffer.
+// ComboShip (ray tracing): a light from something that glows (material packs' "light"), for the lighting pass.
+struct RtGlowLight {
+    float pos[3];
+    float area;      // of what glows, world units squared
+    float color[3];  // times its strength
+    float radius;    // how far it spreads around pos (soft shadows)
+    float normal[3]; // which way it faces
+    float facing;    // 0: shines all around (flames) .. 1: only that way (a lava surface)
+};
+
 struct RtShadowPassInfo {
     const float* positions = nullptr; // triangleCount triangles, 3 vertices of 3 floats each, vertexStride apart
     size_t vertexStride = 0;          // bytes between two vertices of a triangle
@@ -28,6 +38,9 @@ struct RtShadowPassInfo {
     float aoRadius = 40.0f;       // how far (world units) nearby geometry occludes
     int aoRays = 8;               // rays per pixel
     bool materials = false;       // the material target holds this frame's: glowing pixels aren't darkened
+    const RtGlowLight* lights = nullptr; // what glowing things light up, lightCount of them
+    size_t lightCount = 0;
+    float lightStrength = 1.0f;
     int viewport[4] = {};         // the 3D viewport, Fast3D style (x, y from the bottom left, width, height)
     float aspectAdjust = 1.0f;    // the interpreter's widescreen factor applied to clip x
 };
