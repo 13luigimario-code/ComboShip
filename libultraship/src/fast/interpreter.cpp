@@ -6154,8 +6154,8 @@ void Interpreter::RtGlowTriangle(const LoadedVertex* const verts[3]) {
             e[i] = sqrtf((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]));
             longest = (e[i] > e[longest]) ? i : longest;
         }
-        const float near = std::max(0.0f, toEye - e[longest]);
-        if (near > 4000.0f) {
+        const float closest = std::max(0.0f, toEye - e[longest]);
+        if (closest > 4000.0f) {
             continue; // too far to see what it lights
         }
         if (e[longest] > size && budget > 0) { // in two, across the longest edge
