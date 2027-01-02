@@ -4691,3 +4691,18 @@ renderer and a ray tracing graphics card, and does nothing otherwise.
   geometry is there, but not its colour.
 - Moving platforms' collision (dynapoly) isn't included, so their water and ice don't reflect.
 - There's no blur for rough surfaces; every surface reflects like a mirror.
+
+## Ray tracing: cheaper ambient occlusion (2027-01-02)
+
+Ambient occlusion traced 8 rays for every pixel of the framebuffer, which slowed the game a lot at 1440p and above (and
+with a raised internal resolution). Now:
+
+- It's traced in a pass of its own, into a target of about 720 lines at most (the framebuffer's size divided by a whole
+  number), so its cost no longer grows with the resolution. The target also holds each sample's depth, and the composite
+  pass brings the AO back up to size from samples at a similar depth, so it doesn't bleed over edges.
+- 4 rays per pixel instead of 8 (`gRayTracing.AoRays`), with their pattern varied more between neighbours.
+- It fades out far away, where the radius covers only a few pixels, and no rays are traced there.
+- The shadow (one ray per pixel) is still traced at full size. It and the AO are each traced only when wanted.
+- The acceleration structures are built for fast tracing instead of fast building.
+
+This replaces the two-step description and the `AoRays` default in step 4's section.

@@ -435,6 +435,7 @@ layout(push_constant) uniform Push {
     vec4 light;       // xyz towards the light, w shadow darkness (0: no shadows)
     vec4 viewport;    // the 3D viewport in framebuffer pixels: x, y (top), width, height
     vec4 params;      // x: widescreen factor on clip x, y: AO strength (0: no AO), z: AO radius, w: AO rays
+    vec4 extra;       // x: framebuffer pixels per pixel of the AO target
 } pc;
 
 float DepthAt(ivec2 p) {
@@ -461,17 +462,14 @@ float LinearDepth(float d) {
     return s;
 }
 
-// Pass 1: per pixel, the AO (red: how open the surface is) and the shadow (green: 1 lit, 0 in shadow), traced
-// through the frame's captured triangles, into a small single-sampled target.
-std::string RtTraceFs(bool msDepth) {
+// What both traces share: one ray, and the surface at a pixel of the depth buffer.
+std::string RtTraceCommonGlsl(bool msDepth) {
     std::string s = R"(#version 460
 #extension GL_EXT_ray_query : require
 layout(set = 0, binding = 0) uniform accelerationStructureEXT uScene;
 )";
     s += RtCommonGlsl(msDepth);
     s += R"(
-layout(location = 0) out vec2 outRt;
-
 bool Hit(vec3 origin, vec3 dir, float tMax, uint flags, out float t) {
     rayQueryEXT q;
     rayQueryInitializeEXT(q, uScene, flags | gl_RayFlagsOpaqueEXT, 0xFF, origin, 0.0, dir, tMax);
@@ -485,6 +483,35 @@ bool Hit(vec3 origin, vec3 dir, float tMax, uint flags, out float t) {
     return true;
 }
 
+// Where rays from pixel p start (off the surface, towards the camera's side, so they don't hit it), its normal and its
+// distance from the camera.
+vec3 Surface(ivec2 p, float d, out vec3 n, out float dist) {
+    vec3 pos = PosAt(p);
+    vec3 toEye = Unproject(vec2(p) + 0.5, -1.0) - pos;
+    dist = length(toEye);
+    // The normal from the neighbours on the same surface: of each pair, the one nearer in depth (so an edge doesn't
+    // bend it).
+    float dl = DepthAt(p - ivec2(1, 0)), dr = DepthAt(p + ivec2(1, 0));
+    float du = DepthAt(p - ivec2(0, 1)), dd = DepthAt(p + ivec2(0, 1));
+    vec3 ddx = (abs(dl - d) < abs(dr - d)) ? pos - PosAt(p - ivec2(1, 0)) : PosAt(p + ivec2(1, 0)) - pos;
+    vec3 ddy = (abs(du - d) < abs(dd - d)) ? pos - PosAt(p - ivec2(0, 1)) : PosAt(p + ivec2(0, 1)) - pos;
+    n = cross(ddx, ddy);
+    float nl = length(n);
+    n = (nl > 1e-8) ? n / nl : normalize(toEye);
+    if (dot(n, toEye) < 0.0) {
+        n = -n;
+    }
+    return pos + n * (0.6 + dist * 0.004);
+}
+)";
+    return s;
+}
+
+// The shadow (1 lit, 0 in shadow), one ray per pixel, full size.
+std::string RtTraceFs(bool msDepth) {
+    return RtTraceCommonGlsl(msDepth) + R"(
+layout(location = 0) out vec2 outRt;
+
 void main() {
     outRt = vec2(1.0);
     ivec2 p = ivec2(gl_FragCoord.xy);
@@ -492,62 +519,71 @@ void main() {
     if (d >= 0.99999) {
         return; // nothing opaque here (the sky)
     }
-    vec3 pos = PosAt(p);
-    vec3 eye = Unproject(gl_FragCoord.xy, -1.0);
-    vec3 toEye = eye - pos;
-    float dist = length(toEye);
-
-    // The normal from the neighbours on the same surface: of each pair, the one nearer in depth (so an edge doesn't
-    // bend it).
-    float dl = DepthAt(p - ivec2(1, 0)), dr = DepthAt(p + ivec2(1, 0));
-    float du = DepthAt(p - ivec2(0, 1)), dd = DepthAt(p + ivec2(0, 1));
-    vec3 ddx = (abs(dl - d) < abs(dr - d)) ? pos - PosAt(p - ivec2(1, 0)) : PosAt(p + ivec2(1, 0)) - pos;
-    vec3 ddy = (abs(du - d) < abs(dd - d)) ? pos - PosAt(p - ivec2(0, 1)) : PosAt(p + ivec2(0, 1)) - pos;
-    vec3 n = cross(ddx, ddy);
-    float nl = length(n);
-    n = (nl > 1e-8) ? n / nl : normalize(toEye);
-    if (dot(n, toEye) < 0.0) {
-        n = -n;
-    }
-    // Off the surface, towards the camera's side, so rays don't hit the surface they start on.
-    vec3 origin = pos + n * (0.6 + dist * 0.004);
-    float t;
-
-    if (pc.light.w > 0.0) {
-        vec3 o = origin + pc.light.xyz * (0.2 + dist * 0.001);
-        outRt.g = Hit(o, pc.light.xyz, 30000.0, gl_RayFlagsTerminateOnFirstHitEXT, t) ? 0.0 : 1.0;
-    }
-
-    if (pc.params.y > 0.0) {
-        // Cosine-weighted directions over the hemisphere, the pattern turned per pixel (interleaved gradient noise);
-        // the composite pass blurs the pattern away.
-        int rays = int(pc.params.w);
-        float radius = pc.params.z;
-        float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-        vec3 tx = normalize(abs(n.y) < 0.99 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
-        vec3 ty = cross(n, tx);
-        float occlusion = 0.0;
-        for (int i = 0; i < rays; i++) {
-            float u = (float(i) + 0.5) / float(rays);
-            float phi = 6.2831853 * fract(float(i) * 0.618034 + noise);
-            float r = sqrt(u);
-            vec3 dir = normalize(tx * (r * cos(phi)) + ty * (r * sin(phi)) + n * sqrt(max(0.0, 1.0 - u)));
-            if (Hit(origin, dir, radius, 0u, t)) {
-                float k = t / radius;
-                occlusion += 1.0 - k * k;
-            }
-        }
-        outRt.r = 1.0 - occlusion / float(rays);
-    }
+    vec3 n;
+    float dist, t;
+    vec3 origin = Surface(p, d, n, dist);
+    vec3 o = origin + pc.light.xyz * (0.2 + dist * 0.001);
+    outRt.r = Hit(o, pc.light.xyz, 30000.0, gl_RayFlagsTerminateOnFirstHitEXT, t) ? 0.0 : 1.0;
 }
 )";
-    return s;
 }
 
-// Pass 2: the traced AO, blurred (5x5, only across similar depths), and the shadow, multiplied into the colour.
+// The AO: red how open the surface is, green its distance along the view (0: nothing there). Several rays a pixel, so
+// it's traced into a smaller target; the composite pass brings it back up to size along the edges.
+std::string RtAoFs(bool msDepth) {
+    return RtTraceCommonGlsl(msDepth) + R"(
+layout(location = 0) out vec2 outAo;
+
+void main() {
+    outAo = vec2(1.0, 0.0);
+    ivec2 small = ivec2(gl_FragCoord.xy);
+    int scale = int(pc.extra.x);
+    ivec2 p = small * scale + scale / 2;
+    float d = DepthAt(p);
+    if (d >= 0.99999) {
+        return;
+    }
+    outAo.g = LinearDepth(d);
+    // Far away, where the radius covers only a few pixels, it can't be seen: fade it out and save the rays.
+    float ndcZ = d * 2.0 - 1.0;
+    float pixelSize = length(Unproject(vec2(p) + vec2(1.5, 0.5), ndcZ) - Unproject(vec2(p) + 0.5, ndcZ));
+    float radius = pc.params.z;
+    float fade = clamp((radius / max(pixelSize * float(scale), 1e-6) - 2.0) / 4.0, 0.0, 1.0);
+    if (fade <= 0.0) {
+        return;
+    }
+    vec3 n;
+    float dist, t;
+    vec3 origin = Surface(p, d, n, dist);
+    // Cosine-weighted directions over the hemisphere, the pattern turned and shifted per pixel (interleaved gradient
+    // noise); neighbours fill in each other's gaps in the composite pass.
+    int rays = int(pc.params.w);
+    float noise = fract(52.9829189 * fract(dot(vec2(small), vec2(0.06711056, 0.00583715))));
+    float noise2 = fract(52.9829189 * fract(dot(vec2(small) + 47.0, vec2(0.00583715, 0.06711056))));
+    vec3 tx = normalize(abs(n.y) < 0.99 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
+    vec3 ty = cross(n, tx);
+    float occlusion = 0.0;
+    for (int i = 0; i < rays; i++) {
+        float u = (float(i) + noise2) / float(rays);
+        float phi = 6.2831853 * fract(float(i) * 0.618034 + noise);
+        float r = sqrt(u);
+        vec3 dir = normalize(tx * (r * cos(phi)) + ty * (r * sin(phi)) + n * sqrt(max(0.0, 1.0 - u)));
+        if (Hit(origin, dir, radius, 0u, t)) {
+            float k = t / radius;
+            occlusion += 1.0 - k * k;
+        }
+    }
+    outAo.r = 1.0 - fade * occlusion / float(rays);
+}
+)";
+}
+
+// The composite: the AO brought up to size (only from samples at a similar depth) and the shadow, multiplied into the
+// colour.
 std::string RtCompositeFs(bool msDepth) {
     std::string s = R"(#version 450
 layout(set = 0, binding = 0) uniform sampler2D uRt;
+layout(set = 0, binding = 2) uniform sampler2D uAo;
 )";
     s += RtCommonGlsl(msDepth);
     s += R"(
@@ -560,25 +596,30 @@ void main() {
     if (d >= 0.99999) {
         return;
     }
-    vec2 rt = texelFetch(uRt, p, 0).rg;
     float shade = 1.0;
     if (pc.params.y > 0.0) {
         float z = LinearDepth(d);
+        float scale = pc.extra.x;
+        vec2 at = (vec2(p) - floor(scale * 0.5)) / scale; // in the AO target's pixels
+        ivec2 base = ivec2(floor(at));
+        ivec2 last = textureSize(uAo, 0) - 1;
         float sum = 0.0, wsum = 0.0;
-        for (int y = -2; y <= 2; y++) {
-            for (int x = -2; x <= 2; x++) {
-                ivec2 q = clamp(p + ivec2(x, y), ivec2(0), textureSize(uRt, 0) - 1);
-                float zq = LinearDepth(DepthAt(q));
-                float w = exp(-abs(zq - z) / (0.03 * z + 1e-4));
-                sum += texelFetch(uRt, q, 0).r * w;
+        for (int y = -2; y <= 3; y++) {
+            for (int x = -2; x <= 3; x++) {
+                ivec2 q = base + ivec2(x, y);
+                vec2 away = abs(vec2(q) - at) / 3.0;
+                vec2 s = texelFetch(uAo, clamp(q, ivec2(0), last), 0).rg;
+                float w = max(0.0, 1.0 - away.x) * max(0.0, 1.0 - away.y);
+                w *= (s.g > 0.0) ? exp(-abs(s.g - z) / (0.03 * z + 1e-4)) : 0.0;
+                sum += s.r * w;
                 wsum += w;
             }
         }
-        float ao = (wsum > 0.0) ? sum / wsum : rt.r;
+        float ao = (wsum > 1e-5) ? sum / wsum : 1.0;
         shade *= mix(1.0, ao, pc.params.y);
     }
     if (pc.light.w > 0.0) {
-        shade *= 1.0 - pc.light.w * (1.0 - rt.g);
+        shade *= 1.0 - pc.light.w * (1.0 - texelFetch(uRt, p, 0).r);
     }
     outColor = vec4(vec3(shade), 1.0);
 }
@@ -735,8 +776,9 @@ struct RtShadowPush {
     float light[4];
     float viewport[4];
     float params[4];
+    float extra[4];
 };
-static_assert(sizeof(RtShadowPush) == 112, "must match the shadow shader's push block");
+static_assert(sizeof(RtShadowPush) == 128, "must match the shadow shader's push block");
 
 
 } // namespace
@@ -814,16 +856,18 @@ struct VulkanState {
     // ComboShip (ray tracing): ray queries and acceleration structures, when the GPU has them.
     bool rayQuery = false;
     VkDeviceSize asScratchAlign = 256;
-    // The passes: [0] trace (scene + depth), [1] composite (traced target + depth), [2] reflections (scene + depth +
-    // colour copy + reflector parameters).
-    static constexpr int kRtPasses = 3;
+    // The passes: [0] shadow trace (scene + depth), [1] composite (shadow + depth + AO), [2] reflections (scene + depth +
+    // colour copy + reflector parameters), [3] AO trace (scene + depth).
+    static constexpr int kRtPasses = 4;
     VkDescriptorSetLayout rtSetLayout[kRtPasses] = {};
     VkPipelineLayout rtPipelineLayout[kRtPasses] = {};
     VkShaderModule rtVs = VK_NULL_HANDLE;
     VkShaderModule rtFs[kRtPasses * 2] = {}; // [pass * 2 + multisampled depth]
     std::map<std::tuple<VkFormat, VkSampleCountFlagBits, int>, VkPipeline> rtPipelines;
-    ImageVk rtTarget; // the traced AO (red) and shadow (green), framebuffer-sized
+    ImageVk rtTarget; // the traced shadow (red), framebuffer-sized
     static constexpr VkFormat kRtTargetFormat = VK_FORMAT_R8G8_UNORM;
+    ImageVk rtAo; // the traced AO (red) and its depth (green), smaller than the framebuffer
+    static constexpr VkFormat kRtAoFormat = VK_FORMAT_R16G16_SFLOAT;
     ImageVk rtColorCopy; // the picture as it was before the reflection pass (what on-screen reflections show)
     VkSampler rtDepthSampler = VK_NULL_HANDLE;
     bool rtFailed = false; // shaders didn't compile: no more tries
@@ -1074,7 +1118,7 @@ struct VulkanState {
             b.geom.geometry.triangles.maxVertex = count * 3 - 1;
             b.geom.geometry.triangles.indexType = VK_INDEX_TYPE_NONE_KHR;
             b.info.type = VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR;
-            b.info.flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_BUILD_BIT_KHR;
+            b.info.flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR;
             b.info.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
             b.info.geometryCount = 1;
             b.info.pGeometries = &b.geom;
@@ -1194,14 +1238,14 @@ struct VulkanState {
         VkPipelineDepthStencilStateCreateInfo ds{ VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO };
         // The colour already there, times the shadow (alpha untouched).
         VkPipelineColorBlendAttachmentState att{};
-        att.blendEnable = (pass >= 1) ? VK_TRUE : VK_FALSE;
+        att.blendEnable = (pass == 1 || pass == 2) ? VK_TRUE : VK_FALSE;
         att.srcColorBlendFactor = (pass == 2) ? VK_BLEND_FACTOR_SRC_ALPHA : VK_BLEND_FACTOR_DST_COLOR;
         att.dstColorBlendFactor = (pass == 2) ? VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA : VK_BLEND_FACTOR_ZERO;
         att.colorBlendOp = VK_BLEND_OP_ADD;
         att.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
         att.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
         att.alphaBlendOp = VK_BLEND_OP_ADD;
-        att.colorWriteMask = (pass >= 1) ? (VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT)
+        att.colorWriteMask = (pass == 1 || pass == 2) ? (VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT)
                                          : (VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT);
         VkPipelineColorBlendStateCreateInfo cb{ VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO };
         cb.attachmentCount = 1;
@@ -1257,7 +1301,9 @@ struct VulkanState {
                                              makeModule(CompileGlsl(RtCompositeFs(false), false)),
                                              makeModule(CompileGlsl(RtCompositeFs(true), false)),
                                              makeModule(CompileGlsl(RtReflectFs(false), false)),
-                                             makeModule(CompileGlsl(RtReflectFs(true), false)) };
+                                             makeModule(CompileGlsl(RtReflectFs(true), false)),
+                                             makeModule(CompileGlsl(RtAoFs(false), false)),
+                                             makeModule(CompileGlsl(RtAoFs(true), false)) };
         bool ok = vs != VK_NULL_HANDLE;
         for (VkShaderModule m : fs) {
             ok = ok && (m != VK_NULL_HANDLE);
@@ -1289,7 +1335,7 @@ struct VulkanState {
             };
             VkDescriptorSetLayoutCreateInfo dsl{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
             dsl.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
-            dsl.bindingCount = (i == 2) ? 4 : 2;
+            dsl.bindingCount = (i == 2) ? 4 : (i == 1) ? 3 : 2;
             dsl.pBindings = b;
             vkCreateDescriptorSetLayout(device, &dsl, nullptr, &rtSetLayout[i]);
             VkPushConstantRange pcr{ VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(RtShadowPush) };
@@ -2177,6 +2223,7 @@ GfxRenderingAPIVulkan::~GfxRenderingAPIVulkan() {
         vkDestroyPipeline(v.device, p, nullptr);
     }
     v.DestroyImageNow(v.rtTarget);
+    v.DestroyImageNow(v.rtAo);
     v.DestroyImageNow(v.rtColorCopy);
     if (v.rtVs != VK_NULL_HANDLE) {
         vkDestroyShaderModule(v.device, v.rtVs, nullptr);
@@ -2918,6 +2965,16 @@ void GfxRenderingAPIVulkan::RtShadowPass(const RtShadowPassInfo& info) {
                                    VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                                    VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
     }
+    // The AO's target: about 720 lines whatever the framebuffer's size, as its cost goes with its pixels.
+    const uint32_t aoScale = std::max(1u, (color.height + 719) / 720);
+    const uint32_t aoWidth = (color.width + aoScale - 1) / aoScale;
+    const uint32_t aoHeight = (color.height + aoScale - 1) / aoScale;
+    if (v.rtAo.image == VK_NULL_HANDLE || v.rtAo.width != aoWidth || v.rtAo.height != aoHeight) {
+        v.DeferDestroyImage(v.rtAo);
+        v.rtAo = v.CreateImage(aoWidth, aoHeight, VulkanState::kRtAoFormat,
+                               VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_SAMPLE_COUNT_1_BIT,
+                               VK_IMAGE_ASPECT_COLOR_BIT);
+    }
 
     VkCommandBuffer cmd = v.Cmd();
     const bool msDepth = depth->samples != VK_SAMPLE_COUNT_1_BIT;
@@ -2929,6 +2986,11 @@ void GfxRenderingAPIVulkan::RtShadowPass(const RtShadowPassInfo& info) {
     const int32_t y1 = std::clamp(top + info.viewport[3], 0, (int32_t)color.height);
     const VkRect2D sc{ { x0, y0 }, { (uint32_t)std::max(0, x1 - x0), (uint32_t)std::max(0, y1 - y0) } };
     const VkViewport vp{ 0.0f, 0.0f, (float)color.width, (float)color.height, 0.0f, 1.0f };
+    const int32_t as = (int32_t)aoScale;
+    const VkRect2D aoSc{ { x0 / as, y0 / as },
+                         { (uint32_t)std::max(0, (x1 + as - 1) / as - x0 / as),
+                           (uint32_t)std::max(0, (y1 + as - 1) / as - y0 / as) } };
+    const VkViewport aoVp{ 0.0f, 0.0f, (float)aoWidth, (float)aoHeight, 0.0f, 1.0f };
 
     RtShadowPush push{};
     memcpy(push.invViewProj, info.invViewProj, sizeof(push.invViewProj));
@@ -2944,6 +3006,7 @@ void GfxRenderingAPIVulkan::RtShadowPass(const RtShadowPassInfo& info) {
     push.params[1] = info.aoStrength;
     push.params[2] = std::max(1.0f, info.aoRadius);
     push.params[3] = (float)std::clamp(info.aoRays, 1, 32);
+    push.extra[0] = (float)aoScale;
     VkDescriptorImageInfo depthInfo{ v.rtDepthSampler, depth->view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
 
     auto begin = [&](ImageVk& target) {
@@ -2951,7 +3014,7 @@ void GfxRenderingAPIVulkan::RtShadowPass(const RtShadowPassInfo& info) {
         VkRenderingAttachmentInfo att{ VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
         att.imageView = target.view;
         att.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        att.loadOp = (&target == &v.rtTarget) ? VK_ATTACHMENT_LOAD_OP_DONT_CARE : VK_ATTACHMENT_LOAD_OP_LOAD;
+        att.loadOp = (&target != &color) ? VK_ATTACHMENT_LOAD_OP_DONT_CARE : VK_ATTACHMENT_LOAD_OP_LOAD;
         att.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         VkRenderingInfo ri{ VK_STRUCTURE_TYPE_RENDERING_INFO };
         ri.renderArea = { { 0, 0 }, { target.width, target.height } };
@@ -2959,46 +3022,57 @@ void GfxRenderingAPIVulkan::RtShadowPass(const RtShadowPassInfo& info) {
         ri.colorAttachmentCount = 1;
         ri.pColorAttachments = &att;
         vkCmdBeginRendering(cmd, &ri);
-        vkCmdSetViewport(cmd, 0, 1, &vp);
-        vkCmdSetScissor(cmd, 0, 1, &sc);
+        vkCmdSetViewport(cmd, 0, 1, (&target == &v.rtAo) ? &aoVp : &vp);
+        vkCmdSetScissor(cmd, 0, 1, (&target == &v.rtAo) ? &aoSc : &sc);
     };
 
-    // Pass 1: trace.
+    // The traces: the shadow, and the AO into its smaller target. Each only if it's wanted.
     v.Transition(*depth, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-    v.Transition(v.rtTarget, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-    begin(v.rtTarget);
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                      v.GetRtPipeline(0, VulkanState::kRtTargetFormat, VK_SAMPLE_COUNT_1_BIT, msDepth));
-    {
-        VkWriteDescriptorSetAccelerationStructureKHR asWrite{
-            VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR
-        };
-        asWrite.accelerationStructureCount = 1;
-        asWrite.pAccelerationStructures = &slot.tlas;
-        VkWriteDescriptorSet writes[2] = { { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET },
-                                           { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET } };
-        writes[0].pNext = &asWrite;
-        writes[0].dstBinding = 0;
-        writes[0].descriptorCount = 1;
-        writes[0].descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR;
-        writes[1].dstBinding = 1;
-        writes[1].descriptorCount = 1;
-        writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        writes[1].pImageInfo = &depthInfo;
-        vkCmdPushDescriptorSetKHR(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, v.rtPipelineLayout[0], 0, 2, writes);
+    auto trace = [&](int pass, ImageVk& target) {
+        v.Transition(target, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        begin(target);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                          v.GetRtPipeline(pass, target.format, VK_SAMPLE_COUNT_1_BIT, msDepth));
+        {
+            VkWriteDescriptorSetAccelerationStructureKHR asWrite{
+                VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR
+            };
+            asWrite.accelerationStructureCount = 1;
+            asWrite.pAccelerationStructures = &slot.tlas;
+            VkWriteDescriptorSet writes[2] = { { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET },
+                                               { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET } };
+            writes[0].pNext = &asWrite;
+            writes[0].dstBinding = 0;
+            writes[0].descriptorCount = 1;
+            writes[0].descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR;
+            writes[1].dstBinding = 1;
+            writes[1].descriptorCount = 1;
+            writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            writes[1].pImageInfo = &depthInfo;
+            vkCmdPushDescriptorSetKHR(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, v.rtPipelineLayout[pass], 0, 2, writes);
+        }
+        vkCmdPushConstants(cmd, v.rtPipelineLayout[pass], VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
+        vkCmdDraw(cmd, 3, 1, 0, 0);
+        vkCmdEndRendering(cmd);
+    };
+    if (info.darkness > 0.0f) {
+        trace(0, v.rtTarget);
     }
-    vkCmdPushConstants(cmd, v.rtPipelineLayout[0], VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
-    vkCmdDraw(cmd, 3, 1, 0, 0);
-    vkCmdEndRendering(cmd);
+    if (info.aoStrength > 0.0f) {
+        trace(3, v.rtAo);
+    }
 
-    // Pass 2: blur the AO and multiply it and the shadow into the colour.
+    // The composite: the AO, brought up to size, and the shadow, multiplied into the colour.
     v.Transition(v.rtTarget, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    v.Transition(v.rtAo, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     v.Transition(color, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
     begin(color);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, v.GetRtPipeline(1, color.format, color.samples, msDepth));
     {
         VkDescriptorImageInfo rtInfo{ v.rtDepthSampler, v.rtTarget.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
-        VkWriteDescriptorSet writes[2] = { { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET },
+        VkDescriptorImageInfo aoInfo{ v.rtDepthSampler, v.rtAo.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+        VkWriteDescriptorSet writes[3] = { { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET },
+                                           { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET },
                                            { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET } };
         writes[0].dstBinding = 0;
         writes[0].descriptorCount = 1;
@@ -3008,7 +3082,11 @@ void GfxRenderingAPIVulkan::RtShadowPass(const RtShadowPassInfo& info) {
         writes[1].descriptorCount = 1;
         writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         writes[1].pImageInfo = &depthInfo;
-        vkCmdPushDescriptorSetKHR(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, v.rtPipelineLayout[1], 0, 2, writes);
+        writes[2].dstBinding = 2;
+        writes[2].descriptorCount = 1;
+        writes[2].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        writes[2].pImageInfo = &aoInfo;
+        vkCmdPushDescriptorSetKHR(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, v.rtPipelineLayout[1], 0, 3, writes);
     }
     vkCmdPushConstants(cmd, v.rtPipelineLayout[1], VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
     vkCmdDraw(cmd, 3, 1, 0, 0);
