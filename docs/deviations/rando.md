@@ -4730,3 +4730,6 @@ name; both games have a built-in starter pack (`assets/custom/materials/starter-
 
 **Limits:** glowing things don't light their surroundings (bounce light is a possible later step). Translucent surfaces
 don't shine.
+
+**Also fixed:** ray-traced reflections were skipped when the game draws straight to the window (no MSAA, internal
+resolution 100%). They now work there as long as the window's images can be copied, which drivers normally allow.

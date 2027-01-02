@@ -1012,6 +1012,7 @@ struct VulkanState {
     std::vector<VkSemaphore> renderDone; // one per swapchain image
     ImageVk swapchainDepth;
     bool swapchainDirty = false;
+    bool swapchainCopyable = false; // its images can be copied from
     bool vsync = true;
     uint32_t wantedWidth = 0;
     uint32_t wantedHeight = 0;
@@ -1937,6 +1938,7 @@ struct VulkanState {
         ci.imageUsage =
             VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
             (caps.supportedUsageFlags & (VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT));
+        swapchainCopyable = (ci.imageUsage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0;
         ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
         ci.preTransform = caps.currentTransform;
         ci.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
@@ -3509,8 +3511,8 @@ void GfxRenderingAPIVulkan::RtReflectPass(const RtReflectPassInfo& info) {
     if (!v.EnsureRendering()) {
         return;
     }
-    if (v.currentFb == 0) {
-        return; // the game draws into its own framebuffer; the window's may not be copyable
+    if (v.currentFb == 0 && !v.swapchainCopyable) {
+        return; // drawing straight to the window, and its images can't be read
     }
     ImageVk* depth = v.DepthTarget(v.currentFb);
     ImageVk& color = v.ColorTarget(v.currentFb);
