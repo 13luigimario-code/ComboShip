@@ -6095,7 +6095,7 @@ void Interpreter::RtMaterialTriangle(const LoadedVertex* const verts[3], const f
 }
 
 // ComboShip (ray tracing): what glows lights its surroundings. Its triangles, on screen or not, are cut into pieces and
-// gathered by where they are (bigger pieces and places further away); each place is a light.
+// gathered by where they are (bigger pieces and places for bigger triangles); each place is a light.
 void Interpreter::RtGlowTriangle(const LoadedVertex* const verts[3]) {
     uint16_t id = 0;
     const bool twoTextures = (mRdp->other_mode_h & (3U << G_MDSFT_CYCLETYPE)) == G_CYC_2CYCLE;
@@ -6122,6 +6122,20 @@ void Interpreter::RtGlowTriangle(const LoadedVertex* const verts[3]) {
         memcpy(whole.p[i], verts[i]->rt_pos, sizeof(whole.p[i]));
     }
     pieces.push_back(whole);
+    // How big the places are goes by the triangle, not the camera: a place stays the same light as the camera moves.
+    float size = 200.0f;
+    int level = 0;
+    for (int i = 0; i < 3; i++) {
+        float edge = 0.0f;
+        for (int k = 0; k < 3; k++) {
+            const float along = whole.p[i][k] - whole.p[(i + 1) % 3][k];
+            edge += along * along;
+        }
+        while (size < sqrtf(edge) / 6.0f && level < 15) {
+            size *= 2.0f;
+            level++;
+        }
+    }
     int budget = 2048;
     while (!pieces.empty()) {
         const Piece piece = pieces.back();
@@ -6143,12 +6157,6 @@ void Interpreter::RtGlowTriangle(const LoadedVertex* const verts[3]) {
         const float near = std::max(0.0f, toEye - e[longest]);
         if (near > 4000.0f) {
             continue; // too far to see what it lights
-        }
-        float size = 200.0f;
-        int level = 0;
-        while (size < near * 0.25f) {
-            size *= 2.0f;
-            level++;
         }
         if (e[longest] > size && budget > 0) { // in two, across the longest edge
             budget--;
@@ -6247,15 +6255,18 @@ void Interpreter::RtGlowEndFrame() {
         const float power = s.light.area * (s.light.color[0] + s.light.color[1] + s.light.color[2]) * s.level;
         order.emplace_back(power / (d + 40000.0f), &s);
     }
-    constexpr size_t kMaxLights = 48;
+    constexpr size_t kMaxLights = 96;
     const size_t count = std::min(order.size(), kMaxLights);
     std::partial_sort(order.begin(), order.begin() + count, order.end(),
                       [](const auto& a, const auto& b) { return a.first > b.first; });
+    // With more than that, the weakest of them fade, so none pops in or out.
+    const float cut = (order.size() > kMaxLights) ? order[count - 1].first : 0.0f;
     mRtGlowLights.clear();
     for (size_t i = 0; i < count; i++) {
         RtGlowLight l = order[i].second->light;
+        const float fade = (cut > 0.0f) ? std::clamp(order[i].first / cut - 1.0f, 0.0f, 1.0f) : 1.0f;
         for (float& channel : l.color) {
-            channel *= order[i].second->level;
+            channel *= order[i].second->level * fade;
         }
         mRtGlowLights.push_back(l);
     }
