@@ -4667,8 +4667,8 @@ renderer and a ray tracing graphics card, and does nothing otherwise.
   change:
   - water: the top of every water box in the loaded rooms;
   - ice: collision polygons of the ice material;
-  - polished floors: the upward-facing floor polygons of a short list of scenes (for now OoT's Temple of Time; none in
-    MM yet).
+  - polished floors: the upward-facing stone floor polygons of a short list of scenes (for now OoT's Temple of Time,
+    where stone leaves out the carpet; none in MM yet).
 
   The list goes to the renderer with a new display-list command, `G_RT_REFLECT` (0x2e), at the end of the translucent
   list, after the water is drawn and before the HUD.

@@ -1435,7 +1435,8 @@ static void Play_ComboRtListReflectors(PlayState* play) {
         if ((func_80041F10(&play->colCtx, poly, BGCHECK_SCENE) == 12)) {
             reflectivity = 0.45f;
             kind = G_RT_REFLECT_ICE;
-        } else if (polished && (COLPOLY_GET_NORMAL(poly->normal.y) > 0.9f)) {
+        } else if (polished && (COLPOLY_GET_NORMAL(poly->normal.y) > 0.9f) &&
+                   (func_80041F10(&play->colCtx, poly, BGCHECK_SCENE) == 2)) { // stone (not the carpet)
             reflectivity = 0.3f;
             kind = G_RT_REFLECT_FLOOR;
         } else {
