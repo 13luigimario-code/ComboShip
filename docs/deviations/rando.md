@@ -4707,6 +4707,13 @@ with a raised internal resolution). Now:
 
 This replaces the two-step description and the `AoRays` default in step 4's section.
 
+## Vulkan: paths drawn over Link (2027-01-02)
+
+With the Vulkan renderer, the dirt paths of Hyrule Field could cover Link, who looked transparent, seen from a high
+camera. Decals had a constant depth bias of -2 (from the OpenGL backend). With Vulkan's float depth buffer, that bias's
+unit depends on the largest depth in the triangle, which can be huge for one that reaches behind the camera. Decals now
+have only the slope-scaled bias, as with Direct3D 11, which has the same depth format.
+
 ## Ray tracing, step 6: material packs (2027-01-02)
 
 **Settings → Graphics → Material Packs (Glow and Shine)** lets textures glow (they stay bright in ray-traced shadow, with
