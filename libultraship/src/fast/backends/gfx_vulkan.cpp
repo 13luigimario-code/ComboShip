@@ -2870,7 +2870,7 @@ void GfxRenderingAPIVulkan::DrawTriangles(float buf_vbo[], size_t buf_vbo_len, s
     const int8_t bias = mCurrentZmodeDecal ? 1 : 0;
     float slope = 0.0f;
     if (bias) {
-        // As the OpenGL and D3D11 backends: a slope-scaled bias of -2, or scaled to the height for the N64-like and
+        // As the D3D11 backend: a slope-scaled bias of -2, or scaled to the height for the N64-like and
         // no-vanishing modes.
         switch (Ship::Context::GetRawInstance()->GetConsoleVariables()->GetInteger(CVAR_Z_FIGHTING_MODE, 0)) {
             case 1:
@@ -2886,7 +2886,9 @@ void GfxRenderingAPIVulkan::DrawTriangles(float buf_vbo[], size_t buf_vbo_len, s
     }
     if (bias != v.lastBias || (bias && slope != v.lastBiasSlope)) {
         vkCmdSetDepthBiasEnable(cmd, bias);
-        vkCmdSetDepthBias(cmd, bias ? -2.0f : 0.0f, 0.0f, slope);
+        // No constant bias, as D3D11: with a float depth buffer its unit grows with the largest depth in the triangle,
+        // and a path's triangle reaching behind the camera can have a huge one (the path then covered Link).
+        vkCmdSetDepthBias(cmd, 0.0f, 0.0f, slope);
         v.lastBias = bias;
         v.lastBiasSlope = slope;
     }
