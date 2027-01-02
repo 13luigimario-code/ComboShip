@@ -87,6 +87,7 @@ class GfxRenderingAPIVulkan final : public GfxRenderingAPI {
     bool SupportsRayTracing() override;
     void RtShadowPass(const RtShadowPassInfo& info) override;
     void RtReflectPass(const RtReflectPassInfo& info) override;
+    void RtMaterialPass(const RtMaterialPassInfo& info) override;
 
   private:
     std::unique_ptr<VulkanState> mVk;

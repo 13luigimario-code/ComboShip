@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <unordered_map>
 #include <map>
+#include <set>
 #include <list>
 #include <cstddef>
 #include <vector>
@@ -20,6 +21,10 @@
 
 #include "fast/resource/type/Texture.h"
 #include "ship/resource/Resource.h"
+
+namespace Ship {
+class ResourceManager;
+}
 
 // TODO figure out why changing these to 640x480 makes the game only render in a quarter of the window
 #define SCREEN_WIDTH 320
@@ -223,6 +228,7 @@ struct LoadedVertex {
     // the camera in the projection), and what it was loaded for. Filled only while a G_RT_TAG is active.
     uint8_t rt_tag;
     float rt_pos[3];
+    float rt_normal[3]; // world space, zero if unlit; only while materials are on
 };
 
 // ComboShip (ray tracing, scene capture): what a span of draws is, set by G_RT_TAG (gSPRtTag). Only tagged
@@ -319,6 +325,7 @@ struct RDP {
         struct RawTexMetadata raw_tex_metadata;
         bool masked;
         bool blended;
+        uint16_t rt_material; // ComboShip (material packs): index + 1 into the game's materials, 0: none
     } loaded_texture[2];
     struct {
         uint8_t fmt;
@@ -468,6 +475,13 @@ class Interpreter {
     void RtShadowPass(const float lightDir[3], float strength);
     bool RtReflectionsAvailable(); // step 5: backend can trace rays, gRayTracing.Reflections on
     void RtReflectPass(const void* reflectorList); // a GfxRtReflectorList (gbi.h)
+    bool RtMaterialsAvailable(); // step 6: backend can trace rays, gRayTracing.Materials on
+    struct RtMaterialSet;
+    RtMaterialSet* RtMaterials(); // the active game's, loaded from its archives (materials/*.json) the first time
+    uint16_t RtMaterialFor(const RawTexMetadata& metadata);
+    void RtMaterialTriangle(const LoadedVertex* const verts[3], const float uv[3][2][2], const uint32_t tiles[2],
+                            const bool used[2], bool translucent);
+    bool RtMaterialPass(bool clear); // draws what was collected since the last; false: nothing this frame so far
     void RtCaptureTriangle(const LoadedVertex* v1, const LoadedVertex* v2, const LoadedVertex* v3);
 
     void SetNativeDimensions(float width, float height);
@@ -629,6 +643,17 @@ class Interpreter {
     RtSceneCapture mRtCapture[2];
     int mRtWrite = 0;
     uint64_t mRtFrame = 0;
+    // ComboShip (ray tracing, step 6): material packs.
+    bool mRtMaterialsActive = false; // this frame
+    std::map<std::weak_ptr<Ship::ResourceManager>, std::shared_ptr<RtMaterialSet>,
+             std::owner_less<std::weak_ptr<Ship::ResourceManager>>>
+        mRtMaterialSets;
+    std::vector<RtMaterialVertex> mRtMaterialVertices; // since the last material pass
+    std::vector<RtMaterialBatch> mRtMaterialBatches;
+    bool mRtMaterialsDrawn = false;             // this frame's material target holds something
+    float mRtLight[4] = { 0.0f, 1.0f, 0.0f, 0.0f }; // this frame's light: direction, strength
+    std::set<std::string> mRtTextureNames;      // gRayTracing.ListTextures: the textures drawn this frame
+    bool mRtListTextures = false;
     std::vector<float> mRtReflectScene; // the opaque captured triangles, packed, for the reflection pass
 };
 

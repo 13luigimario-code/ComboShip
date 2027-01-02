@@ -4706,3 +4706,27 @@ with a raised internal resolution). Now:
 - The acceleration structures are built for fast tracing instead of fast building.
 
 This replaces the two-step description and the `AoRays` default in step 4's section.
+
+## Ray tracing, step 6: material packs (2027-01-02)
+
+**Settings → Graphics → Material Packs (Glow and Shine)** lets textures glow (they stay bright in ray-traced shadow, with
+a halo) and shine (ray-traced reflections, and a highlight from the sun or moon). **Glow Strength** (0–300%, default 100%)
+scales the halo; **Reflection Strength** also scales the shine. Packs are JSON files in mods, `materials/*.json`, by texture
+name; both games have a built-in starter pack (`assets/custom/materials/starter-oot.json`, `starter-mm.json`). How to make one:
+`docs/material-packs.md`.
+
+- **Finding them.** When a texture is loaded for a draw, its name (without `alt/`, so HD packs count) is looked up in the
+  active game's materials. Each game's come from its own ResourceManager, the first time they're needed.
+- **The material target.** The visible triangles with a material are collected as the game draws them (clip position,
+  texture coordinates, world-space normal) and drawn again into an RGBA16F target: glow, shine, and the normal. A pixel is
+  kept only where its depth is what's in the depth buffer. Draws that don't write depth (flames) only add glow. This
+  happens at `G_RT_SHADOW` for the opaque scene, and at `G_RT_REFLECT` for what came after.
+- **Glow:** the lighting composite doesn't darken glowing pixels. After the reflections, the glowing part of the picture
+  is shrunk to about 270 lines, blurred, and added back.
+- **Shine:** the reflection pass also reflects at pixels that shine, by the drawing's smooth normal if it's lit, else the
+  face's. The pixel's own colour tints the reflection. The highlight is traced for shadow.
+- The games now send `G_RT_SHADOW` and `G_RT_REFLECT` when only materials are on, too.
+- **Write Texture List** (`gRayTracing.ListTextures`) writes the names of the textures in view to `rt_textures.txt`.
+
+**Limits:** glowing things don't light their surroundings (bounce light is a possible later step). Translucent surfaces
+don't shine.

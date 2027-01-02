@@ -460,13 +460,40 @@ void SohMenu::AddMenuSettings() {
     AddWidget(path, "Reflection Strength", WIDGET_CVAR_SLIDER_INT)
         .CVar("gRayTracing.ReflectionStrength")
         .RaceDisable(false)
-        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger("gRayTracing.Reflections", 0) == 0; })
+        .PreFunc([](WidgetInfo& info) {
+            info.isHidden =
+                CVarGetInteger("gRayTracing.Reflections", 0) == 0 && CVarGetInteger("gRayTracing.Materials", 0) == 0;
+        })
         .Options(IntSliderOptions()
                      .Tooltip("How strongly surfaces reflect.")
                      .Min(10)
                      .Max(100)
                      .DefaultValue(100)
                      .Format("%d%%"));
+    // ComboShip (ray tracing, step 6).
+    AddWidget(path, "Material Packs (Glow and Shine)", WIDGET_CVAR_CHECKBOX)
+        .CVar("gRayTracing.Materials")
+        .RaceDisable(false)
+        .Options(CheckboxOptions().Tooltip(
+            "Lets textures glow (they stay bright in shadow, with a halo) and shine (ray-traced reflections and "
+            "highlights). A starter pack for both games is built in; mods can add their own. Needs the Vulkan renderer "
+            "and a graphics card with ray tracing; otherwise it does nothing."));
+    AddWidget(path, "Glow Strength", WIDGET_CVAR_SLIDER_INT)
+        .CVar("gRayTracing.GlowStrength")
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger("gRayTracing.Materials", 0) == 0; })
+        .Options(IntSliderOptions()
+                     .Tooltip("How strong the halo around glowing things is.")
+                     .Min(0)
+                     .Max(300)
+                     .DefaultValue(100)
+                     .Format("%d%%"));
+    AddWidget(path, "Write Texture List", WIDGET_BUTTON)
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger("gRayTracing.Materials", 0) == 0; })
+        .Callback([](WidgetInfo& info) { CVarSetInteger("gRayTracing.ListTextures", 1); })
+        .Options(ButtonOptions().Tooltip("For making material packs: writes the names of the textures in view to "
+                                         "rt_textures.txt, in the game's folder."));
 #endif
     AddWidget(path, "Enable Vsync", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_VSYNC_ENABLED)

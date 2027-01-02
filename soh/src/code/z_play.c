@@ -1327,16 +1327,17 @@ static void Play_ComboRtShadows(PlayState* play, GraphicsContext* gfxCtx) {
     u8* color = play->envCtx.dirLight1.params.dir.color;
     const bool shadows = GfxRtShadowsAvailable();
     const bool ao = GfxRtAoAvailable();
+    const bool materials = GfxRtMaterialsAvailable(); // the light is for their highlights, and they're drawn here
     f32 len;
     f32 strength = 0.0f;
 
     gComboRtShadowFrame = false;
-    if ((!shadows && !ao) || (play->roomCtx.curRoom.meshHeader == NULL) ||
+    if ((!shadows && !ao && !materials) || (play->roomCtx.curRoom.meshHeader == NULL) ||
         (play->roomCtx.curRoom.meshHeader->base.type == 1)) {
         return; // nothing to draw, or a pre-rendered room (no 3D geometry)
     }
     len = sqrtf(SQ(dir.x) + SQ(dir.y) + SQ(dir.z));
-    if (shadows && !(play->envCtx.indoors) && (len >= 1.0f)) {
+    if ((shadows || materials) && !(play->envCtx.indoors) && (len >= 1.0f)) {
         dir.x /= len;
         dir.y /= len;
         dir.z /= len;
@@ -1353,7 +1354,7 @@ static void Play_ComboRtShadows(PlayState* play, GraphicsContext* gfxCtx) {
         }
     }
     if (strength <= 0.0f) {
-        if (!ao) {
+        if (!ao && !materials) {
             return;
         }
         dir.x = 0.0f; // no light: AO only
@@ -1364,7 +1365,7 @@ static void Play_ComboRtShadows(PlayState* play, GraphicsContext* gfxCtx) {
     gSPRtShadow(POLY_XLU_DISP++, (s8)(dir.x * 127.0f), (s8)(dir.y * 127.0f), (s8)(dir.z * 127.0f),
                 (u8)(CLAMP(strength, 0.0f, 1.0f) * 255.0f));
     CLOSE_DISPS(gfxCtx);
-    gComboRtShadowFrame = strength > 0.0f;
+    gComboRtShadowFrame = shadows && (strength > 0.0f);
 }
 
 // ComboShip (ray tracing, step 5): ray-traced reflections, when the renderer can trace rays and the player turned them
@@ -1446,14 +1447,18 @@ static void Play_ComboRtListReflectors(PlayState* play) {
 
 static void Play_ComboRtReflections(PlayState* play, GraphicsContext* gfxCtx) {
     GfxRtReflectorList* list;
+    const bool surfaces = GfxRtReflectionsAvailable();
 
-    if (!GfxRtReflectionsAvailable() || (play->colCtx.colHeader == NULL) ||
+    if ((!surfaces && !GfxRtMaterialsAvailable()) || (play->colCtx.colHeader == NULL) ||
         (play->roomCtx.curRoom.meshHeader == NULL) || (play->roomCtx.curRoom.meshHeader->base.type == 1)) {
         return;
     }
     // Every frame, not once per room: actors move the water (Lake Hylia's drained level, the Water Temple's, wells).
-    Play_ComboRtListReflectors(play);
-    if (sComboRtReflectorCount == 0) {
+    sComboRtReflectorCount = 0;
+    if (surfaces) {
+        Play_ComboRtListReflectors(play);
+    }
+    if ((sComboRtReflectorCount == 0) && !GfxRtMaterialsAvailable()) {
         return;
     }
     // The list stays as it is until the frame is drawn; two, as the next frame fills its own.
